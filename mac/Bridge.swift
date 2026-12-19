@@ -36,6 +36,14 @@ typealias JSON = [String:Any]
     private var token = ""
     private var expiry = Date.distantPast
     private var ticker: Timer?
+    init() {
+        if let file = Bundle.main.url(forResource: "Dayline-Mac", withExtension: "json"),
+           let data = try? Data(contentsOf: file),
+           let c = try? JSONDecoder().decode(Config.self, from: data), c.valid {
+            config = c
+            status = "Проект настроен. Войдите с почтой и паролем Dayline."
+        }
+    }
     func load() {
         let picker = NSOpenPanel()
         picker.allowedContentTypes = [.json]
@@ -82,7 +90,10 @@ typealias JSON = [String:Any]
             guard try await store.requestFullAccessToEvents() else {
                 throw BridgeError.message("Разрешите полный доступ к календарям в настройках macOS.")
             }
+            store.reset()
             calendars = store.calendars(for:.event).sorted {$0.title<$1.title}
+            let saved = UserDefaults.standard.dictionary(forKey:"calendars."+c.projectId+"."+c.owner) as? [String:Int] ?? [:]
+            choice = saved.filter { entry in calendars.contains { $0.calendarIdentifier == entry.key } }
             token=t;refresh=f;expiry=Date().addingTimeInterval(3000);signedIn=true
             status="Выберите календари. Скопируются названия и время событий за предыдущий, текущий и 12 следующих месяцев."
         }catch {status=error.localizedDescription}
@@ -95,7 +106,8 @@ typealias JSON = [String:Any]
         stop();token="";refresh="";password="";signedIn=false;calendars=[];choice=[:]
     }
     func begin() async {
-        guard !busy,signedIn,choice.values.contains(where:{$0>0}) else {return}
+        guard let c=config,!busy,signedIn,choice.values.contains(where:{$0>0}) else {return}
+        UserDefaults.standard.set(choice,forKey:"calendars."+c.projectId+"."+c.owner)
         running=true
         ticker?.invalidate()
         ticker=Timer.scheduledTimer(withTimeInterval:600,repeats:true){ [weak self] _ in
@@ -120,7 +132,8 @@ typealias JSON = [String:Any]
             guard !chosen.isEmpty,chosen.count==choice.values.filter({$0>0}).count else {
                 throw BridgeError.message("Календарь недоступен. Проверьте iCloud и войдите снова.")
             }
-            let calendar=Calendar(identifier:.gregorian)
+            var calendar=Calendar(identifier:.gregorian)
+            calendar.timeZone = .current
             let first=calendar.date(from:calendar.dateComponents([.year,.month],from:Date()))!
             let db="projects/\(c.projectId)/databases/(default)/documents"
             var writes=[JSON](),count=0
@@ -172,8 +185,9 @@ struct Content:View {
                     SecureField("Пароль Dayline",text:$model.password)
                     Button("Войти и открыть список календарей"){Task{await model.login()}}.buttonStyle(.borderedProminent)
                 }
-                Text("Пароль Apple не нужен. При выходе из программы потребуется снова войти в Dayline.").font(.callout)
+                Text("Пароль Apple не нужен. Программа запомнит только выбор календарей. После закрытия войдите снова.").font(.callout)
             } else {
+                Text("Отметьте расписание как «Работа». Остальные календари оставьте в положении «Нет». Сверните окно после запуска.").font(.callout)
                 ScrollView {
                     VStack(alignment:.leading,spacing:12){
                         ForEach(model.calendars,id:\.calendarIdentifier) { cal in

@@ -172,9 +172,9 @@ body:has(.well) main{background:radial-gradient(ellipse at 70% 8%,#bb916812,tran
 .well .numbers b{font-size:24px}summary{cursor:pointer;font-weight:600;color:var(--accent);margin-top:12px}
 .cup{padding:18px}.cup.c1{--color:#99694d}.cup.c2{--color:#559058}
 .cupMain{margin:18px 0;display:flex;align-items:center;gap:20px;justify-content:center}
-.cupMain h2{margin:0}.vessel{position:relative;width:59px;height:68px;border:3px solid var(--color);border-radius:4px 4px 23px 23px;isolation:isolate}
-.vessel:before{content:'';position:absolute;left:2px;right:2px;bottom:2px;height:max(0px,calc(var(--level) - 4px));background:var(--color);border-radius:3px 3px 19px 19px;opacity:.66;transform-origin:bottom;animation:fillCup .6s both}
-.vessel:after{content:'';position:absolute;right:-16px;top:8px;width:11px;height:25px;border:3px solid var(--color);border-left:none;border-radius:0 14px 14px 0}
+.cupMain h2{margin:0}
+
+
 @keyframes fillCup{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .stepRow{display:flex;width:100%;justify-content:flex-start;border-radius:0;border:0;border-top:1px solid var(--edge);padding:14px 6px;text-align:left;font-size:15px}
 .stepRow b{font-size:20px;color:var(--green)}.crossed span,.complete h2{text-decoration:line-through;color:var(--muted)}
@@ -197,7 +197,7 @@ body:has(.well) main{background:radial-gradient(ellipse at 70% 8%,#bb916812,tran
 .gear .worn{border:2px solid #cea644;background:var(--tint)}
 .seals{display:grid;grid-template-columns:repeat(12,1fr);gap:7px}.seals>div{text-align:center;background:var(--soft);color:var(--muted);padding:10px;border-radius:13px}.seals b{font-size:25px}.seals .earned{background:#162741;color:#efd282}.seals .earned small{color:white}
 @media(max-width:1190px){nav button{flex-direction:column;gap:5px}.well .pair{grid-template-columns:1fr}.seals{grid-template-columns:repeat(6,1fr)}}
-@media(max-width:720px){.reportBody,.banner,.paper{padding:15px}.numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.numbers>div{padding:14px 6px}.seals{grid-template-columns:repeat(4,1fr)}.gear{grid-template-columns:repeat(2,minmax(0,1fr))}.compactElf .regalia{width:100px;flex:none}.compactElf .sigils{gap:2px}.dragon{width:55px}.well .line.heading,.report .line{flex-wrap:wrap}.report .wall .cover{width:75px}.well .line.page{gap:4px}.well .tabs{gap:4px}.banner h2{font-size:22px}.cup{padding:12px}.cupMain{margin-block:9px}.vessel{width:41px;height:50px}.balance>div:last-child{grid-column:1/-1}.report .numbers .cover{width:80px}}
+@media(max-width:720px){.reportBody,.banner,.paper{padding:15px}.numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.numbers>div{padding:14px 6px}.seals{grid-template-columns:repeat(4,1fr)}.gear{grid-template-columns:repeat(2,minmax(0,1fr))}.compactElf .regalia{width:100px;flex:none}.compactElf .sigils{gap:2px}.dragon{width:55px}.well .line.heading,.report .line{flex-wrap:wrap}.report .wall .cover{width:75px}.well .line.page{gap:4px}.well .tabs{gap:4px}.banner h2{font-size:22px}.cup{padding:12px}.cupMain{margin-block:9px}.balance>div:last-child{grid-column:1/-1}.report .numbers .cover{width:80px}}
 @media(prefers-reduced-motion:reduce){*::after,*::before{animation:none!important}}
 .still *::before,.still *::after{animation:none!important}
 
@@ -279,7 +279,7 @@ html[data-season=autumn]{--slice:100%;--haze:#d68c464a;--sunwash:#a84e3e29;--bas
 .questColumn .heading,.profile .heading{flex-wrap:wrap}
 .questline{display:flex;gap:14px;align-items:center;margin:10px 0}
 .questline .relicIcon{width:62px;flex:none}
-.relicIcon{display:block;background:#0c1d34 url(assets/relics.png);background-size:600% 400%;width:min(104px,93%);aspect-ratio:1;border-radius:17px;box-shadow:0 0 0 1px #cfaf74,0 5px 13px #22143f24}
+.relicIcon{display:block;background:var(--jewel) center/94% auto no-repeat,radial-gradient(ellipse at 50% 30%,#253b59,#0b1528);width:min(104px,93%);aspect-ratio:1;border-radius:17px;box-shadow:0 0 0 1px #cfaf74,0 5px 13px #22143f24}
 .relicIcon.locked{filter:saturate(.34);opacity:.68}
 .treasury{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13px}
 .treasury .relicCard{white-space:normal;display:flex;flex-direction:column;justify-content:flex-start;gap:10px;align-items:center;padding:16px 8px;cursor:pointer;border-radius:19px}
@@ -302,3 +302,69 @@ html[data-season=autumn]{--slice:100%;--haze:#d68c464a;--sunwash:#a84e3e29;--bas
 .addStep{font-size:11px;background:transparent;border:0;padding:4px 0;gap:4px}
 .addStep svg{width:13px;height:13px}
 .well .entry .bar{background:var(--edge)}
+
+/* Illuminated chapter openings */
+[data-section=tasks],[data-section=plans],[data-section=work]{--land:url(assets/vale.webp);--pine:#275948;--focus:64%}
+[data-section=calendar],[data-section=time]{--land:url(assets/stars.webp);--pine:#33477a;--focus:72%}
+[data-section=science],[data-section=notes]{--land:url(assets/study.webp);--pine:#754329;--focus:62%}
+[data-section=journal],[data-section=settings]{--land:url(assets/glade.webp);--pine:#584474;--focus:70%}
+body:has(main .chapter){
+ --paper:#fffcf5;--soft:#f5f0e5;--edge:#e0d7c6;--tint:color-mix(in srgb,var(--pine) 9%,#fffdf9);--accent:var(--pine);
+ --ink:#242d32;--muted:#656457;--shadow:0 10px 24px -19px #54381060;
+ background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--pine) 10%,#f8f6ee),transparent 52%),#f7f4ed;min-height:100vh
+}
+[data-mode=dark] body:has(main .chapter){
+ --paper:#18212b;--soft:#222c36;--ink:#f8eedb;--muted:#c0c6c6;--edge:#45444a;--accent:#f0d496;--tint:#30363d;
+ background:radial-gradient(ellipse at 18% 0,color-mix(in srgb,var(--pine) 46%,#101722),transparent 62%),#0f1621;
+}
+.chapter{isolation:isolate;display:grid;grid-template-columns:1fr;align-content:center;min-height:clamp(195px,17vw,244px);gap:10px;
+ background:linear-gradient(90deg,rgba(6,17,29,.84),rgba(8,19,30,.63) 28%,transparent 71%),var(--land) var(--focus) 53%/cover,#142339;
+ padding:30px clamp(24px,4vw,58px);border:1px solid #b9985e;border-radius:26px 8px;box-shadow:0 8px 26px -16px #21150670}
+.chapter:after{content:'';position:absolute;inset:7px;transform:none;border:1px solid #ffe7a762;border-radius:20px 4px;pointer-events:none}
+.chapter h1{font:normal clamp(31px,3.8vw,52px)/1.08 'Bodoni 72',Georgia,serif;text-shadow:0 2px 6px #101421;max-width:22ch;overflow-wrap:anywhere}
+.chapter small{font-weight:550;text-transform:uppercase;letter-spacing:2.4px;text-shadow:0 1px 5px #000}
+.chapter .actions,.chapterCopy{position:relative;z-index:1;justify-self:start}
+.chapter .actions button:not(.gold,.primary){background:#112536d9;color:#fff4d6;border-color:#f6dfa78c}
+.runes{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.runes i{position:absolute;width:9px;height:15px;opacity:.7;filter:drop-shadow(0 0 4px #f4ac52);animation:glint 6s ease infinite both}
+.runes i:before{content:'';display:block;width:100%;height:100%;background:#fffad1;clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%)}
+@keyframes glint{0%,45%,90%,100%{opacity:0;transform:scale(.3)}67%{opacity:1;transform:scale(1.25)}}
+main:has(.chapter) .card{border:1px solid var(--edge);border-radius:20px 7px;background:linear-gradient(138deg,#c59b4a0d,transparent 55%),var(--paper);box-shadow:var(--shadow)}
+main:has(.chapter) .heading h2{font:normal clamp(21px,2vw,27px)/1.25 'Bodoni 72',Georgia,serif}
+main:has(.chapter) .heading h2:before{content:'✧';display:inline-block;font-size:.81em;color:var(--gold);margin-right:9px}
+main:has(.chapter) :is(.tabs button.selected,.card .primary){background:var(--pine);color:#fff7e2;border-color:#b6945d}
+main:has(.chapter) :is(input,textarea,select):focus{outline:2px solid #b5925d;outline-offset:2px}
+main:has(.chapter) .empty{background:var(--paper);border:1px dashed #b794596e;color:var(--muted);padding:30px;border-radius:18px 6px}
+main:has(.chapter) .bar i{background:linear-gradient(90deg,var(--pine),#ceaa68)}
+/* Cups double as serving buttons */
+.cupMain{gap:14px;flex-wrap:wrap}
+.chalice{width:clamp(82px,8vw,108px);aspect-ratio:1;padding:4px;position:relative;border-radius:50%;border:1px solid #bfa064;
+ background:radial-gradient(ellipse at center,#30506a,#102136 75%);box-shadow:inset 0 0 0 4px #081727, inset 0 0 0 5px #eace8959,0 6px 15px #16172626}
+.chalice span{display:block;width:100%;height:100%;background:var(--jewel) center/85% no-repeat;transition:transform .35s ease}
+.chalice:is(:hover,:focus-visible) span{transform:translateY(-3px) rotate(-5deg)}
+.chalice:after{position:absolute;content:'+';right:-1px;bottom:2px;display:grid;place-items:center;width:22px;height:22px;font-size:18px;background:#ffe4a3;color:#26344a;border-radius:50%}
+.chalice:active span{transform:scale(.91)}
+.cupMain .bar{margin-top:8px;min-width:78px}
+.cupMain .bar i{background:var(--color)!important}
+.well .numbers strong{font:normal clamp(18px,2vw,24px) Georgia,serif}
+.relicIcon{overflow:hidden;isolation:isolate}
+.treasury .relicCard{overflow-wrap:anywhere}
+.treasury .relicIcon.locked{opacity:.82;filter:saturate(.58)}
+.tone6{background:#215449 url(assets/vale.webp) 66% center/cover}
+.tone7{background:#243256 url(assets/stars.webp) 72% center/cover}
+.tone8{background:#5b3016 url(assets/study.webp) 61% center/cover}
+.tone9{background:#3c245e url(assets/glade.webp) 70% center/cover}
+.tone10{background:linear-gradient(120deg,#14345f,#59dcca,#58348c,#2c73a8)}
+.tone11{background:linear-gradient(145deg,#702540,#fec277,#ffefe3,#a85a40)}
+.frameSample{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid #c9ab73}
+.frameSample.tone0{background:#23583a}
+[data-section=quests] .pair .tabs:has(.equipmentOption){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;overflow:visible}
+.equipmentOption{white-space:normal;min-height:50px;border-radius:14px 5px}
+@media(max-width:720px){
+.chapter{padding:24px;min-height:209px;gap:8px;background-position:center,var(--focus) 50%;background-image:linear-gradient(90deg,#091425dc,rgba(6,15,28,.46) 65%,#0d162a26),var(--land)}
+.chapter h1{font-size:30px}.chapter small{font-size:10px;letter-spacing:1.5px}
+.chapter .actions{gap:6px;flex-wrap:wrap}.chapter .actions button{padding:10px 12px}
+.treasury .relicCard{min-width:0}.equipmentOption{font-size:13px}
+}
+.still .runes,.still .chalice span{animation:none;transition:none}.still .runes{display:none}
+@media(prefers-reduced-motion:reduce){.runes{display:none}.chalice span{transition:none}}

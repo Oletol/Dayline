@@ -172,16 +172,16 @@ test('Private vault encrypts and reopens without exposing the sample credentials
  assert.ok(!JSON.stringify(doc).includes('DummySecret'));assert.equal((await vault.unlock(pass,doc)).items[0].key,'DummySecret');
  await assert.rejects(vault.unlock('other test phrase',doc));
 });
-test('Each slot starts unlocked and new equipment spans the journey through level 50',()=>{
+test('Each slot starts unlocked and new equipment spans the journey through level 74',()=>{
  const x=sandbox(),levels=new Set();
  for(let i=0;i<4;i++){
   assert.equal(x.artifactLevel(i,0),1);
-  for(let j=1;j<=5;j++){
+  for(let j=1;j<=11;j++){
    const l=x.artifactLevel(i,j);
    assert.ok(l>x.artifactLevel(i,j-1));levels.add(l)
   }
  }
- assert.equal(levels.size,20);assert.equal(Math.max(...levels),50);
+ assert.equal(levels.size,44);assert.equal(Math.max(...levels),74);
 });
 test('Film recap separates sessions across months, counts unfinished series, honors exact duration and excludes books',()=>{
  const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();x.action('sub','stats');x.setAnchor('2026-02-13');
@@ -267,7 +267,7 @@ test('Manual quests unlock one reward and equip a keepsake. Undo removes XP and 
  await submitRow(x,{kind:'quest'},{title:'Write 2 chapters',target:2,pos:0,begin:date(),metric:'manual',relic:'0',reward:75});
  const q=x.all('quest')[0];x.action('questPlus',q.id);assert.equal(x.heroData().xp,0);
  x.action('questPlus',q.id);x.action('questPlus',q.id);assert.equal(x.heroData().xp,75);
- assert.equal(x.heroData().collection.length,24);x.action('talisman','0');assert.equal(x.heroData().talisman,0);
+ assert.equal(x.heroData().collection.length,50);x.action('talisman','0');assert.equal(x.heroData().talisman,0);
  x.action('questMinus',q.id);assert.equal(x.heroData().xp,0);assert.equal(x.heroData().talisman,-1);
 });
 test('A dated automatic quest clips minutes and earlier activity and preserves rewards after the deadline',()=>{
@@ -276,7 +276,7 @@ test('A dated automatic quest clips minutes and earlier activity and preserves r
  x.change({id:'autoQuest',kind:'quest',metric:'python',target:30,begin:d,due:d,reward:40,relic:'18',title:'Code'},
  {id:'python1',kind:'log',cat:'python',start:start-12*min,end:start+30*min},
  {id:'python2',kind:'log',cat:'python',start:start+5*min,end:start+10*min});
- const h=x.heroData();assert.equal(h.personal[0].value,30);assert.ok(h.personal[0].won);assert.ok(h.collection[12].earned);assert.ok(h.collection[18].earned);
+ const h=x.heroData();assert.equal(h.personal[0].value,30);assert.ok(h.personal[0].won);assert.ok(!h.collection[12].earned);assert.ok(h.collection[18].earned);
 });
 test('Time statistics split a midnight boundary and remove work overlap from other categories',()=>{
  const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('sub','stats');
@@ -288,15 +288,63 @@ test('Time statistics split a midnight boundary and remove work overlap from oth
 });
 test('Fifteen portrait choices, old outfit compatibility and all quest sections in two languages',()=>{
  const x=sandbox();x.action('demo');x.go('quests');x.ctxLoc.protocol='file:';
- assert.deepEqual(Array.from(x.unlockAt),[1,3,5,8,12,16,20,24,28,32,36,40,44,48,52]);
- x.change({kind:'gear',id:'gear',look:1},{kind:'quest',metric:'manual',id:'award',target:1,pos:1,begin:date(),reward:500,title:'Win'});
+ assert.deepEqual(Array.from(x.unlockAt),[1,6,11,16,21,26,31,36,41,46,51,56,61,66,71]);
+ x.change({kind:'gear',id:'gear',look:1},{kind:'quest',metric:'manual',id:'award',target:1,pos:1,begin:date(),reward:1500,title:'Win'});
  assert.equal(x.heroData().look,2);
  for(let i=0;i<2;i++){
   for(const tab of ['journey','looks','gear','skills','relics']){
    x.action('sub',tab);assert.doesNotMatch(x.content(),/undefined|NaN/);
    if(tab==='looks')assert.equal(x.content().match(/data-a="equip"/g).length,15);
-   if(tab==='relics')assert.equal(x.content().match(/data-a="talisman"/g).length,24);
+   if(tab==='relics')assert.equal(x.content().match(/data-a="talisman"/g).length,50);
   }
   x.action('language');x.action('theme');
  }
+});
+test('Repeatable personal quests aggregate rewards across cycles, reverse correctly and survive redraw',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ x.change({id:'repeat',kind:'quest',metric:'manual',repeat:true,pos:0,target:2,title:'A',reward:50,begin:date(),relic:'48'});
+ for(let i=0;i<6;i++)x.action('questPlus','repeat');
+ x.render();assert.equal(x.heroData().personal[0].count,3);assert.equal(x.heroData().xp,150);
+ assert.match(x.content(),/Получено × 3/);assert.equal(x.heroData().collection[48].count,3);
+ x.action('questMinus','repeat');assert.equal(x.heroData().xp,100);assert.equal(x.heroData().collection[48].count,2);
+ x.action('sub','relics');assert.match(x.content(),/gem48 sparkle/);assert.match(x.content(),/Получено × 2/);
+});
+test('Autocounted activity and weekly award counts reflect actual sources',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ const d=date(),prev=shift(d,-7);
+ x.change({id:'q',kind:'quest',metric:'python',repeat:true,target:60,begin:prev,reward:40,relic:'42',title:'Python'},
+ ...[prev,shift(prev,-7)].map(day=>({id:'l'+day,kind:'log',cat:'python',start:at(day,'12:00'),end:at(day,'16:00')})));
+ const h=x.heroData();assert.equal(h.chronicle.times[4],2);assert.equal(h.collection[12].count,4);
+ assert.equal(h.collection[42].count,4);assert.equal(h.personal[0].count,4);
+});
+test('All 15 outfits advance every five levels, including after a manual selection',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ const set=l=>x.change({kind:'quest',metric:'manual',id:'xp',begin:date(),target:1,repeat:true,pos:x.threshold(l),reward:1,title:'Study'});
+ for(let i=1;i<=75;i++){set(i);assert.equal(x.heroData().look,Math.floor((i-1)/5))}
+ set(6);x.action('equip','0');set(10);assert.equal(x.heroData().look,0);set(11);assert.equal(x.heroData().look,2);
+ assert.match(x.content(),/<details><summary>Как начисляется опыт[\s\S]+Заменить портрет[\s\S]+<\/details>/);
+ x.action('sub','gear');for(const key of ['weapon','charm','friend','scene'])assert.equal(x.content().split('data-a="artifact" data-id="'+key+'"').length-1,12);
+});
+test('50 treasure and 3 cup assets are distinct self-contained WebP images',()=>{
+ const css=fs.readFileSync(__dirname+'/../docs/assets/treasures.css','utf8');
+ const images=[...css.matchAll(/\.gem(\d+)\{--jewel:url\("data:image\/webp;base64,([A-Za-z0-9+\/=]+)"\)/g)];
+ assert.equal(images.length,53);assert.equal(new Set(images.map(m=>m[2])).size,53);
+ images.forEach((m,i)=>{assert.equal(+m[1],i);assert.equal(Buffer.from(m[2],'base64').toString('ascii',8,12),'WEBP')});
+});
+test('Weight is visible by default. Fractional values update by date without XP',async()=>{
+ const x=sandbox();x.action('demo');x.go('health');x.setEmpty();assert.match(x.content(),/data-id="weight"/);
+ x.action('filter','weight');const day=date(),before={kind:'weight'};
+ await submitRow(x,before,{day,kg:61.25});await submitRow(x,x.get('weight_'+day),{day,kg:61.5});
+ await submitRow(x,before,{day:shift(day,-1),kg:62.5});x.action('fitDay',day);
+ assert.equal(x.all('weight').length,2);assert.equal(x.heroData().xp,0);assert.match(x.content(),/61.5/);
+ await submitRow(x,before,{day:shift(day,1),kg:62.3});assert.equal(x.all('weight').length,2);
+ x.action('filter','drinks');assert.equal(x.content().match(/class="chalice gem/g).length,3);
+});
+test('Apple Calendar import counts work only, replaces a monthly snapshot and shows the updated count',()=>{
+ const x=sandbox();x.action('demo');x.go('calendar');x.setEmpty();
+ const start=at(shift(date(),-1),'13:00'),source={id:'icloud_test',kind:'icloud',updated:Date.now()};
+ const event={id:'apple_1',kind:'apple',title:'Lecture',start,end:start+60*min,work:true};
+ x.change({...source,events:[event,{...event,id:'apple_2',work:false},{...event,id:'apple_3',allDay:true}]});
+ assert.match(x.content(),/iCloud · 3/);assert.equal(x.state().logs.length,1);
+ x.change({...source,events:[{...event,title:'Updated'}]});assert.equal(x.state().agenda.length,1);assert.equal(x.state().agenda[0].title,'Updated');
 });
