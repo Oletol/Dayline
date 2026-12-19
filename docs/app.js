@@ -1,0 +1,1364 @@
+'use strict';
+(()=>{
+const {min,pad,date,at,shift,monday,duration,plan}=Engine;
+// The English and Russian labels live together as RU|EN. User content is escaped separately.
+const $=s=>document.querySelector(s),root=$('#app'),modal=$('#modal');
+const prefsStore={
+ getItem(k){try{return localStorage.getItem(k)}catch{return null}},
+ setItem(k,v){try{localStorage.setItem(k,v)}catch{}}
+};
+let lang=prefsStore.getItem('dl.lang')||'ru',dark=prefsStore.getItem('dl.theme')==='dark',motion=prefsStore.getItem('dl.motion')!=='no';
+let page='today',filter='',search='',rows=[],demo=false,ready=false,sync='',cal=date(),range='week',listMode=false,sky='auto',view='week',todo,agenda=[],preferences,now,today,projects,goals,activities=[],categories=[],logs,running,books,films,tasks,icloud,records,toastHandle,sub='',quoteSearch='',pending=0;
+const en=()=>lang==='en',T=s=>String(s??'').split('|')[en()?1:0]??String(s??'').split('|')[0];
+const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+const all=kind=>rows.filter(r=>r.kind===kind),get=id=>rows.find(r=>r.id===id),id=()=>crypto.randomUUID();
+const dstr=(d,props={day:'numeric',month:'short'})=>d?new Date(typeof d==='string'?at(d,'12:00'):d).toLocaleDateString(en()?'en-GB':'ru-RU',props):'';
+const hm=ts=>new Date(ts).toTimeString().slice(0,5),clock=n=>[Math.floor(n/36e5),Math.floor(n/min)%60,Math.floor(n/1000)%60].map(pad).join(':');
+const dur=n=>{let m=Math.floor(n/min);return (m>=60?Math.floor(m/60)+T(' ч | h '):'')+(m%60||m<60?(m%60)+T(' мин| min'):'')};
+const seq=n=>Array.from({length:n},(_,i)=>i),pct=(n,m)=>m?Math.max(0,Math.min(100,Math.round(n*100/m))):0;
+const nav={today:'Сегодня|Today',tasks:'Задачи|Tasks',calendar:'Календарь|Calendar',work:'Работа|Work',time:'Время|Time',science:'Наука|Research',plans:'Планы|Plans',health:'Здоровье|Health',library:'Библиотека|Library',cinema:'Кино и сериалы|Film & TV',journal:'Дневник|Journal',notes:'Заметки|Notes',quests:'Квесты|Quests',settings:'Настройки|Settings'};
+const path={notes:'M4 3H20V16L15 21H4ZM15 21V16H20M8 8H16M8 12H14',quests:'M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',
+ today:'M3 11 12 3 21 11V21H15V14H9V21H3Z',tasks:'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M8 14H9M14 14H15M8 17H9',work:'M3 7H21V21H3ZM8 7V4H16V7M3 12Q12 16 21 12M12 12V16',time:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 6V12L16 15',science:'M8 3H16M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3M7 15H17',plans:'M5 22V3M5 4Q9 1 13 4T21 4V14Q17 17 13 14T5 14',health:'M12 21C-8 9 7-2 12 7C17-2 32 9 12 21ZM3 12H8L10 9 13 15 15 12H21',library:'M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21',cinema:'M3 4H21V20H3ZM7 4V20M17 4V20M3 9H7M3 15H7M17 9H21M17 15H21M10 9L14 12 10 15Z',journal:'M4 20L5 15 17 3 21 7 9 19ZM14 6L18 10M13 21H21',settings:'M4 6H12M16 6H20M12 4H16V8H12ZM4 17H8M12 17H20M8 15H12V19H8Z',moon:'M20 15A9 9 0 0 1 9 3A9.5 9.5 0 1 0 20 15Z',sun:'M17 12a5 5 0 1 1-10 0a5 5 0 1 1 10 0M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',add:'M12 4V20M4 12H20',play:'M6 4L20 12 6 20Z',pause:'M8 5V19M16 5V19',check:'M4 12L9 17 20 6',back:'M15 5L8 12 15 19',next:'M9 5L16 12 9 19',close:'M6 6L18 18M18 6L6 18',exit:'M10 4H4V20H10M9 12H21M16 7L21 12 16 17',search:'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15L21 21'};
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path[k]}"/></svg>`;
+const btn=(a,s='',b='',cls='',ic='',hint='')=>`<button type="button" class="${cls}" data-a="${a}" data-id="${esc(b)}" ${hint?'title="'+esc(T(hint))+'" aria-label="'+esc(T(hint))+'"':''}>${ic?icon(ic):''}${esc(T(s))}</button>`;
+const go=(k,label=nav[k],cls='')=>btn('go',label,k,cls,k);
+const add=(k,label)=>btn('new',label,k,'primary','add'),edit=(r,label='Изменить|Edit')=>btn('edit',label,r.id,'small');
+const bar=(n,m)=>`<div class="bar"><i style="width:${pct(n,m)}%"></i></div>`,chip=(v,c='')=>`<span class="chip ${c}">${esc(v)}</span>`;
+const title=(s,right='')=>`<div class="line heading"><h2>${esc(T(s))}</h2>${right}</div>`,empty=s=>`<p class="empty">${esc(T(s))}</p>`;
+const tabs=(map,current,a)=>`<div class="tabs">${Object.entries(map).map(([k,v])=>btn(a,v,k,k===current?'selected':'')).join('')}</div>`;
+const card=(body,cl='')=>`<section class="card ${cl}">${body}</section>`,pair=(a,b,c='')=>`<div class="pair ${c}">${a}${b}</div>`;
+const row=(a,b='',c='')=>`<div class="line item ${c}"><div class="grow">${a}</div><div class="actions">${b}</div></div>`;
+const item=(name,meta='')=>`<strong>${esc(name)}</strong><small>${esc(meta)}</small>`;
+function toast(message){$('#toast').textContent=T(message);clearTimeout(toastHandle);toastHandle=setTimeout(()=>$('#toast').textContent='',5000)}
+function settings(){
+ document.documentElement.dataset.section=ready?page:'login';
+ document.documentElement.dataset.season=seasonNow();
+ document.documentElement.lang=lang;document.documentElement.dataset.mode=dark?'dark':'light';document.documentElement.classList.toggle('still',!motion)}
+function toggles(){return btn('language',en()?'RU':'EN','','clear')+btn('theme','','','clear',dark?'sun':'moon','Сменить тему|Switch theme')}
+const label=r=>r?.id==='work'&&(!r.title||r.title==='Work')?T(nav.work):r?.title||T(r?.label||'');
+const defaults={step:['Шаги|Steps','steps',6000,500],plank:['Планка|Plank','sec',60,20],stretch:['Растяжка|Stretching','minutes',10,5]};
+const units={steps:'шагов|steps',sec:'сек|sec',minutes:'мин|min',reps:'раз|reps',km:'км|km'};
+const catBase={work:'Работа|Work',reading:'Чтение|Reading',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Python',languages:'Языки|Languages',rest:'Отдых|Rest'};
+const statuses={open:'В плане|Planned',doing:'В работе|In progress',done:'Готово|Done'};
+const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
+// The UI and time reports are derived from the same immutable calendar snapshot.
+function calc(){
+ now=Date.now();today=date(now);preferences=get('prefs')||{};
+ projects=all('project').filter(isResearch);goals=all('goal');books=all('book').map(b=>b.originalDates&&!b.finished&&['heard','finished'].includes(b.status)?{...b,...originalDates(b.originalDates)}:b);films=all('film');tasks=all('task');
+ categories=[...Object.entries(catBase).map(([id,label])=>get(id)||{id,label,kind:'category'}),...all('category').filter(c=>!catBase[c.id])];
+ activities=[...Object.entries(defaults).map(([id,[label,unit,target,step]])=>get(id)||{id,label,unit,target,step,kind:'exercise'}),...all('exercise').filter(x=>!defaults[x.id])];
+ icloud=all('icloud').flatMap(x=>x.events);
+ 
+ agenda=[...all('event'),...icloud].map(e=>({...e,work:get('ex_'+e.id)?.work??e.work})).sort((a,b)=>a.start-b.start);
+ todo=plan(tasks,agenda,preferences,now);
+ records=all('log');running=get('active')?.start?get('active'):null;
+ const hidden=get('work')?.archived;
+ const cutoff=hidden?get('work').disabledAt:Infinity;
+ const auto=agenda.filter(e=>e.work&&!e.allDay&&e.start<=now&&preferences.auto!==false&&e.start<cutoff)
+ .map(e=>({...e,cat:'work',end:Math.min(e.end,cutoff),source:'calendar'}));
+ logs=[...records,...auto,...(running?[running]:[])].map(e=>({...e,end:Math.min(e.end||now,now)})).filter(e=>e.end>=e.start);
+}
+const find=id=>get(id)||activities.find(e=>e.id===id)||categories.find(e=>e.id===id)||agenda.find(e=>e.id===id);
+const onDay=(a,d)=>a.filter(e=>e.start<at(shift(d,1))&&e.end>at(d));
+const workHours=(from=at(today),to=now)=>duration(logs.filter(l=>l.cat==='work'),from,to);
+// Submit related changes (task status, timer and time log) as one Firestore batch.
+function change(...items){
+ if(!ready)return;
+ const map=new Map(items.map(o=>[o.id,o]));items=[...map.values()];
+ if(demo){rows=[...rows.filter(x=>!map.has(x.id)),...items.filter(o=>!o.remove)];render();return}
+ pending++;Cloud.save(items).catch(e=>toast(e.message==='size'?'Слишком большой файл|File too large':'Не сохранено. Проверьте сеть и права Firestore.|Save failed. Check network and Firestore rules.')).finally(()=>pending--);
+}
+function remove(r){return {id:r.id,remove:true}}
+function stopRows(end=Date.now()){
+ if(!running)return [];
+ return [{...running,id:id(),kind:'log',end},remove(running),...(get(running.task)?.status==='doing'?[{...get(running.task),status:'open'}]:[])];
+}
+function start(cat,title,task='',project=''){
+ return [...stopRows(),{id:'active',kind:'timer',start:Date.now(),cat,title,task,project}];
+}
+function updateTask(t){
+ t={...t,completedDay:t.status==='done'?(get(t.id)?.status==='done'?t.completedDay||date():date()):''};
+ let changes=[];
+ if(t.status==='doing'&&running?.task!==t.id&&!get('work')?.archived&&preferences.taskAuto!==false){
+  changes=start('work',t.title,t.id,t.project||'');
+ }else if(running?.task===t.id){
+  changes=t.status==='doing'?[{...running,title:t.title,project:t.project||''}]:stopRows();
+ }
+ return [...changes,t];
+}
+function header(){
+ const state={saving:'Сохранение…|Saving…',saved:'Синхронизировано|Synced',offline:'Нет соединения|Offline'};
+ return `<header><div class="wrap"><div class="line brand"><button data-a="go" data-id="today" class="logo"><img src="assets/mark.svg" alt=""><b>${page==='library'?'Ex Libris':'Dayline'}</b></button>
+ <div class="actions"><span id="sync" class="${sync}">${demo?T('Демо · без сохранения|Demo · temporary'):T(state[sync])}</span>${btn('quick','', '', 'gold','add','Добавить|Quick add')}${toggles()}${btn('go','','settings','clear','settings',nav.settings)}${btn('out','','','clear','exit',demo?'Закрыть демо|Exit demo':'Выйти|Log out')}</div></div>
+ <nav>${Object.keys(nav).filter(k=>k!=='settings'&&k!=='plans').map(k=>go(k,nav[k],page===k?'current':'')).join('')}</nav></div></header>`;
+}
+function starscape(){return `<div class="stars" aria-hidden="true">${seq(34).map(i=>`<i style="left:${i*47%99}%;top:${(i*19+5)%81}%;animation-delay:-${i*.38}s">✦</i>`).join('')}</div>
+ <svg class="dragon" viewBox="0 0 210 88" aria-hidden="true"><path d="M1 63Q18 61 43 70Q65 78 90 55L74 56L94 48Q103 39 119 43Q140 49 150 33L159 25L154 16L165 23L171 21L180 26L195 29L189 33L172 32Q159 33 151 47Q145 55 126 58L136 65L144 61L137 70L112 59L92 62Q61 86 42 74Q14 65 1 63Z"/><path class="wing" d="M118 51Q104 10 71 4L26 10Q51 11 53 24Q74 17 80 37Q100 30 109 54ZM120 49Q114 19 131 5L162 1Q141 12 140 24Q127 25 120 49Z"/></svg>`}
+function welcome(){
+ root.style?.removeProperty('--myElf');
+ settings();
+ root.innerHTML=`<div class="gate">${starscape()}<section class="login card"><div class="line"><strong class="logo"><img src="assets/mark.svg" alt="">Dayline</strong><div>${toggles()}</div></div><h1>${T('Личный планировщик|Personal planner')}</h1>
+ ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
+ <small id="error" role="alert"></small></section></div>`;
+}
+function render(){
+ if(!ready)return welcome();
+ calc();settings();if(!get('portrait'))root.style?.removeProperty('--myElf');
+ const sections={today:dashboard,tasks:taskPage,calendar:calendarPage,work:timePage,time:timePage,health:wellness,science:sciencePage,plans:taskPage,journal:journalNew,notes:notesPage,quests:questPage,library:mediaPage,cinema:mediaPage,settings:configPage};
+ root.innerHTML=header()+`<main class="wrap">${sections[page]()}</main>`;
+ const navEl=$('nav'),current=$('nav .current');
+ if(current&&navEl.scrollWidth>navEl.clientWidth)navEl.scrollLeft=current.offsetLeft-navEl.clientWidth/2+current.offsetWidth/2;
+ tick();
+}
+function navigate(k){lock();fitDate='';page=k;filter='';search='';sub='';cal=date();location.hash=k;render();scrollTo(0,0)}
+function head(k,buttons=''){if(!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
+function tick(){
+ const n=Date.now();
+ document.querySelectorAll('[data-tick]').forEach(x=>x.textContent=x.dataset.tick==='now'?new Date().toTimeString().slice(0,8):clock(Math.max(0,n-Number(x.dataset.tick))));
+}
+
+
+const learningTypes={course:'Курс|Course',manual:'Учебное пособие|Textbook',lecture:'Лекции|Lectures',other:'Другой проект|Other project'};
+const learningStages={draft:'В планах|Planned',active:'В работе|In progress',review:'Проверка|Review',complete:'Завершён|Completed'};
+const isResearch=r=>!!r&&['thesis','paper'].includes(r.type);
+function projectFields(r,t,due){
+ const academic=isResearch(r);
+ if(academic)return t+pair(select('type','Тип|Type',r.type,types),select('stage','Статус|Status',r.stage,stages))+due+input('journal','Журнал или кафедра|Journal or department',r.journal)+input('authors','Соавторы|Co-authors',r.authors)+input('doi','DOI',r.doi)+input('link','Ссылка HTTPS|HTTPS link',r.link,'url','pattern="https://.+"')+area('notes','Этапы, замечания и источники|Milestones, reviews and sources',r.notes);
+ return t+pair(select('type','Тип проекта|Project type',r.type,learningTypes),select('stage','Статус|Status',r.stage,learningStages))+due+area('notes','Цель и материалы|Objective and materials',r.notes)+input('link','Ссылка HTTPS|HTTPS link',r.link,'url','pattern="https://.+"')+'<small>'+T('Укажите срок, чтобы создать задачу для сдачи проекта. Добавить задачи можно на вкладке «Проекты».|A due date creates a delivery task. Add more tasks on the Projects tab.')+'</small>';
+}
+function workspaces(){
+ const list=all('project').filter(p=>!isResearch(p));
+ return tabs({all:'Все проекты|All projects',...learningTypes},filter||'all','filter')+
+ '<div class="pair">'+(list.filter(p=>!filter||filter==='all'||filter===p.type).map(p=>{
+ const linked=tasks.filter(t=>t.project===p.id),n=linked.filter(t=>t.status==='done').length;
+ return card('<div class="line">'+chip(T(learningTypes[p.type]))+chip(T(learningStages[p.stage]),'ok')+'</div>'+titlePlain(p.title,edit(p))+
+ '<p>'+esc(p.notes)+'</p>'+link(p.link)+row(item(n+' / '+linked.length+T(' задач · осталось | tasks · left ')+(linked.length-n),p.due?T('Срок · |Due · ')+dstr(p.due):''),chip(dur(duration(logs.filter(l=>l.project===p.id)))))+bar(n,linked.length)+linked.map(taskRow).join('')+btn('linked','Задача проекта|Project task',p.id,'','add'),'folio');
+ }).join('')||empty('Создайте проект для курса, лекций, учебного пособия или другой работы.|Start a course, lecture, textbook or another project.'))+'</div>';
+}
+function taskSteps(t){
+ const steps=t.steps||[];
+ if(!steps.length)return page==='tasks'&&t.status!=='done'?btn('addSteps','Подзадачи|Subtasks',t.id,'small addStep','add'):'';
+ const n=steps.filter(s=>s.done).length;
+ return '<div class="checklist"><small>'+n+' / '+steps.length+' · '+T('осталось |left ')+(steps.length-n)+'</small>'+bar(n,steps.length)+
+ steps.map((s,i)=>`<button class="stepRow ${s.done?'crossed':''}" data-a="taskStep" data-index="${i}" data-id="${t.id}" aria-pressed="${!!s.done}"><b>${s.done?'✓':'○'}</b><span>${esc(s.title)}</span></button>`).join('')+'</div>';
+}
+function withSteps(t,steps){
+ const closed=steps.length&&steps.every(s=>s.done);
+ return {...t,steps,status:closed?'done':t.status==='done'?'open':t.status};
+}
+function completeTask(t){
+ if(t.status==='done'){
+  const steps=[...(t.steps||[])];
+  if(steps.length&&steps.every(s=>s.done))steps[steps.length-1]={...steps.at(-1),day:'',done:false};
+  return {...t,steps,status:'open'};
+ }
+ if(t.steps?.some(s=>!s.done)&&!confirm(T('Завершить все оставшиеся подзадачи?|Complete all remaining subtasks?')))return null;
+ return {...t,status:'done',steps:(t.steps||[]).map(s=>s.done?s:{...s,day:today,done:true})};
+}
+function pageIntro(name,caption,actions=''){
+ return `<section class="chapter"><div><small>DAYLINE &nbsp; / &nbsp; ${esc(T(name))}</small><h1>${esc(T(caption))}</h1></div><div class="actions">${actions}</div></section>`;
+}
+
+function taskRow(t){
+ const slot=todo.blocks.find(b=>b.id===t.id),warn=todo.warnings[t.id],active=t.status==='doing',done=t.status==='done';
+ return row(`<div class="task">${btn('done',done?'✓':'',t.id,'check '+(done?'checked':''),'',done?'Вернуть|Reopen':'Завершить|Complete')}<div><button class="text" data-a="edit" data-id="${t.id}">${t.star?'★ ':''}${esc(t.title)}</button><small>${esc([T(statuses[t.status]),done?dstr(t.completedDay):'',slot?dstr(slot.start)+' · '+hm(slot.start):'',t.due?T('Сдать |Due ')+dstr(t.due):'',get(t.project)?.title].filter(Boolean).join(' · '))}</small>${warn?chip(T('Не хватает |Short by ')+dur(warn*min),'bad'):''}${!done&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate?chip(T('Уточните оценку времени|Update time estimate'),'bad'):''}${taskSteps(t)}</div></div>`,done?'':btn('status','',t.id,'circle',active?'pause':'play',active?'Пауза|Pause':statuses.doing),done?'muted':'');
+}
+function dayItems(d){return onDay([...agenda,...todo.blocks],d).sort((a,b)=>a.start-b.start)}
+function eventRow(e){
+ const active=e.start<=now&&now<e.end&&!e.allDay;
+ return row(`<div class="event"><time>${e.allDay?T('Весь день|All day'):hm(e.start)+' – '+hm(e.end)}</time><button class="text" data-a="${e.kind==='slot'?'slot':'edit'}" data-id="${e.id}" data-length="${e.len||0}">${esc(e.title)}</button></div>`,chip(e.kind==='slot'?T('Задача|Task'):e.work?(e.kind==='apple'?'iCloud · '+T(nav.work):T(nav.work)):e.kind==='apple'?'iCloud':T('Личное|Personal'),active?'ok':''),active?'active':'');
+}
+function dial(items){
+ const a=at(today),len=at(shift(today,1))-a,angle=t=>360*(t-a)/len+180;
+ const current=items.find(e=>e.start<=now&&now<e.end&&!e.allDay)||items.find(e=>e.start>now);
+ const arcs=items.filter(i=>!i.allDay).map((e,i)=>{
+ const start=Math.max(e.start,a),size=(Math.min(a+len,e.end)-start)*100/len;
+ return `<circle cx="120" cy="120" r="103" transform="rotate(${angle(start)-90} 120 120)" pathLength="100" stroke="${['#f5ba66','#7ed5bf','#ad99f9','#f48d95','#85caff'][i%5]}" stroke-width="9" stroke-dasharray="${Math.max(.15,size-.35)} 100"/>`}).join('');
+ return `<div class="dial"><svg viewBox="0 0 240 240"><circle cx="120" cy="120" r="103" stroke="#fff5" stroke-width="9"/><circle cx="120" cy="120" r="92" stroke="#fffa" pathLength="144" stroke-dasharray=".25 .75"/>${arcs}<g transform="rotate(${angle(now)} 120 120)"><circle cx="120" cy="17" r="6" fill="#fff" stroke="#d0635f" stroke-width="3"/></g></svg><div><small>${current?T(current.start<=now?'Сейчас|Now':'Далее|Up next'):T('Местное время|Local time')}</small><strong data-tick="now"></strong><span>${esc(current?.title||T('Свободное время|Free time'))}</span>${current?'<small>'+hm(current.start)+' – '+hm(current.end)+'</small>':''}</div></div>`;
+}
+function dashboard(){
+ const items=dayItems(today),hour=new Date().getHours(),night=sky==='auto'?dark||hour<6||hour>=20:sky==='night';
+ const due=tasks.filter(t=>t.status!=='done'&&t.due).sort((a,b)=>a.due.localeCompare(b.due));
+ const doing=tasks.filter(t=>t.completedDay===today||t.status!=='done'&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate||t.status==='doing'||todo.warnings[t.id]||items.some(s=>s.id===t.id));
+ const welcome=T(hour<6?'Доброй ночи|Good night':hour<12?'Доброе утро|Good morning':hour<18?'Добрый день|Good afternoon':'Добрый вечер|Good evening');
+ const act=activities.find(r=>!r.archived),book=books.find(b=>['reading','listening'].includes(b.status)),film=films.find(f=>f.status==='watching');
+ const tile=(k,s,v,x,m)=>`<button data-a="go" data-id="${k}" class="tile">${icon(k)}<span>${T(nav[k])}</span><b>${esc(s)}</b><small>${esc(v)}</small>${bar(x,m)}</button>`;
+ const ev=agenda.find(e=>e.work&&!e.allDay&&e.start<=now&&now<e.end&&logs.some(l=>l.id===e.id)),live=running||ev;
+ return (live?`<div class="line tracking"><div><b>● ${esc(live.title||T(nav.work))}</b> · <span data-tick="${live.start}"></span></div>${running?btn('stop','Стоп|Stop','','small'):go('work',nav.work,'small')}</div>`:'')+`<div class="hero ${night?'night':''}">${starscape()}<div class="greeting"><div class="eyebrow"><i></i>${dstr(today,{weekday:'long',day:'numeric',month:'long'})}</div><h1>${welcome}${preferences.name?',<br><em>'+esc(preferences.name)+'</em>':''}</h1>
+ <div class="actions">${btn('new','Новая задача|New task','task','light','add')}${btn('sky',T({auto:'Авто|Auto',day:'День|Day',night:'Ночь|Night'}[sky]),'','glass',night?'moon':'sun','Сменить небо|Change sky')}</div></div>${dial(items)}</div>
+ <div class="tiles">${tile('work',dur(workHours()),live?.cat&&live.cat!=='work'?T('Личный таймер|Personal timer'):live?.title||T('За сегодня|Today'),workHours(),8*36e5)}
+ ${tile('science',projects.length+' '+T('· проекты|· projects'),projects[0]?.title||T('Диссертация и статьи|Thesis and papers'),projects.filter(p=>p.stage==='published').length,projects.length)}
+ ${tile('health',act?amount(act)+' '+T(units[act.unit]):'0',label(act),act?amount(act):0,act?.target)}
+ ${tile('library',book?.title||T('Мои книги|My books'),book?mediaMeta(book):T('Добавить книгу|Add book'),book?.pos,book?.total)}
+ ${tile('cinema',film?.title||T('Моя коллекция|My collection'),film?mediaMeta(film):T('Добавить фильм|Add film'),film?.pos,film?.total)}</div>`+
+ pair(card(title('Распорядок дня|Day schedule',go('calendar','Календарь|Calendar','small'))+(items.map(eventRow).join('')||empty('Сегодня нет запланированных событий.|Nothing scheduled today.'))+add('event','Событие|Event')),
+ card(title('Ближайшие сроки|Upcoming deadlines',go('tasks','Все задачи|All tasks','small'))+(due.slice(0,5).map(taskRow).join('')||empty('Нет задач со сроком.|No deadlines.'))))+
+ pair(card(title(T('В фокусе|Focus')+' · '+T('готово |done ')+doing.filter(r=>r.status==='done').length+' / '+doing.length,btn('focus','Таймер|Focus timer','','small','time'))+(doing.map(taskRow).join('')||empty('На сегодня всё сделано.|Nothing left today.'))),
+ card(title('Заметки дня|Day notes',add('note','Записать|Write'))+all('note').filter(r=>r.day===today).map(r=>row(item(r.title,r.notes),edit(r))).join('')+btn('closeDay','Завершить день|Close the day')))+heroMini()+drinksPanel(today);
+}
+function taskPage(){
+ const tab=page==='plans'?'plans':sub||'tasks';
+ const intro=pageIntro('Планирование|Planning','Задачи и проекты|Tasks and projects',btn('focus','Таймер|Focus timer','','glass','time')+(tab==='projects'?btn('createProject','Проект|Project','','gold','add'):tab==='plans'?btn('new','Цель|Goal','goal','gold','add'):btn('new','Задача|Task','task','gold','add')))+tabs({tasks:'Задачи|Tasks',projects:'Проекты|Projects',plans:'Планы и цели|Plans and goals'},tab,'sub');
+ if(tab==='projects')return intro+workspaces();
+ if(tab==='plans')return intro+planCards();
+ const groups={all:'Активные и готовые сегодня|Active and done today',today:'Сегодня|Today',risk:'Требуют решения|At risk',doing:statuses.doing,done:statuses.done};
+ const f=filter||'all',open=tasks.filter(t=>t.status!=='done'||t.completedDay===today);
+ const list=(f==='done'?tasks.filter(t=>t.status==='done'):f==='today'?open.filter(t=>t.completedDay===today||t.steps?.some(s=>!s.done)&&t.spent>=t.estimate||onDay(todo.blocks,today).some(b=>b.id===t.id)||t.status==='doing'||todo.warnings[t.id]):f==='risk'?open.filter(t=>todo.warnings[t.id]||t.steps?.some(s=>!s.done)&&t.spent>=t.estimate):f==='doing'?open.filter(t=>t.status==='doing'):open);
+ return intro+tabs(groups,f,'filter')+
+ pair(card(title('Мои задачи|My tasks',chip(T('Выполнено сегодня · |Done today · ')+tasks.filter(r=>r.completedDay===today).length))+(list.sort((a,b)=>Number(!!b.star)-Number(!!a.star)||(a.due||'9999').localeCompare(b.due||'9999')).map(taskRow).join('')||empty('Здесь пока нет задач.|No tasks here yet.'))),
+ card(title('План работы|Work plan')+'<p>'+T('По одному блоку в день на задачу. Нажмите блок, чтобы зачесть минуты. Пропущенные блоки планируются заново.|One block per day per task. Tap a block to credit minutes. Missed blocks are rescheduled.')+'</p>'+todo.blocks.slice(0,24).map(b=>row(item(b.title,dstr(b.start)+' · '+hm(b.start)+' – '+hm(b.end)),`<button data-a="slot" data-id="${b.id}" data-length="${b.len}">${dur(b.len*min)}</button>`)).join('')+go('settings','Часы работы|Working hours')));
+}
+function calendarPage(){
+ const month=view==='month',first=month?cal.slice(0,8)+'01':cal,start=monday(first),days=seq(month?42:7).map(i=>shift(start,i));
+ return head(page,add('event','Событие|Event'))+`<div class="line page">${tabs({week:'Неделя|Week',month:'Месяц|Month'},view,'view')}<div class="actions">${btn('prev','','','','back','Назад|Previous')}${btn('now','Сегодня|Today')}${btn('next','','','','next','Вперёд|Next')}<input aria-label="${T(nav.calendar)}" type="date" id="cal" value="${cal}"></div></div>`+
+ card(title(dstr(cal,{month:'long',year:'numeric'}),go('settings','iCloud','small'))+`<div class="week ${view}">${days.map(d=>{
+ const items=dayItems(d),due=tasks.filter(t=>t.due===d&&t.status!=='done');
+ return `<button class="day ${d===cal?'selected':''} ${d===today?'today':''}" data-a="day" data-id="${d}"><b>${dstr(d,{weekday:'short',day:'numeric'})}</b>${items.slice(0,month?2:9).map(e=>`<span class="${e.kind==='slot'?'slot':''}">${e.allDay?'':hm(e.start)} ${esc(e.title)}</span>`).join('')}${due.length?'<span class="bad">'+T('Сдать|Due')+' · '+due.length+'</span>':''}<em>${items.length||''}</em></button>`}).join('')}</div>`)+
+ card(title(dstr(cal,{weekday:'long',day:'numeric',month:'long'}))+(dayItems(cal).map(eventRow).join('')||empty('Нет событий|No events'))+tasks.filter(t=>t.due===cal&&t.status!=='done').map(taskRow).join(''));
+}
+const seasonLabels={auto:'По календарю|Automatic',winter:'Зима|Winter',spring:'Весна|Spring',summer:'Лето|Summer',autumn:'Осень|Autumn'};
+const seasonKeys=Object.keys(seasonLabels).slice(1);
+let seasonChoice=prefsStore.getItem('dl.season')||'auto';
+function seasonNow(){
+ return seasonKeys.includes(seasonChoice)?seasonChoice:seasonKeys[Math.floor((+date().slice(5,7)%12)/3)];
+}
+function seasonHero(key,name,line,actions){
+ const season=seasonNow();
+ const particles=motion?seq(32).map(i=>`<i class="${i%3===0?'starbit':'wisp'}" style="left:${(i*53+7)%99}%;top:${(i*37+12)%96}%;--size:${5+i*13%9}px;--delay:-${i*1.41}s;--speed:${9+i%9}s">${season==='winter'&&i%3&&i%2?'❄':''}</i>`).join(''):'';
+ return `<section class="season"><div class="seasonArt" aria-hidden="true"></div><div class="weather" aria-hidden="true">${particles}</div><div class="sText"><small>${T(nav[key]).toUpperCase()} &nbsp; · &nbsp; ${T(seasonLabels[season]).toUpperCase()}</small><h1>${T(name)}</h1><p>${esc(line)}</p><div class="actions">${actions}${select('seasonMode','Сезон|Season',seasonChoice,seasonLabels)}${btn('motion',motion?'✦':'✧','','glass','','Включить или выключить мерцание|Toggle sparkles')}</div></div></section>`;
+}
+const colorWheel=['#193a60','#26846f','#d89a39','#9467a7','#c4576d','#4f91b6','#9a6b45','#638b48','#7368c8','#2b9c9b'];
+function timeReport(){
+ const [first,last]=bounds(anchor||today,period);
+ const from=period==='all'?Math.min(now,...logs.map(l=>l.start)):at(first);
+ const to=period==='all'?now:Math.min(now,at(shift(last,1)));
+ const portions=allocate(logs,from,to),total=[...portions.values()].reduce((a,b)=>a+b,0);
+ const parts=[...portions].filter(([,n])=>n>0).map(([id,value],i)=>{
+  const j=categories.findIndex(c=>c.id===id);
+  return {id,value,name:label(find(id))||T('Прочее|Other'),color:colorWheel[j]||'hsl('+(j<0?i:j)*137%360+',45%,48%)'};
+ }).sort((a,b)=>b.value-a.value);
+ const work=portions.get('work')||0,life=total-work;
+ const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const bins=new Map();
+ function bucket(day){
+  const k=day.slice(0,period==='year'?7:period==='all'?4:10);
+  if(!bins.has(k))bins.set(k,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?k:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),work:0,life:0});
+  return bins.get(k);
+ }
+ if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
+ // Split disjoint intervals at calendar boundaries for the chart.
+ for(const [which,spans] of [['total',logs],['work',logs.filter(l=>l.cat==='work')]]){
+  for(const s of Engine.merge(spans,from,to)){
+   let t=s.start;
+   while(t<s.end){
+    const d=date(t),b=bucket(d),next=Math.min(s.end,period==='all'?at((+d.slice(0,4)+1)+'-01-01'):at(shift(d,1)));
+    if(!(next>t))break;
+    const h=(next-t)/3600000;
+    if(which==='work'){b.work+=h;b.life-=h}else b.life+=h;
+    t=next;
+   }
+  }
+ }
+ const series=[...bins].sort(([a],[b])=>a.localeCompare(b)).map(([,b])=>({...b,work:+b.work.toFixed(2),life:+Math.max(0,b.life).toFixed(2)}));
+ return {parts,first,heading,total,life,work,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],['Личное|Personal',dur(life)],['Доля работы|Work share',total?pct(work,total)+'%':'–']]};
+}
+function timeStats(){
+ const r=timeReport(),d=anchor||today;
+ const years=[...new Set([d,today,...logs.flatMap(l=>[date(l.start),date(l.end)]),...seq(8).map(i=>String(+today.slice(0,4)-i))].map(s=>s.slice(0,4)))].sort().reverse();
+ const pick=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries(years.map(y=>[y,y]))):input('statsDate',period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ let offset=0;
+ const slices=r.parts.map(p=>{const start=offset;offset+=100*p.value/r.total;return p.color+' '+start+'% '+offset+'%'}).join(',');
+ const pie=r.total?`<div class="timePie"><div class="wheel" role="img" aria-label="${esc(T('Распределение времени|Time by category'))}" style="background:conic-gradient(${slices})"><div><small>${T('Всего|Total')}</small><strong>${dur(r.total)}</strong></div></div><div>${r.parts.map(p=>row('<i class="swatch" style="background:'+p.color+'"></i>'+esc(p.name),dur(p.value)+chip(pct(p.value,r.total)+'%'))).join('')}</div></div>`:empty('За выбранный период время не записано.|No time tracked in this period.');
+ return card('<div class="line page">'+tabs(periods,period,'period')+pick+'</div>')+
+ '<div class="report"><div class="banner line"><div><small>DAYLINE &nbsp; / &nbsp; '+T('ВРЕМЯ|TIME')+'</small><h2>'+T('Статистика · |Statistics · ')+esc(r.heading)+'</h2></div>'+btn('timePNG','Карточка итогов (PNG)|Summary (PNG)','','gold')+'</div><div class="reportBody"><div class="numbers timeNums">'+r.kpis.map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+v+'</b></div>').join('')+'</div>'+
+ title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['life','Личное|Personal','#278766']])+'</div><p>'+T('Учитывается только записанное время. Работа имеет приоритет, остальные совпадающие интервалы делятся поровну.|Only tracked time counts. Work takes priority and other overlapping time is shared equally.')+'</p></div></div>';
+}
+async function timePNG(){
+ const r=timeReport(),canvas=document.createElement('canvas'),filename='Dayline-Time-'+period+'-'+(period==='all'?'all':r.first)+'.png';
+ const h=620+Math.max(6,r.parts.length)*72,w=1440,s=Math.min(1,14000/h,Math.sqrt(15000000/(h*w)));
+ canvas.width=w*s;canvas.height=h*s;const c=canvas.getContext('2d');c.scale(s,s);
+ const paint=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+ const write=(text,x,y,size,color='#142b49',font='Georgia',width=1260)=>{c.font=size+'px '+font;c.fillStyle=color;c.fillText(text,x,y,width)};
+ paint(0,0,w,h,'#fcfaf5');paint(0,0,w,184,'#142944');paint(0,180,w,4,'#dbaf55');
+ c.fillStyle='#ffde88';c.beginPath();
+ for(let i=0;i<8;i++){const a=i*Math.PI/4,b=i%2?4:19;c.lineTo(78+b*Math.cos(a),53+b*Math.sin(a))}c.closePath();c.fill();
+ write('DAYLINE     /     '+T('ВРЕМЯ|TIME'),112,62,28,'#ffde88','Arial');write(T('Итоги · |Recap · ')+r.heading,64,137,56,'white');
+ r.kpis.forEach(([k,v],i)=>{const a=60+335*i;paint(a,232,311,150,'#efede7');write(T(k),a+22,278,25,'#405472','Arial',265);write(v,a+22,345,40,'#142944','Georgia',268)});
+ let angle=-Math.PI/2;
+ function sector(end,color){c.beginPath();c.moveTo(330,691);c.arc(330,691,237,angle,end);c.closePath();c.fillStyle=color;c.fill();angle=end}
+ if(!r.total)sector(angle+Math.PI*2,'#eee9df');
+ r.parts.forEach((p,i)=>{sector(angle+2*Math.PI*p.value/r.total,p.color);const y=490+i*72;paint(675,y-24,24,24,p.color);write(p.name,718,y,30,'#142944','Georgia',310);write(dur(p.value),1046,y,26,'#405472','Arial',180);write(pct(p.value,r.total)+'%',1260,y,26,'#405472','Arial',110)});
+ c.beginPath();c.arc(330,691,140,0,Math.PI*2);c.fillStyle='#fcfaf5';c.fill();c.textAlign='center';write(dur(r.total),330,706,37,'#142944','Georgia',228);c.textAlign='left';
+ write(T('Доли рассчитаны по записанному времени|Shares are based on tracked time'),64,h-50,26,'#8d6322','Arial');
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();
+ const a=document.createElement('a');a.download=filename;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+
+function timePage(){
+ const intro=pageIntro('Учёт времени|Time tracking',nav[page],go(page==='work'?'time':'work')+btn('new','Внести время|Log time','log','gold','add'))+(page==='work'?'':tabs({timers:'Таймеры|Timers',stats:'Статистика|Statistics',balance:'Баланс|Balance'},sub||'timers','sub'));
+ if(page==='time'&&sub==='stats')return intro+timeStats();
+ if(page==='time'&&sub==='balance')return intro+balance();
+ const work=page==='work',from=at(range==='day'?today:range==='week'?monday(today):today.slice(0,8)+'01');
+ const included=logs.filter(l=>l.end>=from&&(!work||l.cat==='work')).sort((a,b)=>b.start-a.start);
+ const total=duration(included,from,now);
+ const live=logs.filter(l=>l.end===now&&(l.id==='active'||l.source==='calendar')&&(!work||l.cat==='work'));
+ return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
+ pair(card(title('Сейчас|Now')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
+ (work?go('settings','Правила учёта|Tracking rules'):categories.filter(c=>!c.archived).map(c=>row(item(label(c),c.id==='work'?T('Авто и вручную|Auto and manual'):''),
+ btn('run','',c.id,'circle','play','Запустить|Start')+edit(c))).join('')+add('category','Категория|Category')+categories.filter(c=>c.archived).map(c=>row(item(label(c)),btn('archive','Вернуть|Restore',c.id))).join(''))),
+ card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
+ (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
+ const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,now);
+ return row(esc(work?T(v):v)+bar(n,total),dur(n))}).join('')+
+ '<p>'+T('Пересечения в общем итоге считаются один раз. В каждой строке показано полное время занятия.|Overlaps count once in the total. Each row shows the full duration.')+'</p>'))+
+ card(title('Журнал|Time log')+(included.map(l=>row(item(l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
+}
+const amount=(r,d=today)=>get('h_'+r.id+'_'+d)?.value||0;
+function titlePlain(s,r=''){return `<div class="line heading"><h2>${esc(s)}</h2>${r}</div>`}
+const stages={draft:'Пишу|Drafting',sent:'Отправлена|Submitted',review:'На рецензии|In review',revision:'Доработка|Revision',published:'Опубликовано|Published',defended:'Защищена|Defended'};
+const types={thesis:'Диссертация|Thesis',paper:'Статья|Paper'};
+function sciencePage(){
+ const list=projects.filter(r=>!filter||filter==='all'||r.type===filter);
+ return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',btn('new','Исследование|Research project','project','gold','add'))+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
+ `<div class="pair">${list.map(r=>{
+ const linked=tasks.filter(t=>t.project===r.id),done=linked.filter(t=>t.status==='done').length;
+ return card(chip(T(types[r.type]))+chip(T(stages[r.stage]),'ok')+titlePlain(r.title,edit(r))+
+ `<p>${esc([r.journal,r.authors,r.doi,r.notes].filter(Boolean).join('\n'))}</p>${link(r.link)}
+ <div class="line">${chip(dur(duration(logs.filter(l=>l.project===r.id))))}<small>${done} / ${linked.length} · ${dstr(r.due)}</small></div>${bar(done,linked.length)}`+
+ linked.map(taskRow).join('')+btn('linked',r.type==='thesis'?'Раздел или задача|Section or task':'Этап или задача|Stage or task',r.id,'','add'));
+ }).join('')||empty('Добавьте диссертацию или статью. Этапы появятся в задачах.|Add a thesis or paper. Its stages appear in Tasks.')}</div>`;
+}
+const moods={calm:'Спокойно|Calm',happy:'Радостно|Happy',busy:'Насыщенно|Busy',tired:'Устала|Tired'};
+const bookStates={planned:'В планах|To read',reading:'Читаю|Reading',listening:'Слушаю|Listening',finished:'Прочитано|Read',heard:'Прослушано|Listened',paused:'Отложено|Paused'};
+const filmStates={planned:'Хочу посмотреть|Watchlist',watching:'Смотрю|Watching',finished:'Посмотрела|Watched',paused:'Отложено|Paused'};
+const formats={paper:'Бумага|Print',epub:'EPUB',audio:'Аудио|Audio',both:'Текст и аудио|Text and audio'},movies={film:'Фильм|Film',series:'Сериал|Series'};
+function link(url){return /^https:\/\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${T('Открыть ссылку|Open link')}</a>`:''}
+function measure(r){return T(r.kind==='film'?r.type==='series'?'серий|episodes':'мин|min':r.format==='audio'||['listening','heard'].includes(r.status)?'мин|min':'стр.|pp.')}
+function mediaMeta(r){return [r.type==='series'?T('Сезон |Season ')+r.season:'',r.pos+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ')}
+function cover(r){
+ const x=r.art??(r.kind==='book'?0:4);
+ return /^data:image\/(jpeg|png|webp);base64,/.test(r.cover)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
+}
+const stars=n=>`<span class="rating" style="--score:${n*20}%" aria-label="${n}/5">★★★★★</span>`;
+function mediaPage(){
+ const b=page==='library',data=b?books:films,states=b?bookStates:filmStates;
+ const selected=data.filter(r=>(!filter||filter==='all'||r.status===filter||r.type===filter)&&[r.title,r.author,r.tags,r.language,r.series].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.updated-a.updated);
+ const current=data.filter(r=>['reading','listening','watching'].includes(r.status));
+ const finished=data.filter(r=>['finished','heard'].includes(r.status)&&r.finished?.startsWith(today.slice(0,4)));
+ const target=(b?preferences.bookTarget:preferences.filmTarget)||24;
+ const top=head(page,add(b?'book':'film',b?'Добавить книгу|Add book':'Добавить в список|Add to list'))+
+ (b?tabs({catalog:'Библиотека|Library',quotes:'Цитатник|Quotes',stats:'Статистика|Statistics',shelf:'Книжная полка|Bookshelf'},sub||'catalog','sub'):tabs({catalog:'Коллекция|Collection',stats:'Статистика|Statistics'},sub||'catalog','sub'));
+ if(b&&sub==='quotes')return top+card(title('Цитатник|Quotes',books.length?add('quote','Цитата|Quote'):'')+searchBar()+
+ (all('quote').filter(q=>[q.title,q.notes,get(q.book)?.title,get(q.book)?.author].join(' ').toLowerCase().includes(search.toLowerCase())).map(q=>row(`<blockquote>${esc(q.title)}</blockquote>`+item(get(q.book)?.title||'',q.notes),edit(q))).join('')||empty('Цитат пока нет|No quotes yet')));
+ if(b&&sub==='shelf')return top+card(`<div class="shelf">${books.map((r,i)=>`<button class="spine c${i%4}" data-a="edit" data-id="${r.id}" style="height:${210+(i%3)*16}px">${esc(r.title)}</button>`).join('')||empty('Полка пока пуста|Your shelf is empty')}</div>`);
+ if(sub==='stats')return top+statistics();
+ return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(r.pos,r.total)}<div class="actions">${btn('bump',r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress','Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
+ ${card(title('Цель на год|Yearly goal',btn('go','','settings','quiet','settings','Изменить|Edit'))+`<h2>${finished.length} / ${target}</h2>`+bar(finished.length,target))}</div>`+
+ `<div class="line page">${searchBar()}${btn('list',listMode?'Карточки|Cards':'Список|List')}</div>`+tabs({all:'Все|All',...(b?{}:movies),...states},filter||'all','filter')+
+ `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,r.tags].filter(Boolean).join(' · '))}</small><div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
+}
+function searchBar(){return `<label class="search">${icon('search')}<input type="search" value="${esc(search)}" id="search" placeholder="${T(page==='cinema'?'Название, режиссёр, язык или тег|Title, director, language or tag':'Название, автор, язык или тег|Title, author, language or tag')}"></label>`}
+function configPage(){
+ const apple=all('icloud').sort((a,b)=>b.updated-a.updated)[0];
+ return head(page)+card(title('Google Диск · дневник|Google Drive · journal',btn('driveConfig','Настроить|Configure'))+item(get('drivePrefs')?.client?T('Клиент настроен|Client configured'):T('Ручные ссылки на файлы|Manual file links'),T('Прямая загрузка по желанию. Доступ только к файлам приложения.|Optional direct uploads with per-file access.')))+pair(card(title('Личные настройки|Personal settings',btn('prefs','Изменить|Edit'))+
+ row(item(preferences.name||'Dayline',(preferences.from||'09:00')+' – '+(preferences.to||'18:00')))+
+ row(T('Анимация|Animations'),btn('motion',motion?'Выключить|Disable':'Включить|Enable'))+
+ row(T('Язык и тема|Language and theme'),toggles())+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
+ `<p>${T('Экспорт содержит ваши личные данные. Храните его отдельно от сайта.|Exports contain private information. Keep them outside the site.')}</p>
+ <label>${T('Импорт Ex Libris или копии Dayline|Import Ex Libris or Dayline backup')}<input id="import" type="file" accept=".json"></label>`),
+ card(title('Apple Calendar · iCloud')+
+ item(apple?new Date(apple.updated).toLocaleString(lang):T('Нет данных|No data'),icloud.length+' · '+T('события|events'))+
+ '<p>'+T('Выберите календари в Dayline Bridge на Mac. Для изменений откройте Календарь Apple. Данные обновляются, пока работает Bridge.|Choose calendars in Dayline Bridge on Mac. Edit events in Apple Calendar. Updates require Bridge to be running.')+'</p>'+
+ (demo?chip(T('Демо|Demo')):btn('bridge','Конфигурация для Mac|Mac configuration'))+(apple?btn('unlink','Удалить импорт|Clear imported calendar'):'')+
+ title('Автоучёт работы|Automatic Work tracking',btn('prefs','Изменить|Edit'))+
+ row(T('Рабочие события|Work events'),chip(T(preferences.auto===false?'Выкл.|Off':'Вкл.|On')))+row(T('Задачи в работе|Tasks in progress'),chip(T(preferences.taskAuto===false?'Выкл.|Off':'Вкл.|On')))+
+ '<p>'+T('При выключении учёта календаря пересчитывается вся история. Записи по задачам остаются.|Switching off calendar tracking recalculates all periods. Logged tasks remain.')+'</p>'));
+}
+const input=(k,name,v='',type='text',extra='')=>`<label>${T(name)}<input name="${k}" type="${type}" value="${esc(v)}" ${extra}></label>`;
+const num=(k,name,v=0,lo=0,hi=1000000,step=1)=>input(k,name,v,'number',`required min="${lo}" max="${hi}" step="${step}"`);
+const check=(k,name,v)=>`<label class="checkline"><input type="checkbox" name="${k}" ${v?'checked':''}>${T(name)}</label>`;
+const select=(k,name,v,map,translate=true)=>`<label>${T(name)}<select name="${k}">${Object.entries(map).map(([id,l])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(translate?T(l):l)}</option>`).join('')}</select></label>`;
+const area=(k,name,v='')=>`<label>${T(name)}<textarea name="${k}" maxlength="30000" rows="3">${esc(v)}</textarea></label>`;
+const options=(a,none=false)=>Object.fromEntries([...(none?[['','–']]:[]),...a.map(r=>[r.id,label(r)])]);
+function show(s,html){modal.innerHTML=title(s,btn('close','','','quiet','close','Закрыть|Close'))+html;if(!modal.open)modal.showModal();modal.scrollTop=0}
+function fields(r){
+ const k=r.kind,t=input('title','Название|Title',label(r),'text','required maxlength="250"'),due=input('due','Срок|Due date',r.due,'date'),notes=area('notes','Заметки|Notes',r.notes),day=input('day','Дата|Date',r.day||today,'date','required'),linkField=input('link','Ссылка HTTPS|HTTPS link',r.link,'url','pattern="https://.+"');
+ switch(k){
+ case 'quest':return questFields(r,t,due);
+ case 'prefs':return input('name','Как к вам обращаться?|Display name',r.name,'text','maxlength="30"')+pair(input('from','Начало дня|Start of day',r.from||'09:00','time','required'),input('to','Конец дня|End of day',r.to||'18:00','time','required'))+
+ check('rest','Не планировать по воскресеньям|Keep Sundays free',r.rest)+check('auto','Учитывать события в разделе «Работа»|Count calendar work events',r.auto!==false)+check('taskAuto','Запускать рабочий таймер для статуса «В работе»|Start Work for tasks in progress',r.taskAuto!==false)+pair(num('bookTarget','Книг за год|Books per year',r.bookTarget||24,1),num('filmTarget','Фильмов и сериалов|Films and series',r.filmTarget||24,1));
+ case 'task':return t+pair(select('status','Статус|Status',r.status,statuses),select('project','Проект или исследование|Project or research',r.project,options(all('project'),true),false))+area('checklist','Подзадачи · по одной на строке|Subtasks · one per line',(r.steps||[]).map(s=>s.title).join('\n'))+pair(input('begin','Начать|Start',r.begin||today,'date','required'),due)+pair(num('estimate','Всего минут|Total minutes',r.estimate||60,1),num('chunk','Минут в день|Minutes per day',r.chunk||60,1))+pair(num('buffer','Запас полных дней|Full buffer days',r.buffer??1,0,180),num('spent','Уже сделано, мин|Completed minutes',r.spent||0))+check('star','Важная задача|Priority',r.star)+notes;
+ case 'event': case 'log':{
+ const a=r.start||(k==='log'?now-60*min:at(page==='calendar'?cal:today,hm(now))),b=r.end||a+60*min;
+ const stamp=v=>date(v)+'T'+hm(v);
+ return t+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?check('work','Рабочее событие|Work event',r.work):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
+ case 'project':return projectFields(r,t,due);
+ case 'goal':return t+due+area('checklist','Подзадачи · по одной на строке. Если они есть, прогресс считается автоматически.|One subtask per line. A checklist replaces numeric progress.',(r.steps||[]).map(s=>s.title).join('\n'))+pair(num('pos','Готово|Done',r.pos),num('total','Цель|Target',r.total||10,1))+notes;
+ case 'note':return t+pair(day,select('mood','Настроение|Mood',r.mood,moods))+journalFields(r)+notes;
+ case 'weight':return day+num('kg','Вес, кг|Weight, kg',r.kg||0,0.1,1000,0.1)+area('notes','Самочувствие|How I felt',r.notes);
+ case 'memo':return t+check('pin','Закрепить|Pin',r.pin)+notes+linkField;
+ case 'cups':return cupFields(r);
+ case 'limits':return limitFields(r);
+ case 'drivePrefs':return input('client','Google OAuth Client ID',r.client)+empty('Только идентификатор веб-клиента. Не вставляйте секрет.|Web client ID only. Never enter a secret.');
+ case 'drink':return day+num('ml',T(drinks[r.type]||'Объём|Amount')+T(' · мл| · ml'),r.ml||250,1,5000);
+ case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
+ case 'category':return r.id==='work'?empty('Название «Работа» зависит от языка интерфейса.|Work is localized automatically.'):t;
+ case 'exercise':return t+select('unit','Единица|Unit',r.unit||'reps',units)+pair(num('target','Цель в день|Daily goal',r.target||10,0.1,100000,.1),num('step','За один раз|Per set',r.step||5,0.1,100000,.1));
+ case 'healthlog':return day+num('value','Итого за день|Daily total',r.value,0,1000000,.1)+area('notes','Маршрут или самочувствие|Route or how you felt',r.notes);
+ case 'book':case 'film':{
+ const b=k==='book';
+ return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
+ pair(b?input('series','Серия книг|Book series',r.series):'<div id="seasonFields" '+(r.type==='series'?'':'hidden')+'>'+num('season','Сезон|Season',r.season||1,1)+'</div>',input('tags','Теги|Tags',r.tags))+
+ input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?num('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair(num('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),num('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+
+ pair(input('began','Начало|Started',r.began,'date'),input('finished','Завершено|Completed',r.finished,'date'))+
+ `<label>${T('Моя оценка|My rating')}<div class="actions">${stars(r.rating||0)}<input type="range" min="0" max="5" step=".5" value="${r.rating||0}" name="rating"><output>${r.rating||0}</output></div></label>`+
+ area('review','Мой отзыв · по желанию|Review · optional',r.review)+linkField+
+ `<label>${T('Обложка или постер|Cover or poster')}<input type="file" accept="image/jpeg,image/png,image/webp" id="cover"></label>`+
+ (r.cover?check('clearCover','Убрать обложку|Remove cover',false):'')}
+ case 'quote':return select('book','Книга|Book',r.book,options(books),false)+area('title','Цитата|Quote',r.title)+input('notes','Страница или глава|Page or chapter',r.notes);
+ case 'progress':return day+(get(r.book)?.kind==='book'?pair(num('pages','Прочитано страниц|Pages read',0),num('minutes','Прослушано минут|Minutes listened',0)):get(r.book)?.type==='series'?pair(num('pages','Просмотрено серий|Episodes watched',1,1),num('minutes','Минут за сеанс · 0 для расчёта по длине серии|Session minutes · 0 to use episode length',0))+ '<small>'+T('Длина серии, мин · |Episode length, min · ')+(get(r.book)?.episodeMinutes||'–')+'</small>':num('pages','Просмотрено минут|Minutes watched',10,1));
+ }
+}
+
+async function imageData(file,size=560){
+ if(!file||!file.size)return '';
+ if(file.size>15e6)throw Error('image');
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{img.src=url;await img.decode();const canvas=document.createElement('canvas'),s=Math.min(1,size/Math.max(img.width,img.height));canvas.width=img.width*s;canvas.height=img.height*s;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.84)}finally{URL.revokeObjectURL(url)}
+}
+function filmFields(type){
+ const series=type==='series';
+ for(const key of ['episodeFields','seasonFields']){
+  const box=$('#'+key);box.hidden=!series;box.querySelector('input').disabled=!series;
+ }
+ for(const [name,seriesLabel,filmLabel] of [['pos','Просмотрено серий|Episodes watched','Просмотрено минут|Minutes watched'],['total','Всего серий|Total episodes','Длительность, мин|Runtime, min']]){
+  const el=$('#edit').elements.namedItem(name);
+  if(el)el.parentElement.firstChild.textContent=T(series?seriesLabel:filmLabel);
+ }
+}
+function openForm(r){
+ if(r.kind==='category'&&r.id==='work')r={...r,title:T(nav.work)};
+ if(r.kind==='book'&&r.originalDates&&!r.finished&&['heard','finished'].includes(r.status))r={...r,...originalDates(r.originalDates)};
+ if(r.kind==='apple'){
+  show('Apple Calendar',item(r.title,dstr(r.start)+' · '+hm(r.start)+' – '+hm(r.end))+'<p>'+T('Изменить время можно в Календаре Apple.|Edit the time in Apple Calendar.')+'</p>'+(r.allDay?'':btn('exception',r.work?'Исключить из работы|Exclude from Work':'Считать рабочим|Count in Work',r.id)));return
+ }
+ const exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
+ show(kinds[k]||({drivePrefs:'Google Drive',fitGoal:'Цель|Target'})[k],`<form id="edit">${fields(r)}<div class="line footer"><div>${exists&&!['prefs','healthlog','exercise','cups','limits','drivePrefs'].includes(k)?btn(k==='category'?'archive':'delete','Удалить|Delete',r.id,'danger'):''}</div><button class="primary">${T('Сохранить|Save')}</button></div><small role="alert"></small></form>`);
+ const form=$('#edit');
+ if(k==='healthlog')form.dataset.exercise=r.exercise;
+ if(k==='film'&&form.elements?.namedItem)filmFields(form.elements.namedItem('type').value);
+ form.onsubmit=async e=>{
+ e.preventDefault();
+ const warn=s=>{form.querySelector('[role=alert]').textContent=T(s)};
+ let o={...r,id:r.id||id(),updated:Date.now()},more=[];
+ for(const el of form.elements)if(!el.disabled&&el.name&&(el.type!=='radio'||el.checked))o[el.name]=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?el.valueAsNumber:el.value.trim();
+ if('title'in o&&!o.title&&o.id!=='work')return warn('Введите название или текст.|Enter a title or text.');
+ if((k==='book'||k==='film')&&o.total>0&&o.pos>o.total)return warn('Прогресс превышает указанный объём.|Progress exceeds the total.');
+ if(k==='prefs'&&o.from>=o.to)return warn('Проверьте рабочие часы.|Check working hours.');
+ if(k==='log'||k==='event'){
+  o.start=+new Date(o.start);o.end=+new Date(o.end);
+  if(!(o.end>o.start)||k==='log'&&o.end>Date.now())return warn('Конец должен быть позже начала. Журнал принимает только прошедшее время.|End must follow start. Logs can only be in the past.');
+ }
+ if(k==='category'&&r.id==='work'){o.title='';o.label=nav.work}
+ if(k==='weight'){
+ const key='weight_'+o.day;if(get(key)&&key!==r.id&&!confirm(T('Заменить запись за эту дату?|Replace entry for this date?')))return;
+ if(r.id&&r.id!==key)more.push(remove(r));o.id=key
+ }
+ if(k==='quest'){
+  if(!o.relic)o.relic='';
+  if(o.due&&o.due<o.begin)return warn('Срок раньше даты начала.|Due date precedes start.');
+  if(o.metric==='manual'&&o.pos>o.target)return warn('Прогресс превышает цель.|Progress exceeds target.');
+  if(page==='quests'){sub='journey';filter=''}
+ }
+ if(k==='task'&&'checklist' in o){
+  const steps=makeSteps(r,o.checklist);delete o.checklist;
+  if(o.status==='done'&&r.status!=='done'&&steps.some(s=>!s.done)){
+   if(!confirm(T('Завершить все подзадачи?|Complete all subtasks?')))return;
+   o.steps=steps.map(s=>s.done?s:{...s,done:true,day:today});
+  }else if(steps.length){
+   if(r.status==='done'&&o.status!=='done'&&steps.every(s=>s.done))steps[steps.length-1]={...steps.at(-1),done:false,day:''};
+   o=withSteps(o,steps);
+  }else o.steps=[];
+ }
+ if(k==='goal'){
+  o.steps=makeSteps(r,o.checklist||'');delete o.checklist;
+  if(o.steps.length){o.total=o.steps.length;o.pos=o.steps.filter(s=>s.done).length}
+ }
+ if(k==='note'){
+  if(o.driveLink&&!safeDrive(o.driveLink))return warn('Нужна ссылка на файл Google Диска.|Use a Google Drive file URL.');
+  o.files=[...(r.files||[]).filter((_,i)=>!o['drop'+i]),...(form._files||[])];
+  if(o.driveLink)o.files.push({url:o.driveLink,name:'Google Drive'});
+  delete o.driveLink;for(const k of Object.keys(o))if(/^drop\d+$/.test(k))delete o[k];
+ }
+ if(k==='drivePrefs'&&o.client&&!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(o.client))return warn('Проверьте Client ID|Check client ID');
+ if(k==='fitGoal'||k==='exercise'&&r.id&&o.target!==r.target){
+  const old=k==='fitGoal'?find(r.exercise):r,base=k==='fitGoal'?old:o;
+  const day=k==='fitGoal'?o.day:today;
+  const targets=[...(old.targets||[]).filter(t=>t.day!==day),{day,value:o.target}].sort((a,b)=>a.day.localeCompare(b.day));
+  o={...base,initial:old.initial??old.target,targets,target:targets.at(-1).value};
+ }
+ if(k==='healthlog'&&o.day>today)return warn('Выберите сегодня или прошедшую дату.|Choose today or a past date.');
+ if(k==='healthlog'){fitDate=o.day;fitKey=o.exercise}if(k==='healthlog')o.id='h_'+o.exercise+'_'+o.day;
+ if(k==='book'||k==='film'){
+  if(k==='film'&&r.type&&r.type!==o.type&&all('progress').some(p=>p.book===r.id))return warn('Сначала удалите сеансы просмотра. У фильмов и сериалов разные единицы учёта.|Remove viewing sessions before changing type. Films and series use different units.');
+  if(o.clearCover)o.cover='';
+  try{o.cover=await imageData($('#cover').files[0])||o.cover||''}catch{return warn('Проверьте изображение, максимум 15 МБ.|Check image, maximum 15 MB.')}
+  o.art=o.art??Math.floor(Math.random()*4)+(k==='film'?4:0);
+  if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;if(o.total)o.pos=o.total}else o.finished='';
+  if(['reading','listening','watching'].includes(o.status))o.began=o.began||today;
+ }
+ if(k==='progress'){
+  if(!o.pages&&!o.minutes)return warn('Укажите объём.|Enter progress.');
+  const media=get(o.book);
+  if(!media)return warn('Карточка удалена.|Title no longer available.');
+  if(media.kind==='film'){
+   if(media.total>0&&(+media.pos||0)+o.pages>media.total&&media.status!=='finished')return warn('Проверьте оставшееся число серий или минут.|Check remaining episodes or minutes.');
+   if(media.type==='series')o.season=media.season||1;
+  }
+  more.push(advance(media,o));
+ }
+ if(k==='project'){
+  const tid='due_'+o.id,old=get(tid);
+  if(o.due)more.push(...updateTask({kind:'task',begin:today,estimate:120,chunk:60,buffer:1,status:'open',...old,id:tid,title:o.title,project:o.id,due:o.due,...(['published','defended','complete'].includes(o.stage)&&!old?.steps?.some(s=>!s.done)?{status:'done'}:{})}));
+  else if(old)more.push(...(running?.task===tid?stopRows():[]),remove(old));
+ }
+ if(exists&&baseJSON!==JSON.stringify(find(r.id)))return warn('Запись изменилась на другом устройстве. Откройте её заново.|Record changed on another device. Reopen it.');
+ if(k==='task'&&o.status==='doing'&&running&&running.task!==o.id&&!confirm(T('Остановить текущий таймер и начать задачу?|Stop the current timer and start this task?')))return;
+ if(k==='task'&&!o.steps?.length&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
+ if(k==='task'&&o.steps?.some(s=>!s.done)&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
+ if(k==='task'&&o.due&&o.status!=='done'&&plan([o],agenda,preferences).warnings[o.id])toast('До срока мало времени. Проверьте раздел «Требуют решения».|Time is short. Check At risk.');
+ modal.close();change(...more,...(k==='task'?updateTask(o):[o]));
+ };
+}
+function advance(r,p){
+ const n=r.kind==='film'?p.pages:measure(r)===T('мин|min')?p.minutes:p.pages;
+ const started=r.kind==='film'&&r.status==='planned'?{status:'watching',began:r.began||p.day}:{};
+ return {...r,...started,pos:r.total?Math.min(r.total,+r.pos+n):+r.pos+n,updated:Date.now()};
+}
+function download(name,data){
+ const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+async function loadBackup(file){
+ if(!file)return;
+ try{
+ const obj=JSON.parse(await file.text());let list=[];
+ if(obj.app==='ExLibris_Olto'){
+ for(const b of obj.books){
+  const audio=b.formats?.audio&&!b.formats?.paper&&!b.formats?.epub;
+  const book=id(),sessions=b.sessions||[],title=String(b.title);
+  if(books.some(r=>r.title===title&&r.author===b.author))continue;
+  const pos=sessions.reduce((sum,s)=>sum+(Number(audio?s.minutes:s.pages)||0),0);
+  let img='';if(/^data:image\/(jpeg|png|webp);base64,/.test(b.coverDataUrl)&&b.coverDataUrl.length<650000)img=b.coverDataUrl;
+  const status=audio&&b.status==='finished'?'heard':audio&&b.status==='reading'?'listening':bookStates[b.status]?b.status:'planned';
+  list.push({kind:'book',id:book,author:b.author||'',title,language:b.language||'',series:b.series||'',tags:(b.tags||[]).join(', '),review:b.review||'',format:audio?'audio':b.formats?.audio?'both':b.formats?.epub?'epub':'paper',status,rating:Number(b.rating)||0,cover:img,link:b.cloudUrl||b.storeUrl||'',total:Number(audio?b.audioMinutes:b.pages)||0,pos,originalDates:b.dates||'',audioTotal:audio?0:Number(b.audioMinutes)||0,...originalDates(b.dates),updated:Date.now()});
+  for(const s of sessions)list.push({kind:'progress',id:id(),day:s.date||today,book,minutes:Number(s.minutes)||0,pages:Number(s.pages)||0});
+  for(const q of b.quotes||[])list.push({kind:'quote',id:id(),book,title:q.text||'',notes:q.location||''});
+ }
+ }else if(obj.app==='Dayline1'&&Array.isArray(obj.items)){
+ list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear')&&!['vault','active','portrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
+ const numeric=['estimate','spent','chunk','buffer','target','step','pos','total','pages','minutes','value','start','end','rating','season','art','filmTarget','bookTarget','episodeMinutes','reward'];
+ for(const r of list){
+  if(numeric.some(k=>r[k]!==undefined&&!Number.isFinite(r[k])))throw Error('number');
+  if(['day','due','begin','began','finished'].some(k=>r[k]&&!/^\d{4}-\d{2}-\d{2}$/.test(r[k])))throw Error('date');
+  if(['title','author','name','notes','link','language','label','project','book','exercise'].some(k=>r[k]!=null&&typeof r[k]!=='string'))throw Error('field');
+  if(r.kind==='task'&&r.status==='doing')r.status='open';
+  delete r.remove;
+ }
+ }else throw Error();
+ if(!list.length)return toast('Нет новых записей|No new records');
+ if(!confirm(T('Добавить записей из вашего файла? Существующие записи сохранятся. |Add records from your file? Existing records will remain. ')+list.length))return;
+ if(demo)change(...list);else {
+ while(list.length){let size=0,batch=[];while(list.length&&batch.length<300&&size<5e6){let o=list.shift();size+=new Blob([JSON.stringify(o)]).size;batch.push(o)}await Cloud.save(batch)}
+ }
+ toast('Импорт завершён|Import complete');
+ }catch{toast('Ошибка импорта. Проверьте JSON и соединение.|Import failed. Check JSON and connection.')}
+}
+const demoGenres=['Детектив, Драма|Mystery, Drama','Фантастика, Драма|Sci-fi, Drama','Фэнтези, Мистика|Fantasy, Mystery','Комедия|Comedy'];
+function seed(){
+ const d=date(),dayStart=at(d,'09:00'),clockStart=Math.floor(Date.now()/min)*min;
+ rows=[{id:'prefs',kind:'prefs',name:'Olto'},{id:'study',kind:'project',title:T('Цифровая дидактика|Digital didactics'),type:'thesis',stage:'draft',notes:T('Глава 2 · Цифровая эргономика|Chapter 2 · Digital ergonomics')},
+ {id:'qPython',kind:'quest',metric:'python',title:T('Расшифровать руны Python|Decipher the Python runes'),begin:d,due:shift(d,7),target:120,reward:50,relic:'13',pos:0},
+ {id:'qLecture',kind:'quest',metric:'manual',title:T('Три главы пособия|Three textbook chapters'),begin:d,target:3,reward:100,relic:'8',pos:1},
+ {id:'course1',kind:'project',type:'course',title:T('Цифровые инструменты преподавателя|Digital teaching tools'),stage:'active',notes:T('Курс для магистрантов|Master’s course')},
+ {id:'courseTask',kind:'task',title:T('Подготовить первую лекцию|Prepare the first lecture'),project:'course1',status:'open',estimate:90,spent:0,chunk:45,begin:d,due:shift(d,12),steps:[{title:T('Собрать источники|Collect sources'),done:true,day:d},{title:T('Подобрать примеры|Select examples'),done:false},{title:T('Записать видео|Record the video'),done:false}]},
+ {id:'paper',kind:'project',title:T('Паттерны цифрового поведения|Digital behaviour patterns'),type:'paper',stage:'revision'},
+ ...[T('Проверить 24 эссе|Review 24 essays'),T('Уточнить критерии анализа|Refine the criteria'),T('Ответить рецензенту|Reply to reviewer')].map((title,i)=>({kind:'task',id:'t'+i,title,project:['','study','paper'][i],estimate:[180,90,120][i],chunk:60,spent:0,begin:d,due:shift(d,6+i),status:'open',buffer:1,star:i===0})),
+ ...[T('Практическая фонетика|Practical phonetics'),T('Консультация|Office hours'),'English Reading Club'].map((title,i)=>({kind:'event',id:'event'+i,work:i<2,title,start:dayStart+[30,240,540][i]*min,end:dayStart+[120,300,600][i]*min})),
+ ...['step','plank','stretch'].flatMap((exercise,i)=>seq(7).map(j=>({kind:'healthlog',exercise,day:shift(d,-j),id:'h_'+exercise+'_'+shift(d,-j),value:[4200,40,5][i]+(i===0?j*340:0)}))),
+ ...['Jane Eyre','Emma','The Waves','The Secret Garden','Sherlock','Arrival','Supernatural','Midnight in Paris'].map((title,i)=>({kind:i<4?'book':'film',id:'media'+i,art:i,title,genre:i<4?T('Классика|Classics'):T(demoGenres[i-4]),episodeMinutes:i===4?90:i===6?42:0,language:'EN',author:['Charlotte Brontë','Jane Austen','Virginia Woolf','Frances Hodgson Burnett','Paul McGuigan','Denis Villeneuve','Kim Manners','Woody Allen'][i]||'',status:['reading','listening','heard','finished','watching','finished','finished','planned'][i],format:i<4?i===1||i===2?'audio':'paper':'',type:i<4?'':i===4||i===6?'series':'film',season:1,pos:[210,180,490,325,2,116,22,0][i],total:[500,720,490,325,3,116,22,94][i],rating:[0,0,4.5,5,4.5,4,5,0][i],finished:[2,3,6].includes(i)?d:i===5?shift(d,-Math.min(3,+d.slice(-2)-1)):'',updated:now-i})),
+ ...seq(2).map(i=>({id:'watched'+i,kind:'progress',book:'media4',season:1,day:shift(d,-i),pages:1,minutes:0})),
+ ...seq(11).map(i=>({id:'series'+i,kind:'progress',book:'media6',season:1,day:shift(d,-i),pages:2,minutes:0})),
+ ...['python','languages','rest','reading','sport'].map((cat,i)=>({kind:'log',id:'timeDemo'+i,cat,title:T(catBase[cat]),start:clockStart-(150+i*85)*min,end:clockStart-(150+i*85-[30,40,50,45,20][i])*min})),
+ ...seq(9).map(i=>({id:'entry'+i,kind:'progress',book:i%2?'media0':'media1',day:shift(d,-i),pages:i%2?25:0,minutes:i%2?0:30})),
+ ...['The Fellowship of the Ring','Fourth Wing','The Way of Kings'].map((title,i)=>({kind:'book',id:'shelf'+i,title,author:['J. R. R. Tolkien','Rebecca Yarros','Brandon Sanderson'][i],status:'planned',format:'paper',language:'EN',tags:'Fantasy',art:[3,0,2][i],pos:0,total:0,updated:now-50-i})),
+ {kind:'goal',id:'goal1',title:T('Курс по цифровой дидактике|Digital didactics course'),pos:1,total:3,steps:[{title:T('Составить программу|Write syllabus'),done:true,day:d},{title:T('Записать видео|Record videos')},{title:T('Подготовить задания|Create tasks')}]},
+ {kind:'quote',id:'q1',book:'media0',title:'I am no bird; and no net ensnares me.',notes:'Jane Eyre'},
+ {kind:'log',id:'sample',title:T('Работа над главой|Chapter draft'),project:'study',cat:'work',start:clockStart-90*min,end:clockStart-45*min}];
+}
+let focusEnd=0;
+function focusView(){
+ show('Фокус|Focus',`<h1 id="focusTime">${clock(Math.max(0,focusEnd-Date.now()))}</h1><div class="actions">${[25,50,0].map(n=>btn('count',n?n+T(' мин| min'):'Сброс|Reset',String(n))).join('')}</div><p>${T('Для учёта времени запустите задачу. Сигнал появится в открытой вкладке.|Start a task to track time. The alert appears in this open tab.')}</p>`);
+}
+
+// Date ranges and reading statistics. A dated session always wins over a book total.
+let period='month',anchor='',fitDate='',fitSpan='week',fitMetric='value',fitKey='plank',drinkDay='';
+const periods={week:'Неделя|Week',month:'Месяц|Month',year:'Год|Year',all:'Всё время|All time'};
+function bounds(d,p){
+ const y=+d.slice(0,4),m=+d.slice(5,7);
+ if(p==='week')return [monday(d),shift(monday(d),6)];
+ if(p==='month')return [d.slice(0,7)+'-01',date(new Date(y,m,0,12))];
+ if(p==='year')return [y+'-01-01',y+'-12-31'];
+ return ['0001-01-01','9999-12-31'];
+}
+const avg=a=>a.length?a.reduce((n,x)=>n+x,0)/a.length:0;
+const sum=(a,k)=>a.reduce((n,r)=>n+(Number(r[k])||0),0);
+function originalDates(raw){
+ const dates=(String(raw||'').match(/\d{2}\.\d{2}\.\d{4}|\d{4}-\d\d-\d\d/g)||[]).map(d=>d.includes('.')?d.split('.').reverse().join('-'):d).filter(d=>Number.isFinite(at(d))&&date(at(d))===d);
+ return {began:dates[0]||'',finished:dates.at(-1)||''};
+}
+function endOfBook(b){return b.finished||originalDates(b.originalDates).finished}
+function bookSize(b){return b.format==='audio'?(+b.total||0)*.5:(+b.total||0)+(+b.audioTotal||0)*.5}
+function readingReport(){
+ const [first,last]=bounds(anchor||today,period),within=d=>d&&d>=first&&d<=last;
+ const history=all('progress').filter(p=>get(p.book)?.kind==='book');
+ const done=books.filter(b=>['finished','heard'].includes(b.status)&&(period==='all'||within(endOfBook(b)))).map(b=>({...b,finished:endOfBook(b)})).sort((a,b)=>a.finished.localeCompare(b.finished)||a.updated-b.updated);
+ const entries=history.filter(p=>within(p.day));
+ const points=[...entries];
+ for(const b of done){
+  const audio=b.status==='heard'||b.format==='audio',n=Number(b.total||b.pos||0);
+  const k=audio?'minutes':'pages';
+  if(!audio&&b.audioTotal&&!history.some(p=>p.book===b.id&&p.minutes>0))points.push({book:b.id,day:b.finished,minutes:b.audioTotal});
+  if(n&&!history.some(p=>p.book===b.id&&p[k]>0))points.push({book:b.id,day:b.finished,[k]:n});
+ }
+ const buckets=new Map();
+ function bucket(day){
+  const key=day.slice(0,period==='year'?7:period==='all'?4:10);
+  if(!buckets.has(key))buckets.set(key,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?key:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),pages:0,minutes:0});
+  return buckets.get(key);
+ }
+ if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
+ for(const p of points){if(!p.day)continue;const b=bucket(p.day);b.pages+=+p.pages||0;b.minutes+=+p.minutes||0}
+ const ratings=done.map(b=>+b.rating).filter(n=>n>0);
+ const score=ratings.length?avg(ratings).toFixed(2):'–';
+ const genre=new Map(),authors=new Map(),mix=[0,0,0],count=(map,key)=>{if(key)map.set(key,(map.get(key)||0)+1)};
+ for(const b of done){
+  count(authors,b.author?.trim());for(const g of new Set((b.genre||b.tags||'').split(/[,;#]/).map(g=>g.trim())))count(genre,g);
+  mix[b.format==='both'?2:b.format==='audio'||b.status==='heard'?0:1]++;
+ }
+ const top=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,6);
+ const lengths=done.filter(b=>b.total>0).sort((a,b)=>bookSize(a)-bookSize(b));
+ const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const minutes=sum(points,'minutes');
+ return {done,entries,heading,first,last,genre:top(genre),authors:top(authors),mix,bins:[...buckets].sort(([a],[b])=>a.localeCompare(b)).map(x=>x[1]),
+ kpis:[['Книг|Books',done.length,'за период|completed'],['Страниц|Pages',sum(points,'pages'),'Бумага и EPUB|Print and EPUB'],['Часов аудио|Audio hours',(minutes/60).toFixed(2),minutes+T(' мин| min')],['Средний балл|Average',score,'из 5|out of 5']],
+ milestones:[['Первая|First',done[0]],['Последняя|Last',done.at(-1)],['Самая длинная|Longest',lengths.at(-1)],['Самая короткая|Shortest',lengths[0]]]};
+}
+function chart(points,series){
+ if(!points.length)return empty('Нет записей за период|No entries in this period');
+ const vals=series.flatMap(([k])=>points.map(p=>p[k])).filter(Number.isFinite);
+ if(!vals.length)return empty('Нет записей за период|No entries in this period');
+ let lo=Math.min(0,...vals),hi=Math.max(1,...vals);if(hi>20)hi=Math.ceil(hi/4)*4;if(series[0][1]==='Вес, кг|Weight, kg'){lo=Math.max(0,Math.floor(Math.min(...vals))-1);hi=Math.ceil(Math.max(...vals))+1}
+ const y=v=>207-(v-lo)*180/(hi-lo),x=i=>points.length===1?413:56+715*i/(points.length-1);
+ const lines=series.map(([k,label,col])=>{
+ let prev=null,curve='',dots='';
+ points.forEach((v,i)=>{if(!Number.isFinite(v[k]))return;let a=x(i),b=y(v[k]),mid=prev?(prev[0]+a)/2:0;
+ curve+=prev?` C${mid},${prev[1]} ${mid},${b} ${a},${b}`:`M${a},${b}`;prev=[a,b];
+ dots+=`<circle cx="${a}" cy="${b}" r="4.3" fill="${col}"><title>${esc(v.day||v.label)} · ${esc(T(label))} · ${v[k]}</title></circle>`});
+ return `<path d="${curve}" stroke="${col}" stroke-width="3" fill="none"/>${dots}`}).join('');
+ return `<div class="plot"><svg viewBox="0 0 806 248" role="img" aria-label="${esc(series.map(s=>T(s[1])).join(', '))}">${seq(5).map(i=>`<path d="M56 ${27+45*i}H771" stroke="currentColor" opacity=".14"/><text x="46" y="${32+45*i}" text-anchor="end">${+(hi-(hi-lo)*i/4).toFixed(2)}</text>`).join('')}${points.map((p,i)=>i%Math.ceil(points.length/12)?'':`<text x="${x(i)}" y="234" text-anchor="middle">${esc(p.label)}</text>`).join('')}${lines}</svg></div><div class="actions center">${series.map(([,v,c])=>`<small><i style="color:${c}">━●━</i> ${esc(T(v))}</small>`).join('')}</div>`;
+}
+const readSeries=[['pages','Прочитано страниц|Pages read','#278766'],['minutes','Прослушано минут|Minutes listened','#df9c0a']];
+// Viewing sessions keep their own date, season and optional exact duration.
+// Older entries store movie minutes or episode counts in "pages".
+const filmScopes={all:'Все|All',film:'Фильмы|Films',series:'Сериалы|Series'};
+let filmScope='all',filmGraph='auto';
+const filmLines={
+ time:[['filmMin','Фильмы, мин|Films, min','#278766'],['showMin','Сериалы, мин|Series, min','#df9c0a']],
+ count:[['movies','Фильмов завершено|Films finished','#278766'],['episodes','Серий просмотрено|Episodes watched','#df9c0a']]
+};
+function filmReport(){
+ const [first,last]=bounds(anchor||today,period);
+ const within=d=>d&&d>=first&&d<=last;
+ const titles=films.filter(f=>filmScope==='all'||f.type===filmScope);
+ const byId=new Map(titles.map(f=>[f.id,f]));
+ const sessions=all('progress').filter(p=>byId.has(p.book)&&p.day&&p.pages>0);
+ const logged=new Set(sessions.map(p=>p.book));
+ const entries=[],bins=new Map(),seen=new Map(),done=[];
+ function bucket(day){
+  const key=day.slice(0,period==='year'?7:period==='all'?4:10);
+  if(!bins.has(key))bins.set(key,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?key:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),filmMin:0,showMin:0,movies:0,episodes:0});
+  return bins.get(key);
+ }
+ if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
+ function add(f,day,count,session,finished){
+  if(!seen.has(f.id))seen.set(f.id,{...f,firstDay:day,lastDay:day,episodes:0,minutes:0});
+  const item=seen.get(f.id),series=f.type==='series',episodes=series?count:0;
+  const minutes=series?(+session?.minutes||episodes*(+f.episodeMinutes||0)):count;
+  item.episodes+=episodes;item.minutes+=minutes;
+  if(day<item.firstDay)item.firstDay=day;
+  if(day>item.lastDay)item.lastDay=day;
+  if(day){
+   const b=bucket(day);b.episodes+=episodes;b[series?'showMin':'filmMin']+=minutes;
+   if(finished&&!series)b.movies++;
+  }
+  if(session||count||!logged.has(f.id))entries.push({id:session?.id,book:f.id,day,episodes,minutes,season:session?.season||f.season||1,series});
+ }
+ for(const p of sessions)if(within(p.day))add(byId.get(p.book),p.day,+p.pages,p,false);
+ for(const f of titles){
+  if(f.status!=='finished'||!(period==='all'||within(f.finished)))continue;
+  done.push(f);
+  // Never count an entire running time or season again on completion.
+  add(f,f.finished||'',logged.has(f.id)?0:+(f.total||f.pos||0),null,true);
+ }
+ const wall=[...seen.values()].sort((a,b)=>a.firstDay.localeCompare(b.firstDay)||(a.updated||0)-(b.updated||0));
+ const latest=[...wall].sort((a,b)=>a.lastDay.localeCompare(b.lastDay)).at(-1);
+ const ratings=wall.map(f=>+f.rating).filter(n=>n>0);
+ const genre=new Map(),authors=new Map(),mix=[0,0];
+ const count=(m,v)=>{if(v)m.set(v,1+(m.get(v)||0))};
+ for(const f of wall){
+  count(authors,f.author?.trim());
+  for(const g of new Set(String(f.genre||f.tags||'').split(/[,;#]/).map(g=>g.trim())))count(genre,g);
+  mix[f.type==='series'?1:0]++;
+ }
+ const top=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,6);
+ const minutes=sum(wall,'minutes'),episodes=sum(wall,'episodes');
+ const watchDays=new Set(entries.map(e=>e.day).filter(Boolean)).size;
+ const finishedFilms=done.filter(f=>f.type!=='series').length;
+ const completion=filmScope==='all'?T('Фильмы |Films ')+finishedFilms+T(' · сериалы | · series ')+(done.length-finishedFilms):T(filmScopes[filmScope]);
+ const missing=entries.some(e=>!e.minutes);
+ const lengths=wall.filter(f=>f.minutes>0).sort((a,b)=>a.minutes-b.minutes);
+ const favourite=wall.filter(f=>f.rating>0).sort((a,b)=>b.rating-a.rating)[0];
+ const header=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const heading=filmScope==='all'?header:T(filmScopes[filmScope])+' · '+header;
+ const graph=filmGraph==='auto'?(missing||!minutes?'count':'time'):filmGraph;
+ const lines=filmLines[graph].filter((_,i)=>filmScope==='all'||i===(filmScope==='film'?0:1));
+ return {first,last,heading,done,wall,entries,mix,genre:top(genre),authors:top(authors),missing,graph,lines,
+  bins:[...bins].sort(([a],[b])=>a.localeCompare(b)).map(x=>x[1]),
+  kpis:[['Завершено|Completed',done.length,completion],
+  filmScope==='film'?['Дней с кино|Days with films',watchDays,T('Фильмов за период · |Films watched · ')+mix[0]]:['Серий|Episodes',episodes,T('Сериалов за период · |Series watched · ')+mix[1]],
+  ['Часов просмотра|Hours watched',minutes||!missing?(minutes/60).toFixed(2):'–',missing?T('Известно минут · |Known minutes · ')+minutes:minutes+T(' мин| min')],
+  ['Средний балл|Average rating',ratings.length?avg(ratings).toFixed(2):'–','из 5|out of 5']],
+  milestones:[['Первый просмотр|First watch',wall[0]],['Последний просмотр|Last watch',latest],['Больше всего времени|Most time',lengths.at(-1)],['Лучшая оценка|Highest rating',favourite]]};
+}
+function viewingHistory(r){
+ return card(title('История просмотров|Viewing history')+(r.entries.sort((a,b)=>b.day.localeCompare(a.day)).map(e=>{
+  const details=[e.series?T('Сезон |Season ')+e.season+' · '+e.episodes+T(' сер.| ep.'):'',e.minutes?dur(e.minutes*min):'',!e.id?T('Из карточки|From details'):''].filter(Boolean).join(' · ');
+  return row(item(get(e.book)?.title,dstr(e.day,{day:'numeric',month:'short',year:'numeric'})),esc(details)+(e.id?btn('delete','×',e.id,'small','','Удалить запись|Delete entry'):edit(get(e.book))));
+ }).join('')||empty('Нет просмотров за период|No viewing history this period')));
+}
+function statistics(){
+ const cinema=page==='cinema',r=cinema?filmReport():readingReport(),d=anchor||today;
+ const wall=cinema?r.wall:r.done;
+ const years=cinema?films.map(f=>f.finished):books.map(endOfBook);
+ const intro=cinema?T('КИНО И СЕРИАЛЫ|FILM & TV'):'EX LIBRIS';
+ const emptyWall=cinema?'Нет просмотров за период|No titles watched':'Нет завершённых книг|No completed books';
+ const graph=cinema?title('Активность просмотров|Viewing activity',tabs({time:'Минуты|Minutes',count:filmScope==='series'?'Серии|Episodes':filmScope==='film'?'Фильмы|Films':'Фильмы и серии|Films & episodes'},r.graph,'filmGraph'))+chart(r.bins,r.lines):title('Активность · страницы и минуты аудио|Activity · pages and audio minutes')+chart(r.bins,readSeries);
+ const note=cinema?T('Постеры и оценки учитывают все просмотры за период, включая начатые сериалы. Без записей о просмотрах весь объём учитывается в день завершения.|Posters and ratings include all titles watched, even ongoing series. Without logged sessions, the full runtime or episode count goes to the completion date.'):'';
+ const missing=cinema&&r.missing?'<p>'+T('Время учтено частично. Укажите длительность фильма или серии в карточке, чтобы дополнить расчёт.|Some durations are missing. Add a film or episode duration in the title details to complete the calculation.')+'</p>':'';
+ const formats=cinema?['Фильмы|Films','Сериалы|Series']:['Аудио|Audio','EPUB / Бумага|EPUB / Print','Аудио + текст|Audio + text'];
+ const picker=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries([...new Set([d,today,...years,...all('progress').filter(p=>get(p.book)?.kind===(cinema?'film':'book')).map(p=>p.day),...seq(8).map(i=>String(+today.slice(0,4)-i))].filter(Boolean).map(d=>d.slice(0,4)))].sort().reverse().map(y=>[y,y]))):input('statsDate',period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ const total=wall.length||1,p1=100*r.mix[0]/total,p2=100*(r.mix[0]+r.mix[1])/total;
+ return card(`<div class="line page">${tabs(periods,period,'period')}${picker}</div>${cinema?tabs(filmScopes,filmScope,'filmScope'):''}`)+
+ `<div class="report"><div class="banner line"><div><small>${intro} · ${esc(preferences.name||'Dayline')}</small><h2>${T('Статистика|Statistics')} · ${esc(r.heading)}</h2></div><div class="actions">${btn('png','Карточка итогов (PNG)|Summary (PNG)','summary','gold') }${btn('png',cinema?'Стена постеров (PNG)|Poster wall (PNG)':'Книжная стена (PNG)|Book wall (PNG)','wall','glass')}</div></div>
+ <div class="reportBody"><div class="numbers">${r.kpis.map(([k,n,s])=>`<div><strong>${T(k)}</strong><b>${n}</b><small>${T(s)}</small></div>`).join('')}</div>
+ <div class="paper">${graph}${missing}</div>
+ ${title(cinema?'Главные просмотры периода|Viewing highlights':'Книги-вехи периода|Milestones')}<div class="numbers">${r.milestones.map(([s,b])=>`<div>${b?cover(b):'–'}<strong>${T(s)}</strong><small>${esc(b?.title||'')}</small></div>`).join('')}</div>
+ ${pair(card(title('Топ жанров|Top genres')+r.genre.map(([k,v])=>row(esc(k),v)+bar(v,r.genre[0][1])).join('')),card(title(cinema?'Топ режиссёров|Top directors':'Топ авторов|Top authors')+r.authors.map(([v,n])=>chip(v+' ('+n+')')).join('')+title(cinema?'Фильмы и сериалы|Films and series':'Соотношение форматов|Format mix')+`<div class="media"><div class="pie" style="background:${wall.length?cinema?`conic-gradient(#1d4269 0 ${p1}%,#238667 ${p1}% 100%)`:`conic-gradient(#101b30 0 ${p1}%,#1d4269 ${p1}% ${p2}%,#238667 ${p2}% 100%)`:'var(--edge)'}"></div><div>${formats.map((f,i)=>`<small><b style="color:${['#101b30','#1d4269','#238667'][cinema?i+1:i]}">●</b> ${T(f)} · ${r.mix[i]} (${pct(r.mix[i],total)}%)</small>`).join('')}</div></div>`))}
+ ${title(cinema?'Стена постеров|Poster wall':'Книжная стена периода|Book wall',chip(wall.length))}<div class="wall">${wall.map(b=>`<button class="quiet" data-a="edit" data-id="${b.id}" title="${esc(b.title)}">${cover(b)}</button>`).join('')||empty(emptyWall)}</div>
+ <small>${cinema?note:T('Если по книге нет записей о страницах или аудио, её объём учитывается в день завершения. Для сравнения длины две минуты аудио приравнены к странице.|Without session logs, totals count on completion day. Length treats two audio minutes as one page.')}</small></div></div>`+
+ (cinema?viewingHistory(r):card(title('История чтения|Reading history')+r.entries.sort((a,b)=>b.day.localeCompare(a.day)).map(p=>row(item(get(p.book)?.title,dstr(p.day)),p.pages+' '+T('стр.|pp.')+' · '+dur((+p.minutes||0)*min)+btn('delete','×',p.id))).join('')));
+}
+// Draw exports directly at print resolution. Cover fallback works under file://.
+async function exportPNG(mode){
+ const cinema=page==='cinema',r=cinema?filmReport():readingReport(),lines=cinema?r.lines:readSeries;
+ const summary=mode==='summary',list=cinema?r.wall:r.done;
+ const filename=(cinema?'Dayline-Cinema-'+filmScope:'ExLibris')+'-'+mode+'-'+(period==='all'?'all':r.first)+'-'+period+'.png';
+ const cols=summary?6:Math.min(8,Math.max(3,Math.ceil(Math.sqrt(list.length*1.35)))),w=1440,margin=60,cell=(w-2*margin)/cols;
+ const stride=cell*1.55;
+ const start=summary?1240:225,height=start+Math.ceil(list.length/cols)*stride+115;
+ if(!list.length&&!summary)return toast(cinema?'Нет просмотров за период|No titles watched':'Нет завершённых книг|No completed books');
+ const canvas=document.createElement('canvas'),scale=Math.min(1,15000/height,Math.sqrt(15000000/(height*w)));
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(height*scale);
+ const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const box=(x,y,b,h,col,rad=0)=>{ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,b,h,rad);ctx.fill()};
+ const write=(s,x,y,sz,width=1300,color='#172b46',center=false,font='Georgia')=>{
+ ctx.font=sz+'px '+font;ctx.fillStyle=color;ctx.textAlign=center?'center':'left';s=String(s);if(ctx.measureText(s).width>width){s=s.slice(0,120);while(s.length>1&&ctx.measureText(s+'…').width>width)s=s.slice(0,-1);s+='…'}ctx.fillText(s,x,y)};
+ box(0,0,w,height,'#fcfaf5');box(0,0,w,181,'#122743');box(0,181,w,4,'#cda754');
+ function sparkle(x,y,r,color){ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,b=i%2?r*.25:r;ctx.lineTo(x+b*Math.cos(a),y+b*Math.sin(a))}ctx.closePath();ctx.fillStyle=color;ctx.fill()}
+ sparkle(74,54,18,'#ffde88');write((cinema?T('КИНО И СЕРИАЛЫ|FILM & TV'):'EX LIBRIS')+'     /     '+(preferences.name||'DAYLINE'),106,63,26,1250,'#ffde88',false,'Arial');
+ write((cinema?T(summary?'Итоги просмотров|Viewing recap':'Стена постеров|Poster wall'):summary?T('Итоги чтения|Reading recap'):T('Книжная стена|Book wall'))+'  ·  '+r.heading,60,137,54,1300,'#fff');
+ if(summary){
+ r.kpis.forEach(([k,v,s],i)=>{const a=60+i*334;box(a,227,316,166,'#eeece6',20);write(T(k),a+158,268,24,290,'#34445c',true,'Arial');write(v,a+158,332,55,280,'#112841',true);write(T(s),a+158,371,22,280,'#5e6570',true,'Arial')});
+ box(60,428,1320,422,'#f1efe9',22);
+ lines.forEach(([,s,col],i)=>write('●  '+T(s),120+i*600,490,28,540,col,false,'Arial'));
+ const peak=Math.max(1,...r.bins.flatMap(b=>lines.map(([k])=>b[k]))),pos=i=>r.bins.length===1?736:156+i*1160/Math.max(1,r.bins.length-1);
+ seq(5).forEach(i=>{box(156,540+i*60,1160,1,'#d7d4ca');write(+(peak*(1-i/4)).toFixed(2),105,548+i*60,18,70,'#566379',true,'Arial')});
+ r.bins.forEach((b,i)=>{if(i%Math.ceil(r.bins.length/12)===0)write(b.label,pos(i),823,21,80,'#3b4660',true,'Arial')});
+ lines.forEach(([k,,col])=>{ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=5;r.bins.forEach((b,i)=>{const x=pos(i),y=780-240*b[k]/peak;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();r.bins.forEach((b,i)=>box(pos(i)-6,774-240*b[k]/peak,12,12,col,6))});
+ r.milestones.forEach(([name,b],i)=>{const a=60+(i%2)*665,z=912+Math.floor(i/2)*93;write(T(name),a,z,23,605,'#996b25',false,'Arial');write(b?.title||'–',a,z+38,32,610)});
+ write(T('Жанры  ·  |Genres  ·  ')+(r.genre.map(([n])=>n).join('   /   ')||'–'),60,1110,26,1300);
+ write(T(cinema?'Режиссёры  ·  |Directors  ·  ':'Авторы  ·  |Authors  ·  ')+(r.authors.map(([n])=>n).join('   /   ')||'–'),60,1155,26,1300);
+ write(cinema?T('Фильмы  |Films  ')+r.mix[0]+T('       Сериалы  |       Series  ')+r.mix[1]+(r.missing?T('       ·  Время указано не для всех просмотров|       ·  Some durations missing'):''):T('Аудио|Audio')+'  '+r.mix[0]+'       EPUB / '+T('Бумага|Print')+'  '+r.mix[1]+'       '+T('Аудио и текст|Audio and text')+'  '+r.mix[2],60,1200,23,1300,'#677486',false,'Arial');
+ }
+ async function image(src){const img=new Image();img.src=src;await img.decode();return img}
+ let atlas;
+ if(location.protocol!=='file:')try{atlas=await image('assets/covers.png')}catch{}
+ for(const [i,b] of list.entries()){
+ const offset=cinema&&list.length<cols?(cols-list.length)*cell/2:0;
+ const x=margin+offset+(i%cols)*cell+9,y=start+Math.floor(i/cols)*stride,ww=cell-18,hh=1.35*ww;
+ let drawn=false;
+ if(String(b.cover||'').startsWith('data:image/'))try{
+  const poster=await image(b.cover);
+  if(cinema){
+   const ratio=Math.min(ww/poster.width,hh/poster.height),sw=poster.width*ratio,sh=poster.height*ratio;
+   box(x,y,ww,hh,'#122743',6);ctx.drawImage(poster,x+(ww-sw)/2,y+(hh-sh)/2,sw,sh);
+  }else ctx.drawImage(poster,x,y,ww,hh);
+  drawn=true;
+ }catch{}
+ if(!drawn&&atlas&&demo&&/^media/.test(b.id)){ctx.drawImage(atlas,(b.art%4)*atlas.width/4,Math.floor(b.art/4)*atlas.height/2,atlas.width/4,atlas.height/2,x,y,ww,hh);drawn=true}
+ if(!drawn){box(x,y,ww,hh,['#182841','#432c26','#265349','#382944'][i%4],10);ctx.strokeStyle='#c8a05c';ctx.lineWidth=1.7;ctx.strokeRect(x+10,y+10,ww-20,hh-20);sparkle(x+ww/2,y+hh*.25,ww*.09,'#ffe19b');const words=b.title.split(' '),half=words.length>1&&b.title.length>13?Math.ceil(words.length/2):words.length;write(words.slice(0,half).join(' '),x+ww/2,y+hh*.46,ww*.10,ww-30,'#fff',true);write(words.slice(half).join(' '),x+ww/2,y+hh*.54,ww*.10,ww-30,'#fff',true);write(b.author||'',x+ww/2,y+hh*.65,ww*.073,ww-30,'#ffe19b',true)}
+ write(b.title,x+ww/2,y+hh+31,Math.min(21,ww*.112),ww,'#112841',true);
+ }
+ sparkle(76,height-62,17,'#956b28');write(T(cinema?'Названий за период|Titles watched':'Книг за период|Books completed')+'  ·  '+list.length,108,height-54,24,1300,'#956b28');
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();
+ const a=document.createElement('a');a.download=filename;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+
+
+// Personal fitness diary. A blank is distinct from a recorded zero.
+function weightPage(day){
+ const list=all('weight').filter(x=>x.day<=day).sort((a,b)=>a.day.localeCompare(b.day));
+ const start=fitSpan==='all'?'':shift(day,1-({week:7,month:30,quarter:90}[fitSpan]));
+ const selected=list.filter(v=>v.day>=start),first=selected[0]?.kg;
+ const plot=selected.map(v=>({label:dstr(v.day),day:v.day,value:v.kg,diff:+(v.kg-first).toFixed(2),relative:+((v.kg-first)*100/first).toFixed(2)}));
+ const metric={value:'Вес, кг|Weight, kg',diff:'От старта, кг|Change, kg',relative:'От старта, %|Change, %'},key=fitMetric==='goal'?'value':fitMetric;
+ return card(title('Динамика веса|Weight trend',btn('weight','Записать вес|Log weight',day,'primary'))+
+ tabs(metric,key,'fitMetric')+tabs({week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#b16881']]))+
+ card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(2)):'')+edit(v))).reverse().join('')+btn('weightToggle','Скрыть раздел|Hide section'));
+}
+const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
+const cupSizes={water:250,coffee:150,tea:200};
+function drinksPanel(day){
+ const data=all('drink').filter(x=>x.day===day);
+ return card(title('Напитки|Drinks',chip(dstr(day)))+`<div class="grid cups">${Object.entries(drinks).map(([k,name],i)=>{
+ const entries=data.filter(e=>e.type===k).sort((a,b)=>a.updated-b.updated),ml=sum(entries,'ml'),goal=get('cups')?.[k]||0,portion=get('cups')?.[k+'Size']||cupSizes[k];
+ return `<div class="cup c${i}"><div class="line"><strong>${T(name)}</strong><span>${entries.length} ×</span></div><div class="cupMain"><div class="vessel" style="--level:${goal?pct(ml,goal):ml?72:0}%"></div><div><h2>${ml} ${T('мл|ml')}</h2><small>${goal?T('Цель |Target ')+goal+' · '+pct(ml,goal)+'%':T('Без цели|No target')}</small></div></div><div class="actions center">${entries.length?btn('undoDrink','−',entries.at(-1).id,'small','','Отменить последнюю порцию|Undo last serving'):''}${btn('drink','+ '+portion+' '+T('мл|ml'),k,'primary small') }${btn('portion','…',k,'small','','Другой объём|Custom portion')}</div></div>`
+ }).join('')}</div>`+row(esc(T('Объёмы и личные цели|Servings and personal targets')),btn('cups','Изменить|Edit'))+
+ (data.length?`<details><summary>${T('Записи за день|Daily entries')}</summary>${data.map(v=>row(item(T(drinks[v.type]),v.ml+' '+T('мл|ml')),btn('undoDrink','Удалить|Delete',v.id))).join('')}</details>`:''));
+}
+function cupFields(r){return Object.entries(drinks).map(([k,v])=>pair(num(k+'Size',T(v)+T(' · порция, мл| · serving, ml'),r[k+'Size']||cupSizes[k],1,5000),num(k,'Цель в мл · 0 без цели|Goal in ml · 0 for none',r[k]||0,0,50000))).join('')}
+const targetAt=(a,d)=>[...(a.targets||[])].filter(x=>x.day<=d).sort((x,y)=>y.day.localeCompare(x.day))[0]?.value??a.initial??a.target;
+function fitnessStats(a,to,span){
+ const history=all('healthlog').filter(x=>x.exercise===a.id).sort((x,y)=>x.day.localeCompare(y.day));
+ const start=span==='all'?history[0]?.day||to:shift(to,1-({week:7,month:30,quarter:90}[span]));
+ const entries=history.filter(x=>x.day>=start&&x.day<=to),base=entries[0]?.value||0;
+ const met=r=>r.value>=targetAt(a,r.day);
+ let streak=0;for(let i=entries.length-1;i>=0&&entries[i].day===shift(to,-streak)&&met(entries[i]);i--)streak++;
+ return {history,entries,streak,success:entries.filter(met).length,best:Math.max(0,...history.map(r=>r.value)),series:entries.map(r=>({day:r.day,label:dstr(r.day),value:r.value,diff:+(r.value-base).toFixed(2),relative:base?Math.round((r.value-base)*100/base):0,goal:pctUncapped(r.value,targetAt(a,r.day))}))}
+}
+function pctUncapped(n,m){return m?Math.round(n*100/m):0}
+function wellness(){
+ const d=fitDate||today,days=seq(7).map(i=>shift(monday(d),i)),active=activities.filter(r=>!r.archived);
+ const tab=filter||'exercise',list=active.filter(r=>tab==='step'?r.id==='step':r.id!=='step'),a=list.find(x=>x.id===fitKey)||list[0];
+ const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add'))+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',...(get('weightToggle')?.enabled?{weight:'Динамика веса|Weight trend'}:{}),archive:'Архив|Archive'},tab,'filter')}<div class="actions">${btn('fitDay','Сегодня|Today',today)}<input type="date" id="fitnessDate" aria-label="${T('Дата|Date')}" value="${d}" max="${today}"></div></div>`;
+ if(tab==='weight')return top+weightPage(d)+'</div>';
+ if(tab==='archive')return top+card(title('Дополнительно|Optional',btn('weightToggle',get('weightToggle')?.enabled?'Скрыть вес|Hide weight':'Включить динамику веса|Enable weight trend')))+card(title('Архив|Archive')+(activities.filter(r=>r.archived).map(r=>row(item(label(r)),btn('archive','Вернуть|Restore',r.id))).join('')||empty('Архив пуст|No archived exercises')))+ '</div>';
+ if(tab==='drinks')return top+drinksPanel(d)+card(title('Последние семь дней · мл|Last seven days · ml')+chart(seq(7).map(i=>{const day=shift(d,i-6);return {label:dstr(day),...Object.fromEntries(Object.keys(drinks).map(k=>[k,sum(all('drink').filter(r=>r.day===day&&r.type===k),'ml')]))}}),Object.entries(drinks).map(([k,v],i)=>[k,v,['#5795cc','#b6794c','#449977'][i]])))+'</div>';
+ if(!a)return top+empty('Верните упражнение из архива или добавьте новое.|Restore an exercise or create one.')+'</div>';
+ const f=fitnessStats(a,d,fitSpan),metric={value:'Значение|Value',diff:'Изменение|Change',relative:'Изменение, %|Change, %',goal:'Цель, %|Target, %'};
+ const panel=card(title(tab==='step'?'Записать прогулку|Log walk':'Запись за день|Day entry',chip(dstr(d)))+list.map(x=>{
+ const entry=get('h_'+x.id+'_'+d),n=entry?.value,unit=T(units[x.unit]),goal=targetAt(x,d);
+ return `<div class="entry"><div class="line"><button class="text serif" data-a="metricKey" data-id="${x.id}">${esc(label(x))}</button><small>${n??'–'} / ${goal} ${unit}</small></div>${bar(n||0,goal)}<div class="actions">${btn('quickFit','+ '+x.step,x.id,'small')}${btn('fitDone','✓',x.id,'small '+(n>=goal?'yes':''),'','Выполнено|Met goal')}${btn('fitNo','×',x.id,'small '+(n===0?'no':''),'','Не сделано|Not done')}${btn('healthlog','Записать|Log',x.id,'small')}</div>${x.id==='step'?'<div class="actions">'+[5000,8000,10000,12500].map(n=>btn('walk',String(n),String(n),'small')).join('')+'</div>':''}</div>`}).join(''));
+ const week=card(title('Моя неделя|My week',btn('fitDay','',shift(d,-7),'small','back','Ранее|Earlier')+btn('fitDay','',shift(d,7)>today?today:shift(d,7),'small','next','Позже|Later'))+
+ `<small>${dstr(days[0])} – ${dstr(days[6])}</small><div class="scroll"><table><thead><tr><th></th>${days.map(day=>`<th><button data-a="fitDay" data-id="${day}" class="quiet ${day===d?'selected':''}" ${day>today?'disabled':''}>${dstr(day,{weekday:'short'})}<br>${+day.slice(-2)}</button></th>`).join('')}</tr></thead><tbody>${list.map(x=>`<tr><th>${esc(label(x))}</th>${days.map(day=>{const n=get('h_'+x.id+'_'+day)?.value,ok=n>=targetAt(x,day);return `<td><button class="mark ${n==null?'':ok?'yes':'no'}" data-a="fitCell" data-id="${x.id}" data-day="${day}" ${day>today?'disabled':''}>${n==null?'–':ok?'✓':n?'◐':'×'}</button><small>${n??''}</small></td>`}).join('')}</tr>`).join('')}</tbody></table></div><small>${T('✓ Цель достигнута   ·   ◐ Частично   ·   × Нет   ·   – Нет записи|✓ Goal met   ·   ◐ Partial   ·   × Missed   ·   – No record')}</small>`);
+ const plots=card(titlePlain(label(a),btn('goalFit','Новая цель|New goal',a.id))+`<div class="actions">${list.map(x=>btn('metricKey',label(x),x.id,x.id===a.id?'selected':'')).join('')}</div>`+
+ tabs(metric,fitMetric,'fitMetric')+tabs({week:'Неделя|Week',month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+
+ chart(f.series,[[fitMetric,metric[fitMetric],'#bf7182']])+`<div class="numbers">${[['Дней с целью|Days met',f.success],['Регулярность|Consistency',pct(f.success,f.entries.length)+'%'],['Серия|Streak',f.streak],['Рекорд|Record',f.best]].map(([k,v])=>`<div><small>${T(k)}</small><b>${v}</b></div>`).join('')}</div><small>${T('Регулярность считается по отмеченным дням. Пропуски прерывают серию. Изменение считается от первой записи периода.|Consistency uses logged days. Missing days break the streak. Change is relative to the first entry.')}</small><details><summary>${T('История целей|Goal history')}</summary>${row(T('Исходная цель|Initial target'),a.initial??a.target)}${(a.targets||[]).map(t=>row(dstr(t.day),t.value)).join('')}</details><div class="actions">${edit(a)}${btn('archive','В архив|Archive',a.id)}</div>`);
+ return top+pair(panel,week,'fitness')+plots+card(title('Журнал активности|Activity log')+[...f.entries].reverse().map(v=>row(item(dstr(v.day,{year:'numeric',month:'short',day:'numeric'}),v.notes),v.value+' '+T(units[a.unit])+btn('fitDay','Открыть|Open',v.day,'small')+btn('delete','×',v.id,'small'))).join(''))+'</div>';
+}
+function recordFit(r,value,day=fitDate||today){
+ const key='h_'+r.id+'_'+day;change({...get(key),id:key,kind:'healthlog',day,exercise:r.id,value:+value.toFixed(2)});
+}
+function planCards(){
+ const done=goals.filter(g=>g.steps?.length?g.steps.every(s=>s.done):g.pos>=g.total);
+ return card(title('Мои планы|My plans',chip(done.length+' / '+goals.length))+bar(done.length,goals.length))+
+ `<div class="pair">${goals.map(r=>{
+ const steps=r.steps||[],n=steps.length?steps.filter(x=>x.done).length:r.pos,total=steps.length||r.total;
+ return card(titlePlain(r.title,edit(r))+item(n+' / '+total+' · '+T('Осталось |Left ')+Math.max(0,total-n),dstr(r.due))+bar(n,total)+'<p>'+esc(r.notes)+'</p>'+
+ steps.map((s,i)=>`<button class="stepRow ${s.done?'crossed':''}" data-a="step" data-id="${r.id}" data-index="${i}" aria-pressed="${!!s.done}"><b>${s.done?'✓':'○'}</b><span>${esc(s.title)}</span></button>`).join('')+
+ (steps.length?'':btn('advance','+ 1',r.id))+btn('edit','Подзадачи|Subtasks',r.id,'small','add'),n>=total?'complete':'')
+ }).join('')||empty('Добавьте цель и напишите по одной подзадаче в строке.|Add a goal and write one subtask per line.')}</div>`;
+}
+function makeSteps(r,text){
+ const old=[...(r.steps||[])];return text.split('\n').map(s=>s.trim()).filter(Boolean).map(title=>{
+ const i=old.findIndex(x=>x.title===title);return i<0?{title,done:false}:old.splice(i,1)[0]})
+}
+
+// Attribute each millisecond only once. Work takes priority during overlaps.
+function allocate(rows,from,to){
+ const edges=[];
+ for(const r of rows){const a=Math.max(from,r.start),b=Math.min(to,r.end);if(b>a)edges.push([a,r.cat,1],[b,r.cat,-1])}
+ const current=new Map(),totals=new Map();let prev=from;
+ for(const [t,k,dir] of edges.sort((a,b)=>a[0]-b[0])){
+  const keys=current.has('work')?['work']:[...current.keys()];
+  if(t>prev)for(const cat of keys)totals.set(cat,(totals.get(cat)||0)+(t-prev)/keys.length);
+  current.set(k,(current.get(k)||0)+dir);if(!current.get(k))current.delete(k);prev=t;
+ }
+ return totals;
+}
+const targets={reading:120,watch:0,road:0,python:90,languages:120,sport:90,rest:180};
+function balance(){
+ const from=at(shift(today,-6)),total=duration(logs,from,now),totals=allocate(logs,from,now),work=totals.get('work')||0,life=Math.max(total-work,0);
+ const goals=get('limits')||{},ceiling=goals.work??2400;
+ const lines=categories.filter(c=>!c.archived).map(c=>{
+ const goal=goals[c.id]??targets[c.id]??0,value=totals.get(c.id)||0,delta=goal*min-value,isWork=c.id==='work',bad=goal&&(isWork?delta<0:delta>0);
+ return {c,goal,value,delta,bad,isWork}}).sort((a,b)=>Number(!!b.bad)-Number(!!a.bad)||b.value-a.value);
+ return card(title('Баланс работы и личного времени|Work–life balance',btn('limits','Мои ориентиры|My targets'))+
+ `<small>${dstr(from)} – ${dstr(today)} · ${T('Последние 7 дней, включая сегодня|Last 7 days including today')}</small>
+ <div class="numbers balance">${[[nav.work,work],['Личное|Personal',life],['Учтено|Tracked',total]].map(([k,v])=>`<div><strong>${T(k)}</strong><b>${dur(v)}</b><small>${total?pct(v,total)+'%':'–'}</small></div>`).join('')}</div>
+ <div class="splitbar"><i style="width:${pct(work,total)}%"></i></div>`+
+ (total?lines.map(({c,goal,value,delta,bad,isWork})=>row(esc(label(c))+(goal?bar(value,goal*min):''),dur(value)+' '+(goal?chip(bad?(isWork?T('Сверх лимита |Above limit '):T('До цели |Remaining '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met'),bad?'bad':'ok'):''))).join(''):empty('Пока нет записей. Запустите таймер или внесите время.|No entries yet. Start a timer or log time.'))+
+ `<small>${T('Доли считаются только от записанного времени. Пересечение с работой относится к работе. Остальные пересечения делятся поровну. Недостающие минуты показывают разницу с вашими целями.|Shares use tracked time only. Work takes priority. Other overlaps are split equally. Gaps are relative to your targets.')}</small>`);
+}
+function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает цель.|Minutes per seven days. Work uses a maximum, others a minimum. Set zero for no target.')+'</p>'+categories.filter(c=>!c.archived).map(c=>num(c.id,esc(label(c)),r[c.id]??(c.id==='work'?2400:targets[c.id]??0),0,10080)).join('')}
+const outfits=['Странница|Wanderer','Травница|Herbalist','Хранительница|Keeper','Вестница|Messenger','Следопыт|Ranger','Алхимик|Alchemist','Чародейка|Enchantress','Звездочёт|Stargazer','Картограф|Cartographer','Мореплавательница|Navigator','Рыцарь|Knight','Укротительница драконов|Dragon tamer','Ледяная волшебница|Frost mage','Страж леса|Forest guardian','Королева|Queen'];
+const oldLooks=[0,2,4,7,10,14];
+function heroData(){
+ const done=tasks.filter(t=>t.status==='done'),parts=[...goals,...tasks].flatMap(g=>g.steps||[]).filter(s=>s.done),read=books.filter(b=>['finished','heard'].includes(b.status)).length;
+ const activeDays=new Set(all('healthlog').filter(r=>r.value>0).map(r=>r.day)).size;
+ const study=duration(logs.filter(l=>['languages','python'].includes(l.cat)));
+ const science=done.filter(t=>isResearch(get(t.project))).length,writing=new Set(all('note').map(r=>r.day)).size;
+ const quests=[['✧','Закрыть три задачи|Complete three tasks',done.length,3,'Печать воли|Seal of will'],['✎','Завершить этап исследования|Finish a research task',science,1,'Золотое перо|Golden quill'],['☽','Прочитать или прослушать книгу|Finish a book',read,1,'Хранительница книг|Book keeper'],['✥','Три дня активности|Three active days',activeDays,3,'Лесная тропа|Forest path'],['ᚱ','Час Python или языков|One hour of Python or languages',Math.floor(study/min),60,'Мастер рун|Rune master'],['✵','Пять подзадач|Finish five subtasks',parts.length,5,'Архитектор|Architect'],['✦','Семь дней с записями в дневнике|Seven journal days',writing,7,'Летописец|Chronicler']];
+ const personal=all('quest').map(q=>{const value=questValue(q);return {...q,value,won:value>=q.target}}).sort((a,b)=>Number(a.won)-Number(b.won)||(a.due||'9999').localeCompare(b.due||'9999'));
+ const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),xp=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+earned.length*25+c.bonus+sum(personal.filter(q=>q.won),'reward');
+ const level=journeyLevel(xp),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
+ const choice=gear.look15??oldLooks[gear.look],look=Number.isInteger(choice)&&choice>=0&&choice<=max?choice:max;
+ const collection=relics.map((_,i)=>relicState(i,c,personal));
+ const talisman=Number.isInteger(gear.talisman)&&collection[gear.talisman]?.earned?gear.talisman:-1;
+ return {quests,xp,level,look,earned,chronicle:c,personal,collection,talisman};
+}
+function portrait(i){
+ let src=get('portrait')?.picture,old=!!src&&get('portrait')?.count!==15;
+ const idx=old?oldLooks.filter(n=>n<=i).length-1:i;
+ if(/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(src||'')){
+  root.style.setProperty('--myElf',"url('"+src+"')");src='var(--myElf)'
+ }else if(demo&&location.protocol==='file:')src="url('../Private/MyElf.png')";
+ else return '<span class="portrait waiting" role="img" aria-label="'+T('Загрузите портрет|Upload portrait')+'">✧</span>';
+ const x=old?idx%3*50:idx%5*25,y=old?(idx<3?0:100):Math.floor(idx/5)*50;
+ return `<span class="portrait ${old?'legacy':'full'}" role="img" aria-label="${T(outfits[i])}" style="background-image:${src};background-position:${x}% ${y}%"></span>`;
+}
+function heroMini(){
+ const h=heroData();
+ return card(`<div class="media compactElf">${regalia(h)}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests','Квесты|Quests','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP ${bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}<small>${T(outfits[h.look])}</small></div></div>`)
+}
+const relics=[
+ 'Перо павлина|Peacock quill','Песочные часы|Hourglass','Крылатый компас|Winged compass',
+ 'Книга открытий|Book of discoveries','Астролябия|Astrolabe','Фонарь учёной|Scholar’s lantern',
+ 'Изумрудный том|Emerald tome','Лунный сапфир|Moon sapphire','Башня знаний|Tower of knowledge',
+ 'Крылатый сапог|Winged boot','Лист дуба|Oak leaf','Белый олень|White stag',
+ 'Руна логики|Rune of logic','Золотой питон|Golden python','Механический дракон|Clockwork dragon',
+ 'Ключ переводчика|Translator’s key','Свиток странствий|Voyager’s scroll','Призма языков|Prism of tongues',
+ 'Рубиновый дневник|Ruby diary','Чернильница|Inkwell','Огненный феникс|Fire phoenix',
+ 'Солнечный диск|Sun disk','Жемчужина|Pearl','Опаловая корона|Opal crown'
+];
+const relicGoals=[[3,30,150],[1,8,24],[3,30,100],[3,30,120],[30,300,1200],[30,300,1200],[3,20,90],[60,600,2400]];
+const questMetrics={manual:'Отмечаю сама|Manual count',tasks:'Готовые задачи|Finished tasks',steps:'Подзадачи|Subtasks',science:'Задачи по науке|Research tasks',books:'Завершённые книги|Books finished',pages:'Страницы по записям|Pages logged',films:'Фильмы и сериалы целиком|Completed films and series',activity:'Дни движения|Active days',walk:'Число шагов|Step count',python:'Python, мин|Python, min',languages:'Языки, мин|Languages, min',writing:'Дни в дневнике|Journal days',rest:'Отдых и кино, мин|Leisure and film, min'};
+function questFields(r,t,due){
+ return t+pair(select('metric','Что считать|Measure',r.metric,questMetrics),num('target','Цель|Target',r.target||1,1,10000000))+
+ pair(input('begin','Начало|Start',r.begin||today,'date','required'),due)+
+ pair(num('reward','Награда, XP|Reward, XP',r.reward||25,1,500),select('relic','Артефакт в награду|Artifact reward',String(r.relic??''),Object.fromEntries([['','Без предмета|No item'],...relics.map((v,i)=>[String(i),v])])) )+
+ area('notes','Описание|Description',r.notes)+'<small>'+T('Учитываются записи от даты начала до срока включительно. Вручную можно добавлять по единице. Укажите число уже выполненных шагов для ручного квеста.|Records count from start through the due date. For manual quests, use +1 or enter your current count.')+'</small>'+num('pos','Уже сделано · только вручную|Progress · manual only',r.pos||0,0,10000000);
+}
+function questValue(q){
+ const start=q.begin||'0001-01-01',end=q.due&&q.due<today?q.due:today;
+ if(start>today)return 0;
+ const valid=d=>!!d&&d>=start&&d<=end;
+ const completed=t=>t.status==='done'&&valid(t.completedDay);
+ switch(q.metric){
+ case 'tasks':return tasks.filter(completed).length;
+ case 'science':return tasks.filter(t=>completed(t)&&isResearch(get(t.project))).length;
+ case 'steps':return [...tasks,...goals].flatMap(t=>t.steps||[]).filter(s=>s.done&&valid(s.day)).length;
+ case 'books':return books.filter(b=>['finished','heard'].includes(b.status)&&valid(endOfBook(b))).length;
+ case 'films':return films.filter(b=>b.status==='finished'&&valid(b.finished)).length;
+ case 'pages':return sum(all('progress').filter(e=>valid(e.day)&&get(e.book)?.kind==='book'),'pages');
+ case 'activity':return new Set(all('healthlog').filter(e=>e.value>0&&valid(e.day)).map(e=>e.day)).size;
+ case 'walk':return sum(all('healthlog').filter(e=>e.exercise==='step'&&valid(e.day)),'value');
+ case 'writing':return new Set(all('note').filter(e=>valid(e.day)).map(e=>e.day)).size;
+ case 'python':case 'languages':case 'rest':return Math.floor(duration(logs.filter(l=>l.cat===q.metric||q.metric==='rest'&&l.cat==='watch'),at(start),at(shift(end,1)))/min);
+ default:return +q.pos||0;
+ }
+}
+function relicState(i,c,personal){
+ const skill=Math.floor(i/3),n=Math.floor(c.skill[skill]),target=relicGoals[skill][i%3];
+ const custom=personal.find(q=>q.relic===String(i)&&q.won);
+ return {skill,n,target,custom,earned:n>=target||!!custom};
+}
+function relicIcon(i,active=true){
+ return `<span class="relicIcon ${active?'sparkle':'locked'}" title="${esc(T(relics[i]))}" style="background-position:${i%6*20}% ${Math.floor(i/6)*100/3}%" aria-hidden="true"></span>`;
+}
+function customQuests(h){
+ const cards=h.personal.map(q=>{
+  const manual=q.metric==='manual',expired=q.due&&q.due<today,can=q.begin<=today&&!expired;
+  return card('<div class="line">'+chip(q.won?T('Получено|Earned'):expired?T('Срок прошёл|Past due'):T(questMetrics[q.metric]),q.won?'ok':expired?'bad':'')+edit(q)+'</div>'+
+  '<div class="questline">'+(q.relic!==''&&relics[q.relic]?relicIcon(+q.relic,q.won):'')+'<div class="grow">'+item(q.title,[q.notes,q.due?T('До |Due ')+dstr(q.due,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+bar(q.value,q.target)+'<small>'+q.value+' / '+q.target+' · +'+q.reward+' XP · '+T(relics[q.relic])+'</small></div></div>'+
+  (manual?'<div class="actions">'+(q.value?btn('questMinus','− 1',q.id,'small'):'')+(can&&!q.won?btn('questPlus','+ 1',q.id,'small'):'')+'</div>':'')+'');
+ }).join('');
+ return card(title('Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут Python за неделю.|Choose a goal and reward. Try 120 minutes of Python in one week.')),'customQuests');
+}
+function treasure(h){
+ const show=filter||'all';
+ return card(title('Сокровищница|Treasury',chip(h.collection.filter(s=>s.earned).length+' / '+relics.length))+
+ tabs({all:'Все|All',earned:'Получены|Earned',locked:'Ещё закрыты|Locked'},show,'filter')+
+ '<p>'+T('Предмет открывается за достижение или за личный квест с этой наградой. Выберите один талисман для портрета.|Reach a milestone or finish a personal quest with this reward. Equip one keepsake on your portrait.')+'</p>'+
+ '<div class="treasury">'+(relics.map((name,i)=>{
+ const {skill,n,target,earned,custom}=h.collection[i];
+ if(show==='earned'&&!earned||show==='locked'&&earned)return '';
+ const unit=T([4,5,7].includes(skill)?' мин| min':[2,3,6].includes(skill)?' дн.| days':' дел| tasks');
+ return `<button class="relicCard ${h.talisman===i?'worn':''}" ${earned?'':'disabled'} data-a="talisman" data-id="${i}">${relicIcon(i,earned)}<strong>${T(name)}</strong><small>${custom?esc(custom.title):T(skillNames[skill])+' · '+Math.min(target,n)+' / '+target+unit}</small>${bar(custom?target:n,target)}<small>${h.talisman===i?T('Снять|Remove'):earned?T('Надеть|Equip'):T('Закрыто|Locked')}</small></button>`
+ }).join('')||empty('Здесь пока нет предметов|No items yet'))+'</div>');
+}
+function questPage(){
+ const h=heroData(),hasPic=!!get('portrait')||demo&&location.protocol==='file:',tab=sub||'journey';
+ const top=seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP',btn('new','Создать квест|New quest','quest','gold','add'))+
+ tabs({journey:'Путь|Journey',skills:'Навыки и печати|Skills and seals',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ if(tab==='relics')return top+treasure(h);
+ if(tab==='gear'||tab==='skills')return top+journeyExtras(h,tab);
+ if(tab==='looks')return top+card(title('Образы героини|Heroine outfits',chip(unlockAt.filter(l=>h.level>=l).length+' / 15'))+
+ '<div class="grid gear">'+outfits.map((v,i)=>`<button data-a="equip" data-id="${i}" class="${i===h.look?'worn':''}" ${h.level<unlockAt[i]?'disabled':''}>${portrait(i)}<strong>${T(v)}</strong><small>${h.level<unlockAt[i]?T('С уровня |Level ')+unlockAt[i]:h.look===i?T('Надето|Equipped'):T('Надеть|Equip')}</small></button>`).join('')+'</div>');
+ const profile=card(regalia(h)+title(T(outfits[h.look]),chip(T('Ур. |Lv ')+h.level))+bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))+
+ '<small>'+(threshold(h.level+1)-h.xp)+T(' XP до следующего уровня| XP to level up')+'</small>'+
+ (h.talisman>=0?'<p>'+T('Талисман · |Keepsake · ')+T(relics[h.talisman])+'</p>':'')+
+ '<label>'+T('Личный портрет · Private/MyElf.png|Personal portrait · Private/MyElf.png')+'<input type="file" id="elfFile" accept="image/png,image/jpeg,image/webp"></label><small>'+T(hasPic&&(!get('portrait')||get('portrait').count===15)?'Все 15 образов загружены.|All 15 outfits are loaded.':'Выберите целиком новый квадратный файл из папки Private. Оставьте его вне GitHub.|Select the new square sheet from Private. Keep it off GitHub.')+'</small>'+(get('portrait')?btn('delete','Удалить портрет|Remove portrait','portrait','small'):''),'profile');
+ const badges=card(title('Первые достижения|First milestones',chip(h.earned.length+' / '+h.quests.length))+h.quests.map(([mark,s,v,n,t])=>row('<strong>'+mark+'  '+T(s)+'</strong>'+bar(v,n)+'<small>'+T(t)+' · +25 XP</small>',chip(v>=n?'✓ '+T('Получено|Earned'):v+' / '+n,v>=n?'ok':''))).join(''));
+ return top+pair(profile,'<div class="questColumn">'+customQuests(h)+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. После 52 уровня опыт продолжает расти. Отмена действия пересчитывает награды.|Tasks and active days earn 10 XP. A subtask, a journal day or 15 minutes of study earn 5. Books earn 30. Choose your own quest reward. Levels continue after 52. Undoing actions recalculates rewards.')+'</p></details>');
+}
+
+const stickers=['','🐉','📚','🗝️','🦉','🧙‍♀️','🌙','⚔️','🪶','🔮','🧭','🪄','🌿','⭐','🐾','🫖','🧝🏻‍♀️','🏰','🕯️'];
+const stickerHTML=r=>stickers.includes(r.sticker)?r.sticker:'';
+function journalNew(){
+ return head(page,add('note','Запись|Entry'))+(all('note').sort((a,b)=>b.day.localeCompare(a.day)).map(r=>card(chip(dstr(r.day,{day:'numeric',month:'long',year:'numeric'}))+chip(T(moods[r.mood]))+titlePlain(stickerHTML(r)+' '+r.title,edit(r))+'<p>'+esc(r.notes)+'</p>'+attachments(r))).join('')||empty('Запишите, чем запомнился день.|Capture a memory from today.'));
+}
+function safeDrive(url){return /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)[\w-]+/.test(url)}
+function attachments(r){
+ return (r.files||[]).filter(x=>safeDrive(x.url)).map(x=>row(`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${x.audio?'♫':'▧'} ${esc(x.name||'Google Drive')}</a>`,chip('Google Drive'))).join('');
+}
+function journalFields(r){
+ return `<div class="stickers">${stickers.map((s,i)=>`<label><input type="radio" name="sticker" value="${s}" ${stickerHTML(r)===s?'checked':''}><span>${s||'×'}</span></label>`).join('')}</div>`+
+ (r.files||[]).map((f,i)=>check('drop'+i,T('Отвязать |Detach ')+esc(f.name),false)).join('')+
+ input('driveLink','Ссылка на фото или аудио Google Диска|Google Drive photo or audio link','','url')+
+ `<div class="upload"><small>${T('Файл остаётся на Google Диске. Проверьте, что доступ ограничен.|Files remain in Drive. Keep sharing restricted.')}</small>${demo?T('В демо доступны только ссылки.|Demo supports links only.'):get('drivePrefs')?.client?btn('drive','Загрузить фото или аудио|Upload photo or audio')+ '<div id="attached"></div>':T('Для прямой загрузки подключите Google Диск в Настройках.|Enable Drive uploads in Settings.')}</div>`;
+}
+
+
+let vault=null,vaultTimeout,locking=0,driveWindow=null;
+function lock(){
+ clearTimeout(vaultTimeout);vault=null;locking++;
+ if(modal.dataset.secure){modal.close();modal.innerHTML='';delete modal.dataset.secure}
+}
+function refreshLock(){if(vault){clearTimeout(vaultTimeout);vaultTimeout=setTimeout(lock,120000)}}
+function sealedScreen(){
+ lock();modal.dataset.secure='true';
+ const doc=get('vault'),run=locking;
+ show('Личный сейф|Personal vault',`<form id="unlock" autocomplete="off"><p>${T('Мастер-фраза хранится только у вас. Восстановить её через Firebase нельзя. Для критически важных паролей рекомендуем специализированный менеджер паролей.|Only you know the master passphrase. Firebase cannot recover it. Use a dedicated password manager for critical credentials.')}</p>
+ ${input('phrase',doc?'Мастер-фраза|Master passphrase':'Новая мастер-фраза · от 16 символов|New passphrase · 16 characters minimum','','password','required minlength="16" autocomplete="off"')}
+ ${doc?'':input('again','Повторите фразу|Repeat passphrase','','password','required autocomplete="off"')}
+ <button class="primary">${T(doc?'Открыть|Unlock':'Создать сейф|Create vault')}</button><small role="alert"></small></form>`);
+ const form=$('#unlock');
+ form.onsubmit=async e=>{
+  e.preventDefault();const password=form.elements.phrase.value;
+  if(!doc&&password!==form.elements.again.value){form.querySelector('small').textContent=T('Фразы не совпадают|Passphrases do not match');return}
+  form.reset();
+  try{
+   const next=await VaultCodec.unlock(password,doc);
+   if(run!==locking||!modal.open||!ready)return;
+   vault={...next,version:doc?.data};refreshLock();
+   if(!doc){await saveVault([]);return}
+   vaultList()
+  }catch{form.querySelector('small').textContent=T('Не удалось открыть. Проверьте фразу и защищённое соединение.|Cannot unlock. Check passphrase and HTTPS.')}
+ }
+}
+function vaultList(){
+ if(!vault)return;refreshLock();
+ show('Личный сейф|Personal vault',btn('secretNew','Запись|Entry','','primary','add')+btn('lock','Закрыть сейф|Lock')+
+ vault.items.map((v,i)=>row(item(v.title),btn('secretEdit','Открыть|Open',String(i)))).join('')+'<small>'+T('Блокируется через две минуты бездействия или при уходе с вкладки.|Locks after two idle minutes or when you leave this tab.')+'</small>');
+}
+function editSecret(i){
+ if(!vault)return;const r=vault.items[i]||{};
+ show('Защищённая запись|Secure entry',`<form id="secret" autocomplete="off">${input('label','Название|Title',r.title,'text','required maxlength="160"')}${input('account','Логин|Login',r.account)}${input('key','Пароль|Password',r.key,'password','autocomplete="new-password"') }${btn('peek','Показать / скрыть|Show / hide')}${area('details','Важные сведения|Private details',r.details)}
+ <div class="actions">${i>=0?btn('secretRemove','Удалить|Delete',String(i),'danger'):''}${btn('vaultList','Назад|Back')}<button class="primary">${T('Сохранить и закрыть|Save and lock')}</button></div><small role="alert"></small></form>`);
+ $('#secret').onsubmit=e=>{
+  e.preventDefault();if(!vault)return;const f=e.target.elements,items=[...vault.items];
+  items[i<0?items.length:i]={title:f.label.value,account:f.account.value,key:f.key.value,details:f.details.value};
+  saveVault(items)
+ };
+}
+async function saveVault(items){
+ if(!vault)return;
+ const owner=vault,doc=await VaultCodec.seal(items,owner.key,owner.salt);
+ if(vault!==owner)return;
+ if(get('vault')?.data!==owner.version){lock();toast('Сейф изменён. Откройте его заново.|Vault changed. Please reopen.');return}
+ if(doc.data.length>850000){modal.querySelector('[role=alert]').textContent=T('Сейф заполнен|Vault full');return}
+ lock();change(doc)
+}
+function notesPage(){
+ return head(page,add('memo','Заметка|Note'))+card(title('Личный сейф|Personal vault',btn('vault',get('vault')?'Открыть|Unlock':'Создать|Create','','primary'))+
+ '<p>'+T('Для паролей и важных данных используйте сейф. Обычные заметки включаются в резервную копию открытым текстом.|Use the vault for passwords and private data. Normal notes are included in plain text backups.')+'</p>'+
+ (demo?chip(T('Демо · используйте только вымышленные данные|Demo · use fictitious entries only'),'bad'):get('vault')?btn('vaultBackup','Скачать зашифрованную копию|Download encrypted backup'):`<label>${T('Восстановить зашифрованный сейф|Restore encrypted vault')}<input type="file" id="restoreVault" accept=".json"></label>`))+
+ searchBar()+`<div class="pair memos">${all('memo').filter(x=>(x.title+' '+x.notes).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(b.pin)-Number(a.pin)||b.updated-a.updated).map(x=>card(titlePlain((x.pin?'✦ ':'')+x.title,edit(x))+'<p>'+esc(x.notes)+'</p>'+link(x.link))).join('')}</div>`;
+}
+modal.addEventListener('cancel',lock);
+modal.addEventListener('input',refreshLock);modal.addEventListener('click',refreshLock);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lock()});
+window.addEventListener('pagehide',lock);
+function drivePopup(){
+ const f=$('#edit'),client=get('drivePrefs')?.client;
+ if(!f||!client||demo)return;
+ driveWindow=window.open('./drive.html#'+encodeURIComponent(client),'DaylineMedia','width=620,height=640');
+ if(!driveWindow)$('#attached').textContent=T('Разрешите всплывающие окна|Allow popups');
+ else drivePopup.form=f;
+}
+window.addEventListener('message',e=>{
+ if(!ready||demo||!modal.open||e.origin!==location.origin||!driveWindow||e.source!==driveWindow||$('#edit')!==drivePopup.form||e.data?.app!=='dayline-drive'||!safeDrive(e.data.url))return;
+ const f=drivePopup.form;f._files=f._files||[];f._files.push({url:e.data.url,name:String(e.data.name),audio:!!e.data.audio});
+ $('#attached').textContent=f._files.map(x=>x.name).join(' · ');driveWindow=null;drivePopup.form=null;
+});
+
+
+// Lifetime level, independent skill trees, rotating weekly goals and monthly seals.
+const unlockAt=[1,3,5,8,12,16,20,24,28,32,36,40,44,48,52];
+const threshold=l=>100*(l-1)+5*(l-1)*(l-2)/2;
+function journeyLevel(xp){return 1+Math.floor((Math.sqrt(195*195+40*xp)-195)/10)}
+const skillNames=['Дела|Tasks','Наука|Research','Чтение|Books','Движение|Movement','Python','Языки|Languages','Дневник|Journal','Отдых|Leisure'];
+function chronicle(){
+ const weeks=new Map(),months=new Map(),skill=skillNames.map(()=>0),week=monday(today);
+ function score(d,i,n){
+  if(!d||d>today||!n||!/^\d{4}-\d\d-\d\d$/.test(d))return;
+  const w=monday(d),month=d.slice(0,7);if(!weeks.has(w))weeks.set(w,skillNames.map(()=>0));weeks.get(w)[i]+=n;skill[i]+=n;
+  if(!months.has(month))months.set(month,new Set());months.get(month).add(i);
+ }
+ for(const t of tasks.filter(t=>t.status==='done'))score(t.completedDay,isResearch(get(t.project))?1:0,1);
+ for(const g of [...goals,...tasks])for(const step of g.steps||[])if(step.done)score(step.day,0,1);
+ const pages=all('progress').filter(e=>get(e.book)?.kind==='book');
+ for(const day of new Set(pages.map(e=>e.day).concat(books.filter(b=>['finished','heard'].includes(b.status)).map(b=>b.finished))))score(day,2,1);
+ for(const day of new Set(all('healthlog').filter(e=>e.value>0).map(e=>e.day)))score(day,3,1);
+ for(const day of new Set(all('note').map(e=>e.day)))score(day,6,1);
+ for(const [idx,keys] of [[4,['python']],[5,['languages']],[7,['rest','watch']]]){
+  for(const seg of Engine.merge(logs.filter(l=>keys.includes(l.cat)))){
+   for(let d=date(seg.start),n=0;at(d)<seg.end&&n<3660;d=shift(d,1),n++)
+    score(d,idx,(Math.min(seg.end,at(shift(d,1)))-Math.max(seg.start,at(d)))/min);
+  }
+ }
+ const targetsFor=w=>[4,1,2,3,30,40,2,60].map((v,i)=>v+(Math.floor(at(w,'12:00')/(7*86400000))+i)%3*Math.ceil(v*.25));
+ const weekly=weeks.get(week)||skillNames.map(()=>0),weeklyTargets=targetsFor(week);
+ let wins=0;for(const [w,r] of weeks)wins+=r.filter((n,i)=>n>=targetsFor(w)[i]).length;
+ const seals=[...months].filter(([,set])=>set.size>=4).map(([m])=>m).sort();
+ return {weekly,weeklyTargets,skill,seals,wins,months,bonus:wins*20+seals.length*80};
+}
+const gearMap={
+ weapon:['Перо|Quill','Кинжал|Dagger','Лук|Bow','Меч|Sword','Посох|Staff','Клинки|Blades'],
+ charm:['Луна|Moon','Звезда|Star','Кристалл|Crystal','Ключ|Key','Комета|Comet','Корона|Crown'],
+ friend:['Дракон|Dragon','Сова|Owl','Лиса|Fox','Волк|Wolf','Ворон|Raven','Единорог|Unicorn'],
+ scene:['Лес|Forest','Ночь|Night','Рассвет|Dawn','Север|North','Сумерки|Dusk','Золото|Gold']};
+const marks={weapon:['🪶','🗡️','🏹','⚔️','🪄','⚔'],charm:['☽','✦','💎','🗝️','☄','♛'],friend:['🐉','🦉','🦊','🐺','🐦‍⬛','🦄']};
+const slots={weapon:'Оружие|Weapon',charm:'Амулет|Amulet',friend:'Спутник|Companion',scene:'Фон и рамка|Backdrop and frame'};
+// Four starting items, then 20 unlocks between portrait milestones.
+function artifactLevel(slot,index){
+ if(index===0)return 1;
+ return [2,3,4,6,8,10,13,15,17,20,22,25,28,31,34,37,40,44,47,50][(index-1)*4+slot]??Infinity;
+}
+function loadout(h){
+ return Object.fromEntries(Object.keys(gearMap).map((k,i)=>{
+  const selected=get('gear')?.[k]||0;
+  return [k,artifactLevel(i,selected)<=h.level?selected:0];
+ }));
+}
+function regalia(h){
+ const v=loadout(h);
+ return `<div class="regalia tone${v.scene}">${portrait(h.look)}${h.talisman>=0?relicIcon(h.talisman):""}<div class="sigils">${Object.keys(marks).map(k=>`<span title="${T(gearMap[k][v[k]])}">${marks[k][v[k]]}</span>`).join('')}</div></div>`;
+}
+function journeyExtras(h,tab){
+ const c=h.chronicle,v=loadout(h),w=monday(today),m=today.slice(0,7);
+ if(tab==='gear')return card(title('Артефакты и спутники|Artifacts and companions')+`<div class="pair">${Object.keys(slots).map((k,i)=>`<div><strong>${T(slots[k])}</strong><div class="tabs">${gearMap[k].map((name,j)=>{
+ const l=artifactLevel(i,j);return `<button data-a="artifact" data-id="${k}" data-index="${j}" class="${v[k]===j?'selected':''}" ${h.level<l?'disabled':''}>${marks[k]?.[j]||'✧'} ${T(name)} ${h.level<l?'· '+T('ур. |Lv ')+l:''}</button>`}).join('')}</div></div>`).join('')}</div><small>${T('Образы меняют портрет целиком. Дополнительные предметы видны на рамке героини.|Outfits change the full portrait. Additional items appear on its frame.')}</small>`);
+ return card(title('Квесты недели · навыки|Weekly quests · skills',chip(dstr(w)+' – '+dstr(shift(w,6))))+
+ `<div class="pair">${skillNames.map((s,i)=>{
+ const time=[4,5,7].includes(i),unit=time?T(' мин| min'):[2,3,6].includes(i)?T(' дн.| days'):T(' дел| tasks');
+ const rank=1+Math.floor(c.skill[i]/[10,3,7,7,120,120,7,180][i]);
+ return row(item(T(s)+' · '+T('ранг |rank ')+rank,Math.floor(c.weekly[i])+' / '+c.weeklyTargets[i]+unit)+bar(c.weekly[i],c.weeklyTargets[i]),chip(c.weekly[i]>=c.weeklyTargets[i]?'✓ +20 XP':'+20 XP',c.weekly[i]>=c.weeklyTargets[i]?'ok':''))
+ }).join('')}</div><p>${T('Дела включают подзадачи. Наука учитывает задачи по диссертации и статьям. Чтение, движение и дневник считаются по дням с записями. Учёба и отдых учитываются по таймерам.|Tasks include subtasks. Research counts thesis and paper tasks. Reading, movement and journal count active days. Study and leisure use tracked minutes.')}</p>`)+
+ card(title('Печати года|Yearly seals',chip((c.months.get(m)?.size||0)+' / 4'))+
+ `<p>${T('Получите 80 XP за месяц с записями в четырёх разных сферах. Уровни после 52-го продолжаются.|Earn 80 XP for activity in four areas in a month. Levels continue beyond 52.')}</p><div class="seals">${seq(12).map(i=>{const key=today.slice(0,5)+pad(i+1);return `<div class="${c.seals.includes(key)?'earned':''}"><b>${'✦✧❖✺❈☀✹❂✵✶✷❄'[i]}</b><small>${dstr(key+'-01',{month:'short'})}</small></div>`}).join('')}</div>`);
+}
+
+
+function action(a,k,el){
+ if(!ready&&!['language','theme','demo','reset'].includes(a))return;
+ const r=find(k);
+ switch(a){
+
+ case 'weight':openForm(get('weight_'+k)||{day:k,kind:'weight'});return;
+ case 'weightToggle':filter='exercise';change({kind:'toggle',id:'weightToggle',enabled:!get('weightToggle')?.enabled});return;
+ case 'timePNG':timePNG().catch(()=>toast('Ошибка PNG|PNG error'));return;
+ case 'period':period=k;break;
+ case 'filmScope':filmScope=k;break;
+ case 'filmGraph':filmGraph=k;break;
+ case 'png':exportPNG(k).catch(()=>toast('Ошибка PNG. Выберите более короткий период.|PNG export failed. Try a shorter period.'));return;
+ case 'step':{
+ const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
+ change({...r,steps,pos:steps.filter(s=>s.done).length,total:steps.length});return}
+ case 'fitMetric':fitMetric=k;break;
+ case 'fitSpan':fitSpan=k;break;
+ case 'metricKey':fitKey=k;break;
+ case 'fitDay':fitDate=k;break;
+ case 'fitCell':fitDate=el.dataset.day;fitKey=k;openForm({kind:'healthlog',exercise:k,value:amount(r,fitDate),day:fitDate,notes:get('h_'+k+'_'+fitDate)?.notes});return;
+ case 'fitDone':recordFit(r,targetAt(r,fitDate||today));return;
+ case 'fitNo':recordFit(r,0);return;
+ case 'quickFit':recordFit(r,amount(r,fitDate||today)+r.step);return;
+ case 'walk':recordFit(find('step'),Number(k));return;
+ case 'goalFit':openForm({kind:'fitGoal',exercise:k,day:fitDate||today,target:targetAt(r,fitDate||today)});return;
+ case 'cups':openForm({id:'cups',kind:'cups',...get('cups')});return;
+ case 'drink':change({id:id(),kind:'drink',type:k,day:page==='health'?fitDate||today:today,updated:Date.now(),ml:get('cups')?.[k+'Size']||cupSizes[k]});return;
+ case 'portion':openForm({kind:'drink',type:k,day:page==='health'?fitDate||today:today,ml:get('cups')?.[k+'Size']||cupSizes[k]});return;
+ case 'undoDrink':change(remove(r));return;
+ case 'limits':openForm({id:'limits',kind:'limits',...get('limits')});return;
+ case 'questPlus':case 'questMinus':{
+  if(r.kind!=='quest'||r.metric!=='manual')return;
+  if(a==='questPlus'&&(r.begin>today||r.due&&r.due<today))return;
+  const pos=Math.max(0,Math.min(r.target,(r.pos||0)+(a==='questPlus'?1:-1)));
+  if(pos===r.target&&pos!==r.pos)toast(T('Квест выполнен · +|Quest completed · +')+r.reward+' XP');
+  change({...r,pos});return}
+ case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',talisman:h.talisman===+k?-1:+k});return}
+ case 'equip':if(heroData().level>=unlockAt[+k])change({...get('gear'),kind:'gear',id:'gear',look15:+k});return;
+ case 'artifact':{const j=+el.dataset.index;if(Object.hasOwn(slots,k)&&heroData().level>=artifactLevel(Object.keys(slots).indexOf(k),j))change({...get('gear'),id:'gear',kind:'gear',[k]:j});return}
+ case 'vault':sealedScreen();return;
+ case 'lock':lock();return;
+ case 'secretNew':editSecret(-1);return;
+ case 'secretEdit':editSecret(+k);return;
+ case 'secretRemove':if(vault&&confirm(T('Удалить запись?|Delete entry?')))saveVault(vault.items.filter((_,i)=>i!==+k));return;
+ case 'peek':{const p=$('#secret').elements.key;p.type=p.type==='password'?'text':'password';return}
+ case 'vaultList':vaultList();return;
+ case 'vaultBackup':download('Vault-'+today+'.json',get('vault'));return;
+ case 'driveConfig':openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs')});return;
+ case 'drive':drivePopup();return;
+
+
+ case 'language':
+  if(demo)for(const f of films){
+   const names=demoGenres[f.art-4];
+   if(names&&/^media[4-7]$/.test(f.id)&&f.genre===T(names))f.genre=names.split('|')[en()?0:1];
+  }
+  lang=en()?'ru':'en';prefsStore.setItem('dl.lang',lang);render();return;
+ case 'theme':dark=!dark;prefsStore.setItem('dl.theme',dark?'dark':'light');render();return;
+ case 'motion':motion=!motion;prefsStore.setItem('dl.motion',motion?'yes':'no');break;
+ case 'reset':{const email=$('#login').elements.email;if(!email.reportValidity())return;Cloud.reset(email.value).then(()=>toast('Проверьте почту|Check your email')).catch(()=>toast('Ошибка отправки|Could not send'));return}
+ case 'demo':if(window.DAYLINE)return;demo=true;ready=true;now=Date.now();seed();navigate('today');return;
+ case 'out':lock();if(pending||sync==='saving')return toast('Дождитесь сохранения|Wait for changes to save');modal.close();modal.innerHTML='';Cloud.out();rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';root.innerHTML='';location.hash='';welcome();return;
+ case 'go':modal.close();navigate(k);return;
+ case 'sky':sky={auto:'day',day:'night',night:'auto'}[sky];break;
+ case 'filter':filter=k;break;
+ case 'sub':if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';break;
+ case 'list':listMode=!listMode;break;
+ case 'quick':show('Добавить|Quick add',`<div class="grid">${['task','event','project','note','memo','book','film','goal','log','exercise'].map(x=>add(x,kinds[x])).join('')}</div>`);return;
+ case 'createProject':openForm({kind:'project',type:Object.hasOwn(learningTypes,filter)?filter:'course'});return;
+ case 'new':openForm({kind:k,...(k==='project'?{type:filter==='paper'?'paper':'thesis'}:{})});return;
+ case 'prefs':openForm({id:'prefs',kind:'prefs',...preferences});return;
+ case 'edit':if(r)openForm(r);return;
+ case 'close':lock();modal.close();return;
+ case 'closeDay':openForm({kind:'note',title:T('Итоги дня|Day review'),notes:T('Три хороших события\n\nЧто перенести на завтра?\n|Three good things\n\nWhat should move to tomorrow?\n')});return;
+ case 'focus':focusView();return;
+ case 'count':focusEnd=k==='0'?0:Date.now()+Number(k)*min;focusView();return;
+ case 'linked':openForm({kind:'task',project:k,due:r.due||''});return;
+ case 'delete':{
+ if(r?.kind==='progress'){
+ const q=get(r.book);
+ if(!q||!confirm(T(q.kind==='film'&&q.status==='finished'&&(!r.season||r.season===q.season)?'Удалить просмотр, вычесть его из прогресса и вернуть статус «Смотрю»?|Delete this session, reduce progress and return to Watching?':'Убрать запись и вычесть её из прогресса?|Remove entry and deduct progress?')))return;
+ if(q.kind==='film'&&q.type==='series'&&r.season&&r.season!==q.season){change(remove(r));return}
+ const inc=advance({...q,pos:0,total:0},r).pos;
+ const reopen=q.kind==='film'&&q.status==='finished'?{status:'watching',finished:''}:{};
+ change(remove(r),{...q,...reopen,pos:Math.max(0,q.pos-inc)});return;
+ }
+ if(!r||!confirm(T(['film','book'].includes(r.kind)?'Удалить запись, цитаты и историю этой карточки?|Delete entry, quotes and progress history?':'Удалить запись?|Delete this entry?')))return;
+ const more=rows.filter(q=>q.book===k||q.id==='due_'+k).map(remove);
+ if(r.kind==='project')more.push(...tasks.filter(t=>t.project===k&&t.id!=='due_'+k).map(t=>({...t,project:''})));
+ modal.close();change(...(running&&(running.task===k||running.task==='due_'+k)?stopRows():[]),...more,remove(r));return}
+ case 'addSteps':openForm(r);$('#edit').elements.namedItem('checklist').focus();return;
+ case 'taskStep':{
+  const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
+  change(...updateTask(withSteps(r,steps)));return}
+ case 'done':{const t=completeTask(r);if(t)change(...updateTask(t));return}
+ case 'status':if(r.status!=='doing'&&running&&!confirm(T('Заменить текущий таймер?|Replace current timer?')))return;change(...updateTask({...r,status:r.status==='doing'?'open':'doing'}));return;
+ case 'slot':{
+ const n=+el.dataset.length;show('Блок работы|Work block',item(r.title,dur(n*min))+`<div class="actions">${btn('status',r.status==='doing'?'Пауза|Pause':'В работу|Start task',k)}<button data-a="credit" data-id="${k}" data-length="${n}" class="primary">${T('Зачесть блок|Complete block')}</button>${edit(r)}</div>`);return}
+ case 'credit':{const spent=Number(r.spent||0)+Number(el.dataset.length);modal.close();change(...updateTask({...r,spent,credited:today,status:spent>=r.estimate&&!r.steps?.some(s=>!s.done)?'done':'open'}));return}
+ case 'view':view=k;break;
+ case 'prev':case 'next':{let dx=a==='next'?1:-1;cal=view==='week'?shift(cal,dx*7):date(new Date(+cal.slice(0,4),+cal.slice(5,7)-1+dx,1));break}
+ case 'now':cal=today;break;
+ case 'day':cal=k;break;
+ case 'range':range=k;break;
+ case 'run':if(running&&!confirm(T('Остановить текущий таймер?|Stop current timer?')))return;change(...start(k,label(r)));return;
+ case 'stop':change(...stopRows());return;
+ case 'archive':if(!r.archived&&r.kind==='category'&&!confirm(T('Убрать категорию? История сохранится. Для работы остановится автоучёт.|Remove category? History stays. Removing Work stops automatic tracking.')))return;
+ modal.close();change(...(running?.cat===k?stopRows():[]),{...r,archived:!r.archived,disabledAt:Date.now()});return;
+ case 'increase':change({id:'h_'+k+'_'+today,kind:'healthlog',day:today,exercise:k,value:+(amount(r)+r.step).toFixed(2)});return;
+ case 'healthlog':{const d=fitDate||today;openForm({kind:'healthlog',exercise:k,value:amount(r,d),day:d,notes:get('h_'+k+'_'+d)?.notes});return}
+ case 'advance':change({...r,pos:Math.min(r.total,r.pos+1)});return;
+ case 'quote':openForm({kind:'quote',book:k});return;
+ case 'progress':openForm({kind:'progress',book:k});return;
+ case 'bump':{const n=Math.min(r.total?r.total-r.pos:10,r.type==='series'?1:10);if(n<=0)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
+ const audio=measure(r)===T('мин|min')&&r.kind==='book',p={kind:'progress',id:id(),day:today,book:k,pages:audio?0:n,minutes:audio?n:0};if(r.type==='series')p.season=r.season||1;change(advance(r,p),p);return}
+ case 'exception':modal.close();change({id:'ex_'+k,kind:'exception',work:!r.work});return;
+ case 'bridge':download('Dayline-Mac.json',{projectId:DAYLINE.firebase.projectId,apiKey:DAYLINE.firebase.apiKey,owner:DAYLINE.owner});return;
+ case 'unlink':if(confirm(T('Сначала остановите Bridge. Удалить копии событий из Dayline?|Stop Bridge first. Remove imported events from Dayline?')))change(...all('icloud').map(remove));return;
+ case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'))});return;
+ case 'print':window.print();return;
+ }
+ render();
+}
+document.addEventListener('click',e=>{const el=e.target.closest('button[data-a]');if(!el)return;const {a,id}=el.dataset;if(a==='status')modal.close();action(a,id,el)});
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.id==='search'){const pos=el.selectionStart;search=el.value;render();$('#search').focus({preventScroll:true});$('#search').setSelectionRange(pos,pos)}
+ if(el.name==='rating'){$('output').value=el.value;$('#edit .rating').style.setProperty('--score',el.value*20+'%')}
+});
+document.addEventListener('change',async e=>{
+ const x=e.target;
+ if(x.name==='seasonMode'){seasonChoice=x.value;prefsStore.setItem('dl.season',x.value);render();return}
+ if(x.name==='type'&&$('#episodeFields'))filmFields(x.value);
+ if(x.name==='statsDate'&&x.value){anchor=x.type==='month'?x.value+'-01':x.value;render();return}
+ if(x.name==='statsYear'){anchor=x.value+'-01-01';render();return}
+ if(x.id==='fitnessDate'&&x.value&&x.value<=today){fitDate=x.value;render();return}
+ if(x.id==='elfFile'&&x.files[0]){
+  try{
+   const file=x.files[0];if(file.size>15e6)throw Error();
+   const picture=await imageData(file,1500),probe=new Image();probe.src=picture;await probe.decode();
+   if(Math.abs(probe.width/probe.height-1)>.02)throw Error();
+   const safe=picture.length<=870000?picture:await imageData(file,1150);
+   if(!safe||safe.length>870000)throw Error();
+   change({id:'portrait',kind:'portrait',picture:safe,count:15});
+  }catch{toast('Выберите квадратный файл MyElf.png с 15 образами.|Select the square MyElf.png with 15 outfits.')}return;
+ }
+ if(x.id==='restoreVault'&&x.files[0]&&!get('vault')){
+  try{const o=JSON.parse(await x.files[0].text());if(o.v!==1||o.id!=='vault'||o.kind!=='sealed'||![o.iv,o.data,o.salt].every(k=>typeof k==='string'&&/^[a-z0-9+/=]+$/i.test(k)))throw Error();
+  if(!get('vault')&&confirm(T('Восстановить зашифрованный сейф?|Restore encrypted vault?')))change({id:'vault',kind:'sealed',v:1,salt:o.salt,iv:o.iv,data:o.data});
+  }catch{toast('Проверьте файл сейфа.|Check your vault backup.')}return}
+ if(e.target.id==='cal'&&e.target.value){cal=e.target.value;render()}if(e.target.id==='import')loadBackup(e.target.files[0]);if(e.target.name==='day'&&$('#edit')?.elements.value?.name==='value'){const f=$('#edit');if(f.dataset.exercise){f.elements.value.value=amount(find(f.dataset.exercise),e.target.value);f.elements.notes.value=get('h_'+f.dataset.exercise+'_'+e.target.value)?.notes||''}}});
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target;if(f.id!=='login')return;
+ const b=f.querySelector('button');b.disabled=true;$('#error').textContent=T('Подключение…|Connecting…');
+ function fail(){lock();ready=false;rows=[];calc();Cloud.out();modal.close();modal.innerHTML='';welcome();$('#error').textContent=T('Не удалось войти. Проверьте почту, пароль, UID, сеть и правила Firestore.|Sign-in failed. Check email, password, UID, network and Firestore rules.')}
+ try{await Cloud.signin(f.elements.email.value.trim(),f.elements.password.value,(data,state)=>{
+ const first=!ready;ready=true;rows=data;sync=state;
+ if(first){page=Object.hasOwn(nav,location.hash.slice(1))?location.hash.slice(1):'today';cal=date()}
+ render()},fail)}catch{fail()}
+});
+window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(ready&&Object.hasOwn(nav,p)&&p!==page)navigate(p)});
+window.addEventListener('beforeunload',e=>{if(pending||sync==='saving'){e.preventDefault();e.returnValue=true}});
+// Avoid replacing the page on an idle login screen or while editing a form.
+setInterval(()=>{
+ if(!ready)return;tick();
+ if(focusEnd&&Date.now()>=focusEnd){focusEnd=0;toast('Время вышло. Сделайте перерыв.|Session complete. Take a break.')}
+ if($('#focusTime'))$('#focusTime').textContent=clock(Math.max(0,focusEnd-Date.now()));
+ if(Math.floor(now/min)!==Math.floor(Date.now()/min)&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName))render();
+},1000);
+welcome();
+})();

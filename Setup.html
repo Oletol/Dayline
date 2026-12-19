@@ -1,0 +1,37 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>Dayline · Настройка Firebase</title>
+<style>body{margin:0 auto;padding:25px;max-width:760px;background:#f6f5f1;color:#152842;font:16px/1.5 system-ui}h1,h2{font-family:Georgia}section{border:1px solid #e8e4de;border-radius:20px;padding:24px;margin:15px auto;background:#fff}label{font-weight:600;display:block;margin:10px 0}textarea,input{box-sizing:border-box;font:14px/1.5 monospace;padding:10px;border:1px solid #d5d9de;background:#fafafa;border-radius:10px;width:100%}button{border:none;background:#142b4b;color:white;padding:13px 22px;border-radius:30px;font-weight:bold;cursor:pointer;margin:8px 0}#error{color:#a93549}p{margin-top:5px}</style></head>
+<body><h1>Dayline · Настройка Firebase</h1>
+<p>Мастер работает локально. Он не подключается к сети. Используйте данные отдельного проекта Firebase. Не вставляйте пароль, ключ сервисного аккаунта или токены.</p>
+<section><h2>1. Укажите владельца</h2><p>В Firebase откройте Authentication, затем Users. Скопируйте User UID своей учётной записи.</p><label>UID<input id="owner" autocomplete="off"></label>
+<h2>2. Вставьте конфигурацию веб-приложения</h2><p>В Project settings откройте General и Your apps. Из раздела SDK setup and configuration скопируйте объект firebaseConfig с фигурными скобками. Можно вставить весь фрагмент кода для веб-приложения.</p>
+<textarea id="source" rows="8" spellcheck="false" placeholder="const firebaseConfig = { apiKey: …, authDomain: …, projectId: …, appId: … }"></textarea>
+<button id="generate">Подготовить настройки</button><p id="error" role="alert"></p></section>
+<section hidden id="result"><h2>3. Защитите базу</h2><p>В Cloud Firestore откройте Rules, замените весь текст правилами ниже и нажмите Publish. Они предназначены для отдельной базы Dayline.</p><textarea id="rules" readonly rows="18"></textarea><button id="copy">Выделить правила</button>
+<h2>4. Сохраните конфигурацию</h2><p id="project"></p><p>Замените файл config.js внутри папки docs. Если браузер добавит номер, переименуйте файл в config.js.</p><button id="save">Скачать config.js</button></section>
+<script>
+const template="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{uid}/items/{item} {\n      function owner() {\n        return request.auth != null\n          && request.auth.uid == uid\n          && uid == 'REPLACE_WITH_OWNER_UID'\n          && uid != 'REPLACE_WITH_' + 'OWNER_UID';\n      }\n      allow read, delete: if owner();\n      allow create, update: if owner()\n          && request.resource.data.keys().hasOnly(['body'])\n          && request.resource.data.body is string\n          && request.resource.data.body.size() <= 900000;\n    }\n  }\n}\n";
+const $=id=>document.getElementById(id);
+let settings;
+for(const k of ['owner','source'])$(k).oninput=()=>{$('result').hidden=true};
+function prepare(owner,source){
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(owner)||owner==='REPLACE_WITH_OWNER_UID')throw Error('Проверьте UID владельца.');
+ if(/private_key|service_account|BEGIN PRIVATE|password|refresh_token/i.test(source))throw Error('Удалите секретные данные. Нужен только объект firebaseConfig.');
+ const firebase={};
+ for(const k of ['apiKey','authDomain','projectId','appId','storageBucket','messagingSenderId']){
+ const m=source.match(new RegExp('["\\x27]?\\b'+k+'["\\x27]?\\s*:\\s*["\\x27]([\\w.:-]+)["\\x27]'));
+ if(m)firebase[k]=m[1];
+ }
+ if(!/^[a-z][a-z0-9-]{4,29}$/.test(firebase.projectId||'')||!firebase.appId||!firebase.authDomain||!/^[-\w]{20,100}$/.test(firebase.apiKey||''))throw Error('Нужны apiKey, authDomain, appId и projectId. Скопируйте объект целиком.');
+ return {firebase,owner};
+}
+$('generate').onclick=()=>{
+ $('error').textContent='';
+ try{settings=prepare($('owner').value.trim(),$('source').value);
+ $('rules').value=template.replace('REPLACE_WITH_OWNER_UID',settings.owner);
+ $('project').textContent='Проект '+settings.firebase.projectId;
+ $('result').hidden=false;$('result').scrollIntoView();
+ }catch(e){$('error').textContent=e.message}
+};
+$('copy').onclick=()=>{$('rules').focus();$('rules').select();$('copy').textContent='Нажмите ⌘C или Ctrl+C'};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['window.DAYLINE = '+JSON.stringify(settings,null,2)+';\n'],{type:'text/javascript'}));a.download='config.js';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+</script></body></html>

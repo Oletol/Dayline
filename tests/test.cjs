@@ -1,0 +1,284 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const E=require('../docs/logic'),{plan,at,date,shift,duration,min}=E;
+const t={id:'a',title:'Work',estimate:180,chunk:60,due:'2026-12-25',buffer:1};
+test('Blocks respect teaching, avoid overlap, leave a full spare day and exclude deadline',()=>{
+ const d='2026-12-21',event={start:at(d,'09:00'),end:at(d,'10:30')};
+ let p=plan([t,{...t,id:'b'}],[event],{},at(d));
+ assert.equal(p.blocks.length,6);assert.equal(p.blocks[0].start,event.end);
+ assert.equal(date(p.blocks.at(-1).start),'2026-12-23');
+ assert.equal(duration(p.blocks),360*min);
+});
+test('Warn immediately when capacity is insufficient',()=>{
+ const p=plan([t],[],{},at('2026-12-23'));
+ assert.equal(p.warnings.a,120);assert.equal(plan([t],[],{},at(t.due)).blocks.length,0);
+});
+test('Work intervals merge and clip across midnight',()=>{
+ const logs=[{start:0,end:90},{start:20,end:40},{start:75,end:95}];
+ assert.equal(duration(logs),95);assert.equal(duration(logs,25,60),35);
+ assert.equal(shift('2026-03-29',1),'2026-03-30')
+});
+function sandbox(){
+ const stub={classList:{toggle(){}},dataset:{},addEventListener(){},showModal(){},close(){},scrollIntoView(){},querySelector(){return stub},querySelectorAll(){return []},documentElement:{dataset:{},classList:{toggle(){}}}};
+ const ctx={URL,Blob,document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:''},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
+ const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
+ vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
+ welcome();
+ globalThis.testAPI={stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ })();`),ctx);
+ return ctx.testAPI
+}
+test('Both languages and themes render all routes, filters, empty states and entry forms',()=>{
+ const x=sandbox();x.action('demo');
+ for(let i=0;i<2;i++){
+ for(const key of Object.keys(x.nav)){x.go(key);assert.ok(x.content().length>1000,key);assert.ok(!x.content().includes('undefined'),key)}
+ x.go('library');for(const sub of ['catalog','quotes','stats','shelf'])x.action('sub',sub);
+ x.go('calendar');x.action('view','month');x.action('next');
+ x.go('tasks');for(const f of ['risk','today','done','doing','all'])x.action('filter',f);
+ for(const kind of Object.keys(x.kinds))assert.ok(x.fields({kind,book:'media0'}).includes('label'),kind);
+ x.action('theme');x.action('language');
+ }
+ x.setEmpty();for(const k of Object.keys(x.nav))x.go(k);
+ assert.equal(x.state().activities.length,3);
+});
+test('Task switch, stop, automatic Work and manual tracking',()=>{
+ const x=sandbox();x.action('demo');x.action('status','t0');
+ assert.equal(x.get('active').task,'t0');x.action('status','t1');
+ assert.equal(x.get('t0').status,'open');assert.equal(x.get('active').task,'t1');
+ x.action('done','t1');assert.equal(x.get('t1').status,'done');assert.ok(!x.get('active'));
+ x.action('run','reading');assert.equal(x.get('active').cat,'reading');x.action('stop');assert.ok(!x.get('active'));
+ x.change({id:'i',kind:'icloud',events:[{kind:'apple',id:'a',start:Date.now()-4000,end:Date.now()+5000,work:true,title:'Class'}]});
+ assert.ok(x.state().logs.find(l=>l.id==='a'));x.action('exception','a');assert.ok(!x.state().logs.find(l=>l.id==='a'));
+});
+test('Health archive and media progress',()=>{
+ const x=sandbox();x.action('demo');x.go('health');x.action('increase','plank');assert.equal(x.amount(x.get('plank')||{id:'plank'}),60);
+ x.action('archive','plank');assert.ok(x.get('plank').archived);
+ x.go('library');x.action('bump','media0');x.action('bump','media1');assert.equal(x.get('media0').pos,220);assert.equal(x.get('media1').pos,190);
+ x.go('cinema');x.action('bump','media4');assert.equal(x.get('media4').pos,3);
+});
+test('Setup reads Firebase object safely and limits rules to owner',()=>{
+ const setup=fs.readFileSync(__dirname+'/../Setup.html','utf8').split('<script>')[1].split('</script>')[0];
+ const ctx={document:{getElementById:()=>({})}};vm.runInNewContext(setup+';globalThis.tpl=template',ctx);
+ const data={apiKey:'A'.repeat(39),authDomain:'one-app.firebaseapp.com',projectId:'one-app',appId:'1:123:web:01'};
+ assert.equal(ctx.prepare('uid-1',JSON.stringify(data)).firebase.projectId,'one-app');
+ assert.equal(ctx.prepare('uid',JSON.stringify(data).replace(/"(\w+)":/g,'$1: ')).firebase.appId,data.appId);
+ assert.throws(()=>ctx.prepare("uid' +",JSON.stringify(data)));
+ assert.throws(()=>ctx.prepare("uid",JSON.stringify({private_key:'test'})));
+ assert.equal(ctx.tpl.trim(),fs.readFileSync(__dirname+'/../firestore.rules','utf8').trim());
+});
+test('Submissions save a project with an early task, health entry and reading history',async()=>{
+ const x=sandbox();x.action('demo');
+ async function put(record,values){
+ x.openForm(record);const el=x.form();el.elements=Object.entries(values).map(([name,value])=>({name,value:String(value),type:typeof value==='number'?'number':'text',valueAsNumber:value}));
+ await el.onsubmit({preventDefault(){}});
+ }
+ await put({kind:'project'},{title:'Study',stage:'draft',due:shift(date(),7)});
+ const r=x.all('project').find(p=>p.title==='Study');assert.equal(x.get('due_'+r.id).project,r.id);
+ await put({kind:'healthlog',exercise:'plank'},{day:date(),value:55});assert.equal(x.amount({id:'plank'}),55);
+ await put({kind:'progress',book:'media0'},{day:date(),pages:3,minutes:0});assert.equal(x.get('media0').pos,213);
+});
+test('Work time follows the event even when the tab opened later',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();
+ const end=Date.now()-4000;
+ x.change({id:'i',kind:'icloud',events:[{kind:'apple',id:'a',start:end-90*min,end,work:true,title:'Class'},{kind:'apple',id:'b',start:end-30*min,end,work:false,title:'Reading'}]});
+ assert.equal(duration(x.state().logs),90*min);
+});
+test('HTML in a title remains inert',()=>{
+ const x=sandbox();x.action('demo');x.change({kind:'task',title:'<script>test</script>',id:'fake',status:'open',estimate:15});
+ x.go('tasks');assert.ok(x.content().includes('&lt;script&gt;'));assert.ok(!x.content().includes('<script>'));
+});
+test('Import Ex Libris with audiobook, quote and progress, without duplicates',async()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();
+ const file={text:async()=>JSON.stringify({app:'ExLibris_Olto',books:[{title:'Test',author:'A',sessions:[{date:date(),minutes:20,pages:0}],quotes:[{text:'Quote',location:'11'}],formats:{audio:true},rating:4.5,status:'finished',audioMinutes:20}]})};
+ await x.loadBackup(file);await x.loadBackup(file);
+ assert.equal(x.all('book').length,1);const b=x.all('book')[0];
+ assert.equal(b.pos,20);assert.equal(b.status,'heard');assert.equal(b.rating,4.5);
+ assert.equal(x.all('quote')[0].book,b.id);assert.equal(x.all('progress')[0].minutes,20);
+});
+test('Firebase adapter scopes reads and writes to owner, stops listeners and rejects wrong UID',async()=>{
+ let uid='not-owner',notify,snapshot,scoped,written,unsub=false,signedOut=false;
+ const auth={initializeAuth(){return {}},inMemoryPersistence:{},signInWithEmailAndPassword:async()=>({user:{uid}}),signOut:async()=>{signedOut=true}};
+ const db={getFirestore(){return {}},collection(...parts){return scoped=parts.slice(1).join('/')},onSnapshot(ref,opts,fn){notify=fn;return ()=>unsub=true},doc(collection,id){return collection+'/'+id},writeBatch(){return {set(ref,doc){written=[ref,doc]},commit:async()=>{}}}};
+ const ctx={window:{DAYLINE:{firebase:{},owner:'real'}},Blob,modules:[{initializeApp(){return {}}},auth,db]};
+ let source=fs.readFileSync(__dirname+'/../docs/store.js','utf8').replace(/await Promise\.all\(.*\);/,'modules;');
+ vm.runInNewContext(source+';globalThis.client=Cloud;',ctx);
+ const c=ctx.client;
+ await assert.rejects(c.signin('','',()=>{},()=>{}),/owner/);assert.ok(signedOut);
+ uid='real';await c.signin('','',(data,state)=>snapshot={data,state},e=>{throw e});
+ assert.equal(scoped,'users/real/items');
+ await c.save([{id:'one',kind:'task',title:'Private'}]);assert.equal(written[0],scoped+'/one');
+ notify({docs:[{id:'one',data:()=>written[1]}],metadata:{}});assert.equal(snapshot.data[0].title,'Private');assert.equal(snapshot.state,'saved');
+ await c.out();assert.ok(unsub);await assert.rejects(c.save([]),/unauthorized/);
+});
+test('Levels continue beyond 52 and have consistent boundaries',()=>{
+ const x=sandbox();for(let i=1;i<=200;i++){assert.equal(x.journeyLevel(x.threshold(i)),i);assert.equal(x.journeyLevel(x.threshold(i+1)-1),i)}
+});
+test('Completed today remains crossed out and toggling a task does not farm XP',()=>{
+ const x=sandbox();x.action('demo');x.go('tasks');x.action('done','t0');
+ const xp=x.heroData().xp;assert.equal(x.get('t0').completedDay,E.date());assert.ok(x.content().includes('item muted'));
+ x.action('done','t0');x.action('done','t0');assert.equal(x.heroData().xp,xp);
+ x.go('today');assert.ok(x.content().includes('item muted'));
+ x.change({...x.get('t0'),completedDay:shift(date(),-1)});assert.ok(!x.content().includes('item muted'));
+ x.go('tasks');x.action('filter','done');assert.ok(x.content().includes('item muted'));
+});
+test('Named subtasks keep completion on reorder and close the goal',()=>{
+ const x=sandbox();x.action('demo');x.go('plans');const r=x.get('goal1');
+ assert.equal(x.makeSteps(r,'add\n'+r.steps[0].title)[1].done,true);
+ for(const index of [1,2])x.action('step','goal1',{dataset:{index}});
+ assert.equal(x.get('goal1').pos,3);assert.ok(x.content().includes('complete'));
+});
+test('Balance allocates overlap once, prioritizing work',()=>{
+ const x=sandbox(),m=x.allocate([{start:0,end:90,cat:'work'},{start:10,end:130,cat:'python'},{start:90,end:110,cat:'rest'}],0,130);
+ assert.deepEqual([...m.values()],[90,30,10]);assert.equal([...m.values()].reduce((a,b)=>a+b),130);
+});
+test('Monthly reading report includes imported mixed formats and excludes duplicates',async()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();
+ const end=E.date().split('-').reverse().join('.');
+ const file={text:async()=>JSON.stringify({app:'ExLibris_Olto',books:[{title:'Book',author:'A',dates:'01.01.2020 – '+end,sessions:[],formats:{epub:true,audio:true},status:'finished',pages:150,audioMinutes:90,rating:4.5}]})};
+ await x.loadBackup(file);const b=x.all('book')[0];
+ let r=x.readingReport();assert.equal(r.done.length,1);assert.equal(r.kpis[1][1],150);assert.equal(r.kpis[2][1],'1.50');assert.equal(r.mix[2],1);
+ x.change({id:'s',kind:'progress',book:b.id,day:date(),pages:15,minutes:60});
+ r=x.readingReport();assert.equal(r.kpis[1][1],15);assert.equal(r.kpis[2][1],'1.00');
+ assert.equal(x.bounds('2024-02-11','month')[1],'2024-02-29');
+});
+test('Interactive drinks are separate from rewards, and activity history distinguishes missing and missed',()=>{
+ const x=sandbox();x.action('demo');x.go('health');let xp=x.heroData().xp;
+ for(const k of ['water','coffee','tea'])x.action('drink',k);assert.equal(x.all('drink').length,3);assert.equal(x.heroData().xp,xp);
+ x.action('undoDrink',x.all('drink')[0].id);assert.equal(x.all('drink').length,2);
+ x.action('fitNo','plank');assert.equal(x.amount({id:'plank'}),0);
+ x.action('fitDone','plank');assert.equal(x.amount({id:'plank'}),60);
+ for(const k of ['exercise','step','drinks','archive']){x.action('filter',k);assert.ok(!x.content().includes('NaN'))}
+});
+test('Private vault encrypts and reopens without exposing the sample credentials',async()=>{
+ const vault=require('../docs/secure.js'),pass='a separate test phrase only',r=await vault.unlock(pass);
+ const doc=await vault.seal([{title:'Sample account',key:'DummySecret'}],r.key,r.salt);
+ assert.ok(!JSON.stringify(doc).includes('DummySecret'));assert.equal((await vault.unlock(pass,doc)).items[0].key,'DummySecret');
+ await assert.rejects(vault.unlock('other test phrase',doc));
+});
+test('Each slot starts unlocked and new equipment spans the journey through level 50',()=>{
+ const x=sandbox(),levels=new Set();
+ for(let i=0;i<4;i++){
+  assert.equal(x.artifactLevel(i,0),1);
+  for(let j=1;j<=5;j++){
+   const l=x.artifactLevel(i,j);
+   assert.ok(l>x.artifactLevel(i,j-1));levels.add(l)
+  }
+ }
+ assert.equal(levels.size,20);assert.equal(Math.max(...levels),50);
+});
+test('Film recap separates sessions across months, counts unfinished series, honors exact duration and excludes books',()=>{
+ const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();x.action('sub','stats');x.setAnchor('2026-02-13');
+ const tv={id:'tv',kind:'film',type:'series',status:'watching',title:'Mystery',genre:'Mystery, Drama',episodeMinutes:45,total:8,season:1,pos:4,rating:4.5};
+ const movie={id:'one',kind:'film',type:'film',title:'One',status:'finished',finished:'2026-02-05',author:'Director',genre:'Drama',total:120,rating:0};
+ const session={id:'p',kind:'progress',book:'tv',day:'2026-01-31',pages:1};
+ x.change(tv,movie,session,{...session,id:'p2',day:'2026-02-01',pages:2},{...session,id:'p3',day:'2026-02-08',minutes:66},
+  {...movie,id:'book',kind:'book',format:'paper',rating:5},{...session,id:'q',book:'book',day:'2026-02-06',pages:25},
+  {...movie,id:'planned',status:'planned',finished:''});
+ let r=x.filmReport();
+ assert.equal(r.wall.length,2);assert.equal(r.done.length,1);assert.equal(r.kpis[1][1],3);assert.equal(r.kpis[2][1],'4.60');assert.equal(r.kpis[3][1],'4.50');
+ assert.equal(r.bins[0].showMin,90);assert.equal(r.bins[7].showMin,66);assert.equal(r.bins[4].filmMin,120);assert.equal(r.genre[0][1],2);
+ assert.equal(x.readingReport().done.length,1);assert.equal(x.readingReport().kpis[1][1],25);
+ x.change({...tv,status:'finished',finished:'2026-02-22'});r=x.filmReport();
+ assert.equal(r.done.length,2);assert.equal(r.kpis[1][1],3);assert.equal(r.kpis[2][1],'4.60');
+ x.setAnchor('2026-01-01');r=x.filmReport();assert.equal(r.wall.length,1);assert.equal(r.done.length,0);assert.equal(r.kpis[1][1],1);
+ x.action('period','all');assert.equal(x.filmReport().bins[0].episodes,4);
+ x.action('filmScope','film');assert.equal(x.filmReport().wall[0].title,'One');assert.equal(x.filmReport().wall.length,1);
+ x.action('filmScope','series');assert.equal(x.filmReport().wall.length,1);assert.equal(x.filmReport().kpis[2][1],'3.35');
+});
+test('Viewing reports support legacy entries without a duration, log deletion and no duplicate completion totals',()=>{
+ const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();x.action('sub','stats');
+ x.change({id:'m',kind:'film',type:'series',status:'finished',title:'A',finished:date(),total:8,pos:8,season:2});
+ assert.equal(x.filmReport().kpis[1][1],8);assert.ok(x.filmReport().missing);assert.equal(x.filmReport().kpis[2][1],'–');
+ x.change({id:'p',kind:'progress',day:date(),book:'m',pages:3});assert.equal(x.filmReport().kpis[1][1],3);
+ x.change({...x.get('m'),episodeMinutes:50});assert.equal(x.filmReport().kpis[2][1],'2.50');
+ x.action('delete','p');assert.equal(x.get('m').status,'watching');assert.equal(x.filmReport().wall.length,0);
+ x.change({id:'n',kind:'film',type:'film',status:'finished',title:'B',finished:date(),total:120,pos:120},{id:'s',kind:'progress',day:date(),book:'n',pages:120});
+ assert.equal(x.filmReport().kpis[2][1],'2.00');assert.equal(x.filmReport().wall.length,1);
+});
+test('Cinema statistics and library labels stay separate across filters, languages, periods and themes',()=>{
+ const x=sandbox();x.action('demo');
+ for(let i=0;i<2;i++){
+  x.go('cinema');x.action('sub','stats');
+  for(const scope of ['all','film','series'])for(const period of ['week','month','year','all'])for(const line of ['count','time']){
+   x.action('filmScope',scope);x.action('period',period);x.action('filmGraph',line);
+   assert.match(x.content(),i?/Poster wall/:/Стена постеров/);assert.doesNotMatch(x.content(),/undefined|NaN|EX LIBRIS|EPUB/);
+  }
+  x.go('library');x.action('sub','stats');assert.match(x.content(),/EX LIBRIS/);assert.doesNotMatch(x.content(),/Poster wall|Стена постеров/);
+  x.action('theme');x.action('language');
+ }
+});
+test('A dated session promotes a planned show and preserves its season and exact runtime',async()=>{
+ const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();
+ x.change({id:'s',kind:'film',title:'Series',type:'series',status:'planned',episodeMinutes:42,total:12,season:3,pos:0});
+ x.openForm({kind:'progress',book:'s'});const el=x.form();
+ el.elements=[{name:'day',type:'date',value:date()},{name:'pages',type:'number',valueAsNumber:2},{name:'minutes',type:'number',valueAsNumber:95}];
+ await el.onsubmit({preventDefault(){}});
+ assert.equal(x.get('s').status,'watching');assert.equal(x.get('s').pos,2);
+ assert.equal(x.filmReport().entries[0].season,3);assert.equal(x.filmReport().entries[0].minutes,95);
+ x.action('bump','s');assert.equal(x.filmReport().wall[0].minutes,137);
+ assert.equal(x.filmReport().kpis[1][1],3);
+});
+async function submitRow(x,r,values){
+ x.openForm(r);const f=x.form();
+ f.elements=Object.entries(values).map(([name,value])=>({name,value:String(value),type:typeof value==='number'?'number':'text',valueAsNumber:value}));
+ await f.onsubmit({preventDefault(){}});
+}
+test('Subtasks close and reopen the task, halt its work session and do not duplicate XP',async()=>{
+ const x=sandbox();x.action('demo');x.go('tasks');x.setEmpty();
+ await submitRow(x,{kind:'task'},{title:'Lecture',status:'open',checklist:'Slides\nTalk\n',estimate:90,spent:0,chunk:45});
+ const id=x.all('task')[0].id;
+ x.action('status',id);assert.equal(x.get('active').task,id);
+ x.action('taskStep',id,{dataset:{index:0}});assert.equal(x.get(id).status,'doing');
+ x.action('taskStep',id,{dataset:{index:1}});assert.equal(x.get(id).status,'done');assert.ok(!x.get('active'));assert.equal(x.get(id).completedDay,date());
+ const xp=x.heroData().xp;assert.equal(xp,20);
+ x.action('taskStep',id,{dataset:{index:1}});assert.equal(x.get(id).status,'open');
+ x.action('taskStep',id,{dataset:{index:1}});assert.equal(x.heroData().xp,xp);
+ await submitRow(x,x.get(id),{checklist:'Talk\nSlides\nQ&A',status:'done'});assert.equal(x.get(id).status,'open');assert.ok(x.get(id).steps[0].done);
+});
+test('Teaching projects have deadlines without counting as research. Plans retain their old link',async()=>{
+ const x=sandbox();x.action('demo');x.go('tasks');x.action('sub','projects');
+ await submitRow(x,{kind:'project'},{title:'Grammar Lectures',type:'lecture',stage:'draft',due:shift(date(),10)});
+ const p=x.all('project').find(r=>r.type==='lecture');
+ assert.ok(x.content().includes(p.title));assert.ok(x.get('due_'+p.id));
+ x.action('done','due_'+p.id);assert.equal(x.chronicle().skill[1],0);
+ x.go('science');assert.ok(!x.content().includes(p.title));assert.ok(x.content().includes(x.get('study').title));
+ x.go('tasks');x.action('sub','plans');assert.ok(x.content().includes(x.get('goal1').title));
+ x.go('plans');x.action('sub','tasks');assert.ok(x.content().includes('data-id="projects"'));
+});
+test('Manual quests unlock one reward and equip a keepsake. Undo removes XP and locks that keepsake',async()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ await submitRow(x,{kind:'quest'},{title:'Write 2 chapters',target:2,pos:0,begin:date(),metric:'manual',relic:'0',reward:75});
+ const q=x.all('quest')[0];x.action('questPlus',q.id);assert.equal(x.heroData().xp,0);
+ x.action('questPlus',q.id);x.action('questPlus',q.id);assert.equal(x.heroData().xp,75);
+ assert.equal(x.heroData().collection.length,24);x.action('talisman','0');assert.equal(x.heroData().talisman,0);
+ x.action('questMinus',q.id);assert.equal(x.heroData().xp,0);assert.equal(x.heroData().talisman,-1);
+});
+test('A dated automatic quest clips minutes and earlier activity and preserves rewards after the deadline',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ const d=shift(date(),-2),start=at(d);
+ x.change({id:'autoQuest',kind:'quest',metric:'python',target:30,begin:d,due:d,reward:40,relic:'18',title:'Code'},
+ {id:'python1',kind:'log',cat:'python',start:start-12*min,end:start+30*min},
+ {id:'python2',kind:'log',cat:'python',start:start+5*min,end:start+10*min});
+ const h=x.heroData();assert.equal(h.personal[0].value,30);assert.ok(h.personal[0].won);assert.ok(h.collection[12].earned);assert.ok(h.collection[18].earned);
+});
+test('Time statistics split a midnight boundary and remove work overlap from other categories',()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('sub','stats');
+ const d='2025-02-01',s=at(d);x.setAnchor(d);
+ x.change({id:'n',kind:'log',cat:'python',start:s-60*min,end:s+90*min},{id:'w',kind:'log',cat:'work',start:s+60*min,end:s+120*min});
+ let r=x.timeReport();assert.equal(r.total,120*min);assert.equal(r.work,60*min);assert.equal(r.life,60*min);
+ assert.equal(r.series[0].work,1);assert.equal(r.series[0].life,1);assert.equal(r.series.length,28);
+ x.action('period','all');r=x.timeReport();assert.equal(r.total,180*min);assert.equal(r.parts.reduce((n,p)=>n+p.value,0),r.total);
+});
+test('Fifteen portrait choices, old outfit compatibility and all quest sections in two languages',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.ctxLoc.protocol='file:';
+ assert.deepEqual(Array.from(x.unlockAt),[1,3,5,8,12,16,20,24,28,32,36,40,44,48,52]);
+ x.change({kind:'gear',id:'gear',look:1},{kind:'quest',metric:'manual',id:'award',target:1,pos:1,begin:date(),reward:500,title:'Win'});
+ assert.equal(x.heroData().look,2);
+ for(let i=0;i<2;i++){
+  for(const tab of ['journey','looks','gear','skills','relics']){
+   x.action('sub',tab);assert.doesNotMatch(x.content(),/undefined|NaN/);
+   if(tab==='looks')assert.equal(x.content().match(/data-a="equip"/g).length,15);
+   if(tab==='relics')assert.equal(x.content().match(/data-a="talisman"/g).length,24);
+  }
+  x.action('language');x.action('theme');
+ }
+});

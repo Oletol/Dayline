@@ -1,0 +1,6 @@
+Private/
+*.zip
+*.pdf
+*.json
+*.app/
+.DS_Store
