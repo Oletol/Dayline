@@ -17,9 +17,10 @@ test('Work intervals merge and clip across midnight',()=>{
  assert.equal(duration(logs),95);assert.equal(duration(logs,25,60),35);
  assert.equal(shift('2026-03-29',1),'2026-03-30')
 });
-function sandbox(){
+function sandbox(protocol='file:',config=null){
  const stub={classList:{toggle(){}},dataset:{},addEventListener(){},showModal(){},close(){},scrollIntoView(){},querySelector(){return stub},querySelectorAll(){return []},documentElement:{dataset:{},classList:{toggle(){}}}};
- const ctx={URL,Blob,document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:''},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
+ stub.DAYLINE=config;
+ const ctx={URL,Blob,document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:'',protocol},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
@@ -27,6 +28,23 @@ function sandbox(){
  })();`),ctx);
  return ctx.testAPI
 }
+test('Hosted builds never fall back to demo, even if config.js is missing',()=>{
+ for(const config of [null,{firebase:{projectId:'test'},owner:'test'}]){
+  const x=sandbox('https:',config);
+  x.action('demo');
+  assert.doesNotMatch(x.content(),/data-a="demo"|<nav>/);
+  assert.match(x.content(),config?/type="password"/:/docs\/config\.js/);
+ }
+});
+test('Missing private artwork prompts once on both journey and outfits',()=>{
+ const x=sandbox();x.action('demo');x.ctxLoc.protocol='https:';x.go('quests');
+ for(const tab of ['journey','looks']){
+  x.action('sub',tab);
+  assert.equal(x.content().match(/id="elfFile"/g).length,1);
+  assert.match(x.content(),/Private\/MyElf.png/);
+  assert.doesNotMatch(x.content(),/portrait waiting/);
+ }
+});
 test('Both languages and themes render all routes, filters, empty states and entry forms',()=>{
  const x=sandbox();x.action('demo');
  for(let i=0;i<2;i++){

@@ -94,11 +94,12 @@ function header(){
 }
 function starscape(){return `<div class="stars" aria-hidden="true">${seq(34).map(i=>`<i style="left:${i*47%99}%;top:${(i*19+5)%81}%;animation-delay:-${i*.38}s">✦</i>`).join('')}</div>
  <svg class="dragon" viewBox="0 0 210 88" aria-hidden="true"><path d="M1 63Q18 61 43 70Q65 78 90 55L74 56L94 48Q103 39 119 43Q140 49 150 33L159 25L154 16L165 23L171 21L180 26L195 29L189 33L172 32Q159 33 151 47Q145 55 126 58L136 65L144 61L137 70L112 59L92 62Q61 86 42 74Q14 65 1 63Z"/><path class="wing" d="M118 51Q104 10 71 4L26 10Q51 11 53 24Q74 17 80 37Q100 30 109 54ZM120 49Q114 19 131 5L162 1Q141 12 140 24Q127 25 120 49Z"/></svg>`}
+function localDemo(){return !window.DAYLINE&&location.protocol==='file:'}
 function welcome(){
  root.style?.removeProperty('--myElf');
  settings();
  root.innerHTML=`<div class="gate">${starscape()}<section class="login card"><div class="line"><strong class="logo"><img src="assets/mark.svg" alt="">Dayline</strong><div>${toggles()}</div></div><h1>${T('Личный планировщик|Personal planner')}</h1>
- ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
+ ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:!localDemo()?`<p role="alert">${T('Не удалось загрузить настройки входа. Обновите страницу. Если ошибка повторится, проверьте файл docs/config.js на GitHub.|Sign-in settings unavailable. Refresh the page. If the problem persists, check docs/config.js on GitHub.')}</p>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
  <small id="error" role="alert"></small></section></div>`;
 }
 function render(){
@@ -937,6 +938,19 @@ function heroData(){
  const talisman=Number.isInteger(gear.talisman)&&collection[gear.talisman]?.earned?gear.talisman:-1;
  return {quests,xp,level,look,earned,chronicle:c,personal,collection,talisman};
 }
+function hasPortrait(){
+ return !!get('portrait')?.picture?.startsWith('data:image/jpeg;base64,')||demo&&location.protocol==='file:';
+}
+function portraitPicker(){
+ const loaded=hasPortrait();
+ const label=loaded?'Заменить портрет|Replace portrait':'Загрузить 15 образов|Load all 15 outfits';
+ const help=loaded&&(!get('portrait')||get('portrait').count===15)?'Все 15 образов загружены.|All 15 outfits are loaded.':
+ 'Выберите файл Private/MyElf.png целиком из распакованной папки Dayline. Не загружайте его на GitHub.|Choose the entire Private/MyElf.png sheet from the extracted Dayline folder. Keep it off GitHub.';
+ return '<div>'+title(label)+'<p id="portraitHint">'+T(help)+'</p>'+
+ (!loaded&&!demo?'<p>'+T('После синхронизации образы появятся на всех ваших устройствах. Первый доступен сразу, остальные открываются с ростом уровня.|Your outfits will sync across devices. The first is available immediately. Level up to unlock more.')+'</p>':'')+
+ '<label>MyElf.png<input type="file" id="elfFile" aria-describedby="portraitHint" accept="image/png,image/jpeg,image/webp"></label>'+
+ (get('portrait')?btn('delete','Удалить портрет|Remove portrait','portrait','small'):'')+'</div>';
+}
 function portrait(i){
  let src=get('portrait')?.picture,old=!!src&&get('portrait')?.count!==15;
  const idx=old?oldLooks.filter(n=>n<=i).length-1:i;
@@ -949,7 +963,7 @@ function portrait(i){
 }
 function heroMini(){
  const h=heroData();
- return card(`<div class="media compactElf">${regalia(h)}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests','Квесты|Quests','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP ${bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}<small>${T(outfits[h.look])}</small></div></div>`)
+ return card(`<div class="media compactElf">${hasPortrait()?regalia(h):''}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests',hasPortrait()?'Квесты|Quests':'Загрузить образы|Load outfits','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP ${bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}<small>${T(outfits[h.look])}</small></div></div>`)
 }
 const relics=[
  'Перо павлина|Peacock quill','Песочные часы|Hourglass','Крылатый компас|Winged compass',
@@ -1018,17 +1032,18 @@ function treasure(h){
  }).join('')||empty('Здесь пока нет предметов|No items yet'))+'</div>');
 }
 function questPage(){
- const h=heroData(),hasPic=!!get('portrait')||demo&&location.protocol==='file:',tab=sub||'journey';
+ const h=heroData(),hasPic=hasPortrait(),tab=sub||'journey';
  const top=seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP',btn('new','Создать квест|New quest','quest','gold','add'))+
  tabs({journey:'Путь|Journey',skills:'Навыки и печати|Skills and seals',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
  if(tab==='relics')return top+treasure(h);
  if(tab==='gear'||tab==='skills')return top+journeyExtras(h,tab);
+ if(tab==='looks'&&!hasPic)return top+card(portraitPicker());
  if(tab==='looks')return top+card(title('Образы героини|Heroine outfits',chip(unlockAt.filter(l=>h.level>=l).length+' / 15'))+
  '<div class="grid gear">'+outfits.map((v,i)=>`<button data-a="equip" data-id="${i}" class="${i===h.look?'worn':''}" ${h.level<unlockAt[i]?'disabled':''}>${portrait(i)}<strong>${T(v)}</strong><small>${h.level<unlockAt[i]?T('С уровня |Level ')+unlockAt[i]:h.look===i?T('Надето|Equipped'):T('Надеть|Equip')}</small></button>`).join('')+'</div>');
- const profile=card(regalia(h)+title(T(outfits[h.look]),chip(T('Ур. |Lv ')+h.level))+bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))+
+ const profile=card((hasPic?regalia(h):portraitPicker())+title(T(outfits[h.look]),chip(T('Ур. |Lv ')+h.level))+bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))+
  '<small>'+(threshold(h.level+1)-h.xp)+T(' XP до следующего уровня| XP to level up')+'</small>'+
  (h.talisman>=0?'<p>'+T('Талисман · |Keepsake · ')+T(relics[h.talisman])+'</p>':'')+
- '<label>'+T('Личный портрет · Private/MyElf.png|Personal portrait · Private/MyElf.png')+'<input type="file" id="elfFile" accept="image/png,image/jpeg,image/webp"></label><small>'+T(hasPic&&(!get('portrait')||get('portrait').count===15)?'Все 15 образов загружены.|All 15 outfits are loaded.':'Выберите целиком новый квадратный файл из папки Private. Оставьте его вне GitHub.|Select the new square sheet from Private. Keep it off GitHub.')+'</small>'+(get('portrait')?btn('delete','Удалить портрет|Remove portrait','portrait','small'):''),'profile');
+ (hasPic?portraitPicker():''),'profile');
  const badges=card(title('Первые достижения|First milestones',chip(h.earned.length+' / '+h.quests.length))+h.quests.map(([mark,s,v,n,t])=>row('<strong>'+mark+'  '+T(s)+'</strong>'+bar(v,n)+'<small>'+T(t)+' · +25 XP</small>',chip(v>=n?'✓ '+T('Получено|Earned'):v+' / '+n,v>=n?'ok':''))).join(''));
  return top+pair(profile,'<div class="questColumn">'+customQuests(h)+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. После 52 уровня опыт продолжает расти. Отмена действия пересчитывает награды.|Tasks and active days earn 10 XP. A subtask, a journal day or 15 minutes of study earn 5. Books earn 30. Choose your own quest reward. Levels continue after 52. Undoing actions recalculates rewards.')+'</p></details>');
 }
@@ -1251,7 +1266,7 @@ function action(a,k,el){
  case 'theme':dark=!dark;prefsStore.setItem('dl.theme',dark?'dark':'light');render();return;
  case 'motion':motion=!motion;prefsStore.setItem('dl.motion',motion?'yes':'no');break;
  case 'reset':{const email=$('#login').elements.email;if(!email.reportValidity())return;Cloud.reset(email.value).then(()=>toast('Проверьте почту|Check your email')).catch(()=>toast('Ошибка отправки|Could not send'));return}
- case 'demo':if(window.DAYLINE)return;demo=true;ready=true;now=Date.now();seed();navigate('today');return;
+ case 'demo':if(!localDemo())return;demo=true;ready=true;now=Date.now();seed();navigate('today');return;
  case 'out':lock();if(pending||sync==='saving')return toast('Дождитесь сохранения|Wait for changes to save');modal.close();modal.innerHTML='';Cloud.out();rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';root.innerHTML='';location.hash='';welcome();return;
  case 'go':modal.close();navigate(k);return;
  case 'sky':sky={auto:'day',day:'night',night:'auto'}[sky];break;
@@ -1332,7 +1347,11 @@ document.addEventListener('change',async e=>{
    const file=x.files[0];if(file.size>15e6)throw Error();
    const picture=await imageData(file,1500),probe=new Image();probe.src=picture;await probe.decode();
    if(Math.abs(probe.width/probe.height-1)>.02)throw Error();
-   const safe=picture.length<=870000?picture:await imageData(file,1150);
+   let safe=picture;
+   for(const size of [1150,1000,850]){
+    if(safe.length<=870000)break;
+    safe=await imageData(file,size);
+   }
    if(!safe||safe.length>870000)throw Error();
    change({id:'portrait',kind:'portrait',picture:safe,count:15});
   }catch{toast('Выберите квадратный файл MyElf.png с 15 образами.|Select the square MyElf.png with 15 outfits.')}return;
