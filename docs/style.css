@@ -359,6 +359,12 @@ main:has(.chapter) .bar i{background:linear-gradient(90deg,var(--pine),#ceaa68)}
 .frameSample{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid #c9ab73}
 .frameSample.tone0{background:#23583a}
 [data-section=quests] .pair .tabs:has(.equipmentOption){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;overflow:visible}
+.appearance{padding-bottom:18px;border-bottom:1px solid var(--edge);margin-bottom:20px}
+.shopItem{display:grid;grid-template-rows:1fr auto;gap:4px;min-width:0}
+.shopItem .small{color:var(--ink);background:var(--soft);border:1px solid var(--rim);font-variant-numeric:tabular-nums}
+.shopItem button:disabled{cursor:default;opacity:.67}
+#edit label[hidden],#edit .pair:has(>label[hidden]+label[hidden]){display:none}
+.questColumn,.questline .grow,.talentBranch .grow{min-width:0;overflow-wrap:anywhere}
 .equipmentOption{white-space:normal;min-height:50px;border-radius:14px 5px}
 @media(max-width:720px){
 .chapter{padding:24px;min-height:209px;gap:8px;background-position:center,var(--focus) 50%;background-image:linear-gradient(90deg,#091425dc,rgba(6,15,28,.46) 65%,#0d162a26),var(--land)}

@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -292,7 +292,7 @@ test('Fifteen portrait choices, old outfit compatibility and all quest sections 
  x.change({kind:'gear',id:'gear',look:1},{kind:'quest',metric:'manual',id:'award',target:1,pos:1,begin:date(),reward:1500,title:'Win'});
  assert.equal(x.heroData().look,2);
  for(let i=0;i<2;i++){
-  for(const tab of ['journey','looks','gear','skills','relics']){
+  for(const tab of ['journey','looks','gear','skills','relics','talents','stats']){
    x.action('sub',tab);assert.doesNotMatch(x.content(),/undefined|NaN/);
    if(tab==='looks')assert.equal(x.content().match(/data-a="equip"/g).length,15);
    if(tab==='relics')assert.equal(x.content().match(/data-a="talisman"/g).length,50);
@@ -588,4 +588,92 @@ test('Uploaded files use inline previews, links stay on demand, and only metadat
  assert.match(x.get('drivePrefs').folder,/folders\/folderID/);
  assert.match(x.content(),/iframe data-drive loading="lazy"/);
  assert.doesNotMatch(JSON.stringify(x.all('note')),/blob:|data:image|access_token/);
+});
+
+function game(){
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();x.action('language');return x;
+}
+function grant(n){return {kind:'quest',metric:'manual',id:'xp',begin:date(),target:1,repeat:true,pos:n,reward:1,title:'Study'}}
+test('Wallet prices, duplicate prevention, insufficient balance, purchase and equipment survive XP reduction',()=>{
+ const x=game();x.change(grant(1020));const h=()=>x.heroData();
+ assert.equal(h().gold,510);assert.equal(x.itemPrice('weapon:3'),510);
+ for(const id of ['weapon:1','weapon:4','weapon:03','weapon:3:4','bad:1'])x.action('buy',id);
+ assert.equal(x.get('wallet'),undefined);
+ x.action('buy','weapon:3');x.action('buy','weapon:3');assert.equal(h().gold,0);assert.equal(h().spent,510);
+ x.action('artifact','weapon',{dataset:{index:3}});x.change(grant(0));
+ assert.equal(x.loadout(h()).weapon,3);assert.equal(h().gold,0);
+ x.change({...x.get('wallet'),bought:['weapon:3','weapon:3','invalid']});assert.equal(h().spent,510);
+});
+test('Day and week periods reset, keep prior XP, unlock a keepsake, and undo only this period',async()=>{
+ for(const cadence of ['day','week']){
+  const x=game(),key=x.periodKey(cadence),prev=shift(key,cadence==='week'?-7:-1);
+  const old={id:'q',kind:'quest',metric:'manual',title:'Repeat',target:2,reward:35,repeat:true,cadence,begin:prev,posKey:prev,pos:2,relic:'18',log:[prev,prev,'bad']};
+  x.change(old);const q=()=>x.heroData().personal[0];
+  assert.equal(q().value,0);assert.equal(q().periodDone,false);assert.equal(q().count,1);assert.equal(x.heroData().collection[18].earned,true);
+  x.action('questPlus','q');x.action('questPlus','q');x.action('questPlus','q');
+  assert.equal(q().count,2);assert.equal(q().periodDone,true);assert.equal(x.heroData().xp,70);
+  x.action('questMinus','q');assert.equal(q().value,1);assert.equal(q().count,1);
+  await submitRow(x,x.get('q'),{cadence:'epic',project:'missing'});assert.equal(x.get('q').cadence,cadence);
+  await submitRow(x,x.get('q'),{pos:2});assert.equal(q().count,2);
+ }
+});
+test('Recurring quests cannot award progress for a future date or past deadline',async()=>{
+ const x=game();
+ const q={kind:'quest',metric:'manual',title:'Future',target:1,reward:5,begin:shift(date(),1),cadence:'day'};
+ await submitRow(x,{kind:'quest'},{...q,pos:1});assert.equal(x.all('quest').length,0);
+ x.change({...q,id:'q'});x.action('questPlus','q');assert.equal(x.heroData().xp,0);
+ x.change({...q,id:'q',begin:shift(date(),-2),due:shift(date(),-1)});x.action('questPlus','q');assert.equal(x.heroData().xp,0);
+});
+test('Epics follow a real project stage and show only the share of project tasks completed',async()=>{
+ const x=game(),p={id:'p',kind:'project',title:'Module',type:'course',stage:'draft'};
+ const epic={title:'Epic',cadence:'epic',project:'p',reward:250};
+ await submitRow(x,{kind:'quest'},epic);assert.equal(x.all('quest').length,0);
+ x.change(p,...['a','b','due_p'].map(id=>({id,kind:'task',title:id,project:'p',status:id==='b'?'open':'done',completedDay:date()})));
+ await submitRow(x,{kind:'quest'},epic);const q=x.all('quest')[0];
+ assert.equal(x.questValue(q),0);assert.match(x.content(),/width:50%"><\/i><\/div><small>1 \/ 2 · Module/);
+ for(const stage of ['complete','published','defended']){x.change({...p,stage});assert.equal(x.questValue(q),1);assert.equal(x.heroData().personal[0].count,1)}
+ x.action('questPlus',q.id);assert.equal(x.get(q.id).pos,0);x.change(p);assert.equal(x.questValue(q),0);
+});
+test('Streak awards each threshold once per run and allows an empty current day',()=>{
+ const x=game(),notes=Array.from({length:100},(_,i)=>({id:'day'+i,kind:'note',day:shift(date(),-i-1)}));
+ x.change(...notes,...[102,103,104].map(i=>({id:'day'+i,kind:'note',day:shift(date(),-i)})));
+ const s=x.chronicle().streak;assert.equal(s.current,100);assert.equal(s.best,100);
+ assert.deepEqual([...s.hits],[2,1,1,1,1,1]);assert.equal(s.bonus,1550);
+ x.change({id:'another',kind:'note',day:date()});assert.equal(x.chronicle().streak.bonus,s.bonus);
+});
+test('Talent ranks cost a point, obey school requirements, recalculate and reset without consuming base XP',()=>{
+ const x=game();x.change(grant(1000),...Array.from({length:10},(_,i)=>({id:'t'+i,kind:'task',title:'Task',status:'done',completedDay:date()})));
+ const base=x.heroData();x.action('talent','bookworm');assert.equal(x.get('talents'),undefined);
+ for(let i=0;i<4;i++)x.action('talent','diligence');
+ assert.equal(x.heroData().xp,base.xp+30);assert.equal(x.heroData().talents.spent,3);
+ x.action('talent','bookworm');assert.equal(x.heroData().talents.spent,4);
+ x.action('talentReset');assert.equal(x.heroData().xp,base.xp);
+ assert.equal(x.heroData().talents.points,base.level-1);
+});
+test('Stats count past but not upcoming work events, sport timers and actual point gains',()=>{
+ const x=game(),now=Date.now(),today=date(),week=E.monday(today);
+ const log=(id,cat,day,n)=>({id,kind:'log',cat,start:at(day),end:at(day)+min*n});
+ x.change(log('old','python',shift(week,-1),25),log('code','python',week,5),log('sport1','sport',shift(today,-1),5),
+ ...[-2,1].map(i=>({id:'class'+i,kind:'event',title:'Class',work:true,start:now+i*min,end:now+(i+1)*min})));
+ const stats=x.heroData().stats;assert.equal(stats.length,5);assert.equal(stats[3].points,3);
+ assert.equal(stats[1].points,4);assert.equal(stats[0].last,week);assert.equal(stats[0].week,2);
+ assert.equal(Object.keys(x.statGates).length,21);
+ x.action('restore','mind');x.action('restore','mind');assert.equal(x.all('quest').length,1);
+});
+test('Personal appearance changes keep both sheets. Classic mode retains new progress and restores original rules',()=>{
+ const x=game();x.stub.style={setProperty(){},removeProperty(){}};
+ const pic={kind:'portrait',picture:'data:image/jpeg;base64,AAAA',count:15};
+ x.change({...pic,id:'portrait'},{...pic,id:'silverPortrait'},grant(25),{kind:'quest',id:'d',title:'Routine',cadence:'day',target:1,pos:1,posKey:date(),log:[date()],metric:'manual',reward:20});
+ x.action('appearance','silver');assert.equal(x.activeSheet().id,'silverPortrait');
+ x.action('sub','looks');assert.equal(x.content().match(/data-a="equip"/g).length,15);
+ x.action('classic');assert.equal(x.activeSheet().id,'portrait');assert.equal(x.heroData().xp,25);
+ assert.doesNotMatch(x.content(),/data-id="talents"|Day streak/);
+ x.action('classic');assert.equal(x.heroData().xp,45);assert.equal(x.activeSheet().id,'silverPortrait');
+ x.action('appearance','dark');assert.equal(x.activeSheet().id,'portrait');assert.ok(x.get('silverPortrait'));
+});
+test('Backup restores wallet, ranks and routine logs without replacing existing entries or importing private sheets',async()=>{
+ const x=game();x.change(grant(50));
+ await x.loadBackup({text:async()=>JSON.stringify({app:'Dayline1',items:[grant(1000),{kind:'wallet',id:'wallet',bought:['weapon:3']},{kind:'talents',id:'talents',ranks:{diligence:1}},{kind:'portrait',id:'silverPortrait',picture:'fake'},{kind:'quest',id:'r',cadence:'week',target:1,reward:20,log:[E.monday(date())]}]})});
+ assert.equal(x.get('xp').pos,50);assert.equal(x.get('silverPortrait'),undefined);
+ assert.equal(x.heroData().spent,510);assert.equal(x.heroData().talents.spent,1);assert.equal(x.heroData().personal.find(q=>q.id==='r').count,1);
 });

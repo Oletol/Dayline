@@ -7,6 +7,7 @@ const prefsStore={
  getItem(k){try{return localStorage.getItem(k)}catch{return null}},
  setItem(k,v){try{localStorage.setItem(k,v)}catch{}}
 };
+let classic=prefsStore.getItem('dl.quests')==='classic';
 let lang=prefsStore.getItem('dl.lang')||'ru',dark=prefsStore.getItem('dl.theme')==='dark',motion=prefsStore.getItem('dl.motion')!=='no';
 let page='today',filter='',search='',rows=[],demo=false,ready=false,sync='',cal=date(),range='week',listMode=false,sky='auto',view='week',todo,agenda=[],preferences,now,today,projects,goals,activities=[],categories=[],logs,running,books,films,tasks,icloud,records,toastHandle,sub='',quoteSearch='',pending=0;
 const en=()=>lang==='en',T=s=>String(s??'').split('|')[en()?1:0]??String(s??'').split('|')[0];
@@ -105,7 +106,7 @@ function welcome(){
 }
 function render(){
  if(!ready)return welcome();
- refreshAt=0;calc();settings();if(!get('portrait'))root.style?.removeProperty('--myElf');
+ refreshAt=0;calc();settings();if(!activeSheet())root.style?.removeProperty('--myElf');
  const sections={today:dashboard,tasks:taskPage,calendar:calendarPage,work:timePage,time:timePage,health:wellness,science:sciencePage,plans:taskPage,journal:journalNew,notes:notesPage,quests:questPage,library:mediaPage,cinema:mediaPage,settings:configPage};
  root.innerHTML=header()+`<main class="wrap">${sections[page]()}</main>`;
  const navEl=$('nav'),current=$('nav .current');
@@ -484,7 +485,8 @@ function configPage(){
  return head(page)+card(title('Google Диск · дневник|Google Drive · journal',btn('driveConfig','Настроить|Configure'))+item(T('Фото и аудио из записи дневника|Photos and audio from journal entries'),T('Прямая загрузка по желанию. Доступ только к файлам приложения.|Optional direct uploads with per-file access.')))+pair(card(title('Личные настройки|Personal settings',btn('prefs','Изменить|Edit'))+
  row(item(preferences.name||'Dayline',(preferences.from||'09:00')+' – '+(preferences.to||'18:00')))+
  row(T('Анимация|Animations'),btn('motion',motion?'Выключить|Disable':'Включить|Enable'))+
- row(T('Язык и тема|Language and theme'),toggles())+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
+ row(T('Язык и тема|Language and theme'),toggles())+
+ row(item(T('Квесты на этом устройстве|Quests on this device'),classic?T('Классический режим 5.2. Новые квесты и покупки сохранены.|Classic 5.2 mode. New quests and purchases are retained.'):T('Новые квесты, таланты и золото. Можно временно вернуться к прежнему расчёту опыта.|New quests, talents and gold. You can switch back to the original XP rules.')),btn('classic',classic?'Вернуть 5.7|Enable 5.7':'Режим 5.2|5.2 mode','','small'))+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
  `<p>${T('Экспорт содержит ваши личные данные. Храните его отдельно от сайта.|Exports contain private information. Keep them outside the site.')}</p>
  <label>${T('Импорт Ex Libris или копии Dayline|Import Ex Libris or Dayline backup')}<input id="import" type="file" accept=".json"></label>`),
  card(title('Apple Calendar · iCloud')+
@@ -574,12 +576,13 @@ function openForm(r){
  if(r.kind==='apple'){
   show('Apple Calendar',item(r.title,dstr(r.start)+' · '+hm(r.start)+' – '+hm(r.end))+'<p>'+T('Изменить время можно в Календаре Apple.|Edit the time in Apple Calendar.')+'</p>'+(r.allDay?'':btn('exception',r.work?'Исключить из работы|Exclude from Work':'Считать рабочим|Count in Work',r.id)));return
  }
- const exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
+ const openedPeriod=periodKey(r.cadence),exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
  show(kinds[k]||({drivePrefs:'Google Drive',fitGoal:'Цель|Target'})[k],`<form id="edit">${fields(r)}<div class="line footer"><div>${exists&&!['prefs','healthlog','exercise','cups','limits','drivePrefs'].includes(k)?btn(k==='category'?'archive':'delete','Удалить|Delete',r.id,'danger'):''}</div><button class="primary">${T('Сохранить|Save')}</button></div><small role="alert"></small></form>`);
  const form=$('#edit');
  if(k==='note')form._prefsBefore=JSON.stringify(get('drivePrefs'));
  if(k==='healthlog')form.dataset.exercise=r.exercise;
  if(k==='book'||k==='progress')bindBookPreview(form,r);
+ if(k==='quest'&&form.elements?.namedItem)syncQuestFields(form);
  if(k==='film'&&form.elements?.namedItem)filmFields(form.elements.namedItem('type').value);
  form.onsubmit=async e=>{
  e.preventDefault();
@@ -626,7 +629,18 @@ function openForm(r){
  if(r.id&&r.id!==key)more.push(remove(r));o.id=key
  }
  if(k==='quest'){
+  if((o.cadence==='day'||o.cadence==='week')&&(date()!==today||r.cadence&&openedPeriod!==periodKey(r.cadence)))return warn('Начался новый период. Откройте квест заново.|New period. Reopen this quest.');
   if(!o.relic)o.relic='';
+  if(r.id&&(r.cadence||'')!==(o.cadence||'')&&(routineDone(r).length||r.pos||questValue(r)>0))return warn('У квеста есть прогресс. Для другого типа создайте отдельный квест.|This quest has progress. Create a separate quest for a different type.');
+  if(o.cadence==='day'||o.cadence==='week'){
+   if(o.pos&&(o.begin>today||o.due&&o.due<today)&&o.pos!==routineValue(r))return warn('Дата вне периода квеста.|Today is outside the quest dates.');
+   o.metric='manual';o.repeat=true;delete o.project;if(!(o.target>=1))o.target=1;
+   const key=periodKey(o.cadence);o.pos=Math.min(Math.max(0,o.pos||0),o.target);o.posKey=key;
+   o.log=routineDone(o).filter(x=>x!==key);if(o.pos>=o.target)o.log.push(key);
+  }else if(o.cadence==='epic'){
+   o.metric='manual';o.target=1;o.repeat=false;delete o.begin;delete o.due;o.pos=0;delete o.log;delete o.posKey;
+   if(get(o.project)?.kind!=='project')return warn('Выберите проект для эпического квеста.|Choose a project for an epic quest.');
+  }else{delete o.cadence;delete o.project;delete o.log;delete o.posKey}
   if(o.due&&o.due<o.begin)return warn('Срок раньше даты начала.|Due date precedes start.');
   if(!o.repeat&&o.metric==='manual'&&o.pos>o.target)return warn('Прогресс превышает цель.|Progress exceeds target.');
   if(page==='quests'){sub='journey';filter=''}
@@ -752,7 +766,7 @@ async function loadBackup(file){
   for(const q of b.quotes||[])list.push({kind:'quote',id:id(),book,title:q.text||'',notes:q.location||''});
  }
  }else if(obj.app==='Dayline1'&&Array.isArray(obj.items)){
- list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear')&&!['vault','active','portrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
+ list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&!['vault','active','portrait','silverPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
  const numeric=['estimate','spent','chunk','buffer','target','step','pos','total','pages','minutes','value','start','end','rating','season','art','filmTarget','bookTarget','episodeMinutes','reward'];
  for(const r of list){
   if(numeric.some(k=>r[k]!==undefined&&!Number.isFinite(r[k])))throw Error('number');
@@ -1197,27 +1211,64 @@ function limitFields(r){return '<p>'+T('Минут за семь дней. Дл�
 
 const outfits=['Странница|Wanderer','Травница|Herbalist','Хранительница|Keeper','Вестница|Messenger','Следопыт|Ranger','Алхимик|Alchemist','Чародейка|Enchantress','Звездочёт|Stargazer','Картограф|Cartographer','Мореплавательница|Navigator','Рыцарь|Knight','Укротительница драконов|Dragon tamer','Ледяная волшебница|Frost mage','Страж леса|Forest guardian','Королева|Queen'];
 const oldLooks=[0,2,4,7,10,14];
+const talentTree=[
+ {id:'mind',name:'Школа знаний|School of knowledge',skills:[['diligence','Прилежность|Diligence','tasks','Задачи и подзадачи|Tasks and subtasks'],['bookworm','Книжник|Bookworm','books','Прочитанные книги|Finished books'],['scholar','Исследователь|Researcher','science','Научные задачи|Research tasks']]},
+ {id:'word',name:'Школа слова|School of the word',skills:[['polyglot','Полиглот|Polyglot','study','Языки и программирование|Languages and programming'],['chronicler','Летописец|Chronicler','journal','Записи в дневнике|Journal entries'],['vigor','Бодрость|Vigor','move','Дни движения|Active days']]},
+ {id:'order',name:'Школа порядка|School of order',skills:[['persist','Упорство|Persistence','streak','Серии дней|Day streaks'],['rhythm','Ритм|Rhythm','weekly','Квесты недели и печати|Weekly quests and seals'],['questor','Искатель|Questor','quests','Квесты и вехи|Quests and milestones']]}
+];
+const talentMax=3,talentRate=.1;
+function talentState(streams){
+ const saved=classic?{}:get('talents')?.ranks||{},ranks={},branch={};let bonus=0,spent=0;
+ for(const b of talentTree)for(const [key,,stream] of b.skills){
+  const rank=Number.isInteger(saved[key])?Math.max(0,Math.min(talentMax,saved[key])):0;
+  ranks[key]=rank;spent+=rank;branch[b.id]=(branch[b.id]||0)+rank;
+  bonus+=Math.floor((streams[stream]||0)*talentRate*rank);
+ }
+ return {ranks,bonus,spent,branch};
+}
 function heroData(){
  const done=tasks.filter(t=>t.status==='done'),parts=[...goals,...tasks].flatMap(g=>g.steps||[]).filter(s=>s.done),read=books.filter(b=>['finished','heard'].includes(b.status)).length;
  const activeDays=new Set(all('healthlog').filter(r=>r.value>0).map(r=>r.day)).size;
  const study=duration(logs.filter(l=>['languages','python'].includes(l.cat)));
  const science=done.filter(t=>isResearch(get(t.project))).length,writing=new Set(all('note').map(r=>r.day)).size;
  const quests=[['✧','Закрыть три задачи|Complete three tasks',done.length,3,'Печать воли|Seal of will'],['✎','Завершить этап исследования|Finish a research task',science,1,'Золотое перо|Golden quill'],['☽','Прочитать или прослушать книгу|Finish a book',read,1,'Хранительница книг|Book keeper'],['✥','Три дня активности|Three active days',activeDays,3,'Лесная тропа|Forest path'],['ᚱ','Час программирования или языков|One hour of programming or languages',Math.floor(study/min),60,'Мастер рун|Rune master'],['✵','Пять подзадач|Finish five subtasks',parts.length,5,'Архитектор|Architect'],['✦','Семь дней с записями в дневнике|Seven journal days',writing,7,'Летописец|Chronicler']];
- const personal=all('quest').map(q=>{const value=questValue(q),count=rewardCount(value,q.target,q.repeat);
-  return {...q,value,count,won:count>0}}).sort((a,b)=>Number(a.won)-Number(b.won)||(a.due||'9999').localeCompare(b.due||'9999'));
- const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),xp=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+c.bonus+personal.reduce((n,q)=>n+q.count*q.reward,0);
+ const personal=all('quest').filter(q=>!classic||!q.cadence).map(q=>{const routine=q.cadence==='day'||q.cadence==='week',value=routine?routineValue(q):questValue(q),count=routine?routineDone(q).length:rewardCount(value,q.target,q.repeat);
+  return {...q,value,count,won:count>0,periodDone:routine?value>=q.target:count>0}}).sort((a,b)=>Number(a.periodDone)-Number(b.periodDone)||(a.due||'9999').localeCompare(b.due||'9999'));
+ const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),base=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+c.bonus+personal.reduce((n,q)=>n+q.count*q.reward,0);
+ // Talent bonuses depend only on activity streams, never on level, so XP stays well defined.
+ const streams={tasks:done.length*10+parts.length*5,books:read*30,science:science*10,study:Math.floor(study/min/15)*5,journal:writing*5,move:activeDays*10,streak:c.streak.bonus,weekly:c.wins*20+c.seals.length*80,quests:quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+personal.reduce((n,q)=>n+q.count*q.reward,0)};
+ const tal=talentState(streams),xp=base+tal.bonus;
  const level=journeyLevel(xp),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
+ const bought=!classic&&Array.isArray(get('wallet')?.bought)?[...new Set(get('wallet').bought.filter(k=>itemPrice(k)>0))]:[],spent=bought.reduce((n,k)=>n+itemPrice(k),0),gold=Math.max(0,Math.floor(xp/2)-spent);
+ const stats=statDefs.map(([sid],i)=>{
+  const points=c.stats.total[i],level=statLevel(points),last=c.stats.last[i]||'';
+  const idle=last?Math.round((at(today)-at(last))/86400000):null;
+  return {id:sid,points,level,from:statNeed(level),to:statNeed(level+1),week:c.stats.week[i],prev:c.stats.prev[i],last,tired:points>0&&idle!==null&&idle>=14};
+ });
+ const open=classic?[]:[...bought,...Object.entries(statGates).filter(([,[sid,l]])=>stats[statDefs.findIndex(d=>d[0]===sid)].level>=l).map(([key])=>key)];
  const choice=gear.look15??oldLooks[gear.look];
  const look=Number.isInteger(choice)&&choice>=0&&choice<=max&&(gear.lookTier??choice)===max?choice:max;
  const collection=relics.map((_,i)=>relicState(i,c,personal));
  const talisman=Number.isInteger(gear.talisman)&&collection[gear.talisman]?.earned?gear.talisman:-1;
- return {quests,xp,level,look,earned,chronicle:c,personal,collection,talisman};
+ return {quests,xp,level,look,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,level-1-tal.spent),streams}};
+}
+function validSheet(key){const r=get(key);return r?.kind==='portrait'&&typeof r.picture==='string'&&r.picture.startsWith('data:image/jpeg;base64,')?r:null}
+function activeSheet(){
+ const main=validSheet('portrait'),silver=!classic&&validSheet('silverPortrait');
+ return silver&&(!main||get('gear')?.silver)?silver:main;
+}
+function appearance(){
+ if(classic)return '';
+ const silver=validSheet('silverPortrait'),main=validSheet('portrait'),using=activeSheet()?.id==='silverPortrait';
+ return '<div class="appearance">'+title('Внешность|Appearance')+
+ (main&&silver?'<div class="tabs">'+btn('appearance','Тёмные волосы|Dark hair','dark',using?'':'selected')+btn('appearance','Серебряная коса|Silver braid','silver',using?'selected':'')+'</div>':silver?chip(T('Серебряная коса|Silver braid')):'')+
+ (silver?'':'<label>'+T('Второй лист · MyElf-Silver.png|Second sheet · MyElf-Silver.png')+'<input type="file" id="silverFile" accept="image/png,image/jpeg"></label><small>'+T('Выберите файл из папки Private. Основной лист сохранится. Переключение доступно на всех устройствах.|Choose the file in Private. The original is kept. Switch on any synced device.')+'</small>')+'</div>';
 }
 function hasPortrait(){
- return !!get('portrait')?.picture?.startsWith('data:image/jpeg;base64,')||demo&&location.protocol==='file:';
+ return !!activeSheet()||demo&&location.protocol==='file:';
 }
 function portraitPicker(){
- const loaded=hasPortrait();
+ const loaded=!!validSheet('portrait')||demo&&location.protocol==='file:';
  const label=loaded?'Заменить портрет|Replace portrait':'Загрузить 15 образов|Load all 15 outfits';
  const help=loaded&&(!get('portrait')||get('portrait').count===15)?'Все 15 образов загружены.|All 15 outfits are loaded.':
  'Выберите файл Private/MyElf.png целиком из распакованной папки Dayline. Не загружайте его на GitHub.|Choose the entire Private/MyElf.png sheet from the extracted Dayline folder. Keep it off GitHub.';
@@ -1227,7 +1278,7 @@ function portraitPicker(){
  (get('portrait')?btn('delete','Удалить портрет|Remove portrait','portrait','small'):'')+'</div>';
 }
 function portrait(i){
- let src=get('portrait')?.picture,old=!!src&&get('portrait')?.count!==15;
+ const sheet=activeSheet();let src=sheet?.picture,old=!!src&&sheet.count!==15;
  const idx=old?oldLooks.filter(n=>n<=i).length-1:i;
  if(/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(src||'')){
   root.style.setProperty('--myElf',"url('"+src+"')");src='var(--myElf)'
@@ -1238,7 +1289,7 @@ function portrait(i){
 }
 function heroMini(){
  const h=heroData();
- return card(`<div class="media compactElf">${hasPortrait()?regalia(h):''}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests',hasPortrait()?'Квесты|Quests':'Загрузить образы|Load outfits','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP ${bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}<small>${T(outfits[h.look])}</small></div></div>`)
+ return card(`<div class="media compactElf">${hasPortrait()?regalia(h):''}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests',hasPortrait()?'Квесты|Quests':'Загрузить образы|Load outfits','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP${classic?'':' · ✦ '+h.gold} ${bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}<small>${T(outfits[h.look])}</small></div></div>`)
 }
 const relics=[
  'Перо павлина|Peacock quill','Песочные часы|Hourglass','Крылатый компас|Winged compass',
@@ -1270,14 +1321,31 @@ function rewardCount(value,target,repeat){
 }
 const awardText=count=>T('Получено × |Earned × ')+count;
 const questMetrics={manual:'Отмечаю сама|Manual count',tasks:'Готовые задачи|Finished tasks',steps:'Подзадачи|Subtasks',science:'Задачи по науке|Research tasks',books:'Завершённые книги|Books finished',pages:'Страницы по записям|Pages logged',films:'Фильмы и сериалы целиком|Completed films and series',activity:'Дни движения|Active days',walk:'Число шагов|Step count',python:'Программирование, мин|Programming, min',languages:'Языки, мин|Languages, min',writing:'Дни в дневнике|Journal days',rest:'Отдых и кино, мин|Leisure and film, min'};
+const cadenceTypes={'':'Обычный|Regular',day:'Ежедневный|Daily',week:'Еженедельный|Weekly',epic:'Эпический, связан с проектом|Epic, linked to a project'};
+const doneStages=['published','defended','complete'];
+const periodKey=c=>c==='week'?monday(today):today;
+const routineDone=q=>Array.isArray(q.log)?[...new Set(q.log.filter(x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&x<=today&&date(at(x))===x&&(q.cadence!=='week'||monday(x)===x)))].sort():[];
+const routineValue=q=>q.posKey===periodKey(q.cadence)?q.pos||0:routineDone(q).includes(periodKey(q.cadence))?q.target:0;
+function epicState(q){
+ const p=get(q.project),ts=tasks.filter(t=>t.project===q.project&&!String(t.id).startsWith('due_'));
+ return {p,done:ts.filter(t=>t.status==='done').length,total:ts.length,finished:!!p&&doneStages.includes(p.stage)};
+}
+function syncQuestFields(form){
+ const field=name=>form.elements.namedItem(name),type=field('cadence').value,epic=type==='epic';
+ for(const [name,show] of Object.entries({cadence:!classic,project:epic,metric:!type,target:!epic,repeat:!type,pos:!epic&&(!!type||field('metric').value==='manual'),begin:!epic,due:!epic})){
+  const el=field(name);el.disabled=!show;el.closest('label').hidden=!show;
+ }
+ field('project').required=epic;
+}
 function questFields(r,t,due){
- return t+pair(select('metric','Что считать|Measure',r.metric,questMetrics),num('target','Цель|Target',r.target||1,1,10000000))+
+ return t+select('cadence','Тип квеста|Quest type',r.cadence||'',cadenceTypes)+select('project','Проект для эпика|Project for an epic',r.project||'',options(all('project'),true),false)+'<small>'+T('Ежедневный и еженедельный квесты отмечаются вручную: прогресс обнуляется каждый период, а награда начисляется за каждый выполненный период. Эпический квест выполнен, когда выбранный проект получает статус завершённого. Для него удобно поставить большую награду и артефакт.|Daily and weekly quests are marked by hand. Progress resets each period and every completed period earns the reward. An epic quest is complete when its project reaches a finished status. Give it a big reward and an artifact.')+'</small>'+pair(select('metric','Что считать|Measure',r.metric||'manual',questMetrics),num('target','Цель|Target',r.target||1,1,10000000))+
  pair(input('begin','Начало|Start',r.begin||today,'date','required'),due)+
  pair(num('reward','Награда, XP|Reward, XP',r.reward||25,1,500),select('relic','Артефакт в награду|Artifact reward',String(r.relic??''),Object.fromEntries([['','Без предмета|No item'],...relics.map((v,i)=>[String(i),v])])) )+
  check('repeat','Повторять награду за каждую полную цель|Repeat the reward each time the target is met',r.repeat??!r.id)+
- area('notes','Описание|Description',r.notes)+'<small>'+T('Учитываются записи от даты начала до срока включительно. Вручную можно добавлять по единице. Укажите число уже выполненных шагов для ручного квеста.|Records count from start through the due date. For manual quests, use +1 or enter your current count.')+'</small>'+num('pos','Уже сделано · только вручную|Progress · manual only',r.pos||0,0,10000000);
+ area('notes','Описание|Description',r.notes)+'<small>'+T('Учитываются записи от даты начала до срока включительно. Вручную можно добавлять по единице. Укажите число уже выполненных шагов для ручного квеста.|Records count from start through the due date. For manual quests, use +1 or enter your current count.')+'</small>'+num('pos','Уже сделано · только вручную|Progress · manual only',r.cadence==='day'||r.cadence==='week'?routineValue(r):r.pos||0,0,10000000);
 }
 function questValue(q){
+ if(q.cadence==='epic')return epicState(q).finished?1:0;
  const start=q.begin||'0001-01-01',end=q.due&&q.due<today?q.due:today;
  if(start>today)return 0;
  const valid=d=>!!d&&d>=start&&d<=end;
@@ -1309,11 +1377,12 @@ function relicIcon(i,active=true){
 }
 function customQuests(h){
  const cards=h.personal.map(q=>{
-  const manual=q.metric==='manual',expired=q.due&&q.due<today,can=(!q.begin||q.begin<=today)&&!expired;
-  const next=q.repeat?(q.count+1)*q.target:q.target,progress=q.repeat?q.value%q.target:Math.min(q.value,q.target);
-  return card('<div class="line">'+chip(q.won?awardText(q.count):expired?T('Срок прошёл|Past due'):T(questMetrics[q.metric]),q.won?'ok':expired?'bad':'')+edit(q)+'</div>'+
-  '<div class="questline">'+(q.relic!==''&&relics[q.relic]?relicIcon(+q.relic,q.won):'')+'<div class="grow">'+item(q.title,[q.notes,q.due?T('До |Due ')+dstr(q.due,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+bar(progress,q.target)+'<small>'+q.value+' / '+next+' · +'+q.reward+' XP'+(relics[q.relic]?' · '+T(relics[q.relic]):'')+(q.repeat?' · '+T('Всего |Total ')+q.count*q.reward+' XP':'')+'</small></div></div>'+
-  (manual?'<div class="actions">'+(q.value?btn('questMinus','− 1',q.id,'small'):'')+(can&&(q.repeat||!q.won)?btn('questPlus','+ 1',q.id,'small'):'')+'</div>':'')+'');
+  const manual=q.metric==='manual'&&q.cadence!=='epic',expired=q.due&&q.due<today,can=(!q.begin||q.begin<=today)&&!expired;
+  const routine=q.cadence==='day'||q.cadence==='week',epic=q.cadence==='epic',es=epic?epicState(q):null;
+  const next=routine?q.target:epic?es.total:q.repeat?(q.count+1)*q.target:q.target,progress=routine?q.value:epic?es.done:q.repeat?q.value%q.target:Math.min(q.value,q.target),shown=epic?es.done:q.value;
+  return card('<div class="line">'+(routine?chip(T(cadenceTypes[q.cadence])):'')+chip(q.periodDone?awardText(q.count):expired?T('Срок прошёл|Past due'):routine?awardText(q.count):T(q.cadence?cadenceTypes[q.cadence]:questMetrics[q.metric]),q.periodDone?'ok':expired?'bad':'')+edit(q)+'</div>'+
+  '<div class="questline">'+(q.relic!==''&&relics[q.relic]?relicIcon(+q.relic,q.won):'')+'<div class="grow">'+item(q.title,[q.notes,q.due?T('До |Due ')+dstr(q.due,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+(epic&&!es.total?'':bar(progress,epic?es.total:q.target))+'<small>'+(epic&&!es.total?T('Нет задач|No tasks'):shown+' / '+next)+(epic?' · '+(es.p?esc(es.p.title):T('Проект удалён|Project removed')):'')+' · +'+q.reward+' XP'+(relics[q.relic]?' · '+T(relics[q.relic]):'')+(q.repeat?' · '+T('Всего |Total ')+q.count*q.reward+' XP':'')+'</small></div></div>'+
+  (manual?'<div class="actions">'+(q.value?btn('questMinus','− 1',q.id,'small'):'')+(can&&(routine?q.value<q.target:q.repeat||!q.won)?btn('questPlus','+ 1',q.id,'small'):'')+'</div>':'')+'');
  }).join('');
  return card(title('Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут программирования за неделю.|Choose a goal and reward. Try 120 minutes of programming in one week.')),'customQuests');
 }
@@ -1330,23 +1399,50 @@ function treasure(h){
  return `<button class="relicCard ${h.talisman===i?'worn':''}" ${earned?'':'disabled'} data-a="talisman" data-id="${i}">${relicIcon(i,earned)}<strong>${T(name)}</strong><small>${custom?esc(custom.title)+' · '+T('Квест|Quest'):T(source)+' · '+n+' / '+(target*(Math.floor(n/target)+1))+unit}</small>${bar(custom?target:n%target,target)}${earned?chip(awardText(count),'ok'):''}<small>${h.talisman===i?T('Снять|Remove'):earned?T('Надеть|Equip'):T('Закрыто|Locked')}</small></button>`
  }).join('')||empty('Здесь пока нет предметов|No items yet'))+'</div>');
 }
+function statsPage(h){
+ const weekDay=new Date(at(today)).getDay(),late=weekDay===0||weekDay>=3;
+ const rows=h.stats.map((x,i)=>row('<strong>'+T(statDefs[i][1])+'</strong> '+chip(T('Ур. |Lv ')+x.level)+'<small>'+T(statDefs[i][2])+' · '+x.points+T(' очк.| pts')+'</small>'+bar(x.points-x.from,x.to-x.from)+(x.tired?'<small>'+T('Отдыхает, роста давно не было|Resting, no growth for a while')+'</small>':''),chip('+'+x.week+' '+T('за неделю|this week')))).join('');
+ const best=[...h.stats].sort((a,b)=>b.week-a.week)[0],quiet=h.stats.filter(x=>x.week===0&&x.points>0),tired=h.stats.filter(x=>x.tired);
+ const weekText=best.week>0?T('На этой неделе сильнее всего растёт характеристика |This week the strongest growth is in ')+'«'+statName(best.id)+'» (+'+best.week+').':T('На этой неделе записей пока нет.|No records this week yet.');
+ const quietText=late&&quiet.length?' '+T('Пока без роста |No growth yet in ')+quiet.map(x=>statName(x.id)).join(', ')+'.':'';
+ const dropped=h.stats.filter(x=>x.prev>0&&x.week===0&&late).map(x=>statName(x.id));
+ const prevText=dropped.length?' '+T('На прошлой неделе рост был у этих характеристик, а на этой нет. |Last week these grew but this week they did not. ')+dropped.join(', ')+'.':'';
+ return card(title('Характеристики героя|Hero attributes')+rows+'<small>'+T('Характеристики растут от записей в приложении и открывают особые предметы на вкладке «Снаряжение». Опыт они не меняют.|Attributes grow from records in the app and open special items in Equipment. They do not change XP.')+'</small>','stats')+
+  card(title('Итоги недели|Weekly review')+'<p>'+weekText+quietText+prevText+'</p>','statWeek')+
+  card(title('Равновесие|Balance')+(tired.length?tired.map(x=>row('<strong>'+statName(x.id)+'</strong><small>'+T('Последний рост | Last growth ')+x.last+'</small>',btn('restore',h.personal.some(q=>q.recovery===x.id&&(!q.due||q.due>=today))?'Открыть квест|View quest':'Квест восстановления|Recovery quest',x.id,'small'))).join('')+'<small>'+T('Это не штраф, а подсказка. Квест на две отметки в неделю поможет вернуть интерес.|This is a hint, not a penalty. A quest with two marks per week can bring the habit back.')+'</small>':'<p>'+T('Все характеристики в тонусе.|All attributes are in good shape.')+'</p>'),'statBalance');
+}
+function talentPage(h){
+ const t=h.talents;
+ const head=card(title('Древо талантов|Talent tree',chip('✦ '+T('Очков: |Points ')+t.points)+chip('+'+t.bonus+' XP'))+
+  '<p>'+T('За каждый уровень выше первого вы получаете одно очко. Талант повышает опыт из своей сферы на 10 процентов за ранг, всего три ранга. Второй талант школы открывается после двух очков в ней, третий после четырёх. Сбросить таланты можно бесплатно в любой момент.|Each level above the first gives one point. A talent raises XP from its area by 10 percent per rank, three ranks in all. The second talent of a school opens after two points in it, the third after four. You can reset talents for free at any time.')+'</p>'+
+  (t.spent?btn('talentReset','Сбросить таланты|Reset talents','','small'):''));
+ const trees=talentTree.map(b=>card(title(b.name,chip(t.branch[b.id]+' / 9'))+b.skills.map(([key,name,stream,what],j)=>{
+  const rank=t.ranks[key],need=j*2,open=t.branch[b.id]>=need,can=open&&rank<talentMax&&t.points>0;
+  const gain=Math.floor((h.talents.streams[stream]||0)*talentRate*rank);
+  return row('<strong>'+T(name)+'</strong> <span aria-label="'+rank+' / '+talentMax+'">'+'●'.repeat(rank)+'○'.repeat(talentMax-rank)+'</span><small>'+T(what)+' · '+(rank?'+'+(rank*10)+'% · +'+gain+' XP':T('+10% за ранг|+10% per rank'))+(open?'':' · '+T('нужно очков в школе: |points needed in school: ')+need)+'</small>',
+   rank>=talentMax?chip(T('Максимум|Max'),'ok'):can?btn('talent','Изучить|Learn',key,'small'):'');
+ }).join(''),'talentBranch'));
+ return head+trees.join('');
+}
 function questPage(){
  const h=heroData(),hasPic=hasPortrait(),tab=sub||'journey';
- const top=seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP',btn('new','Создать квест|New quest','quest','gold','add'))+
- tabs({journey:'Путь|Journey',skills:'Навыки и печати|Skills and seals',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ const top=seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add'))+
+ tabs({journey:'Путь|Journey',skills:'Навыки и печати|Skills and seals',...(classic?{}:{stats:'Характеристики|Attributes',talents:'Таланты|Talents'}),relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
  if(tab==='relics')return top+treasure(h);
+ if(tab==='stats')return top+statsPage(h);
+ if(tab==='talents')return top+talentPage(h);
  if(tab==='gear'||tab==='skills')return top+journeyExtras(h,tab);
- if(tab==='looks'&&!hasPic)return top+card(portraitPicker());
- if(tab==='looks')return top+card(title('Образы героини|Heroine outfits',chip(unlockAt.filter(l=>h.level>=l).length+' / 15'))+'<p>'+T('Новый образ открывается каждые пять уровней. До следующего открытия можно носить любой доступный образ.|A new outfit unlocks every five levels. Choose any available look until the next unlock.')+'</p>'+
+ if(tab==='looks'&&!hasPic)return top+card(portraitPicker()+appearance());
+ if(tab==='looks')return top+card(appearance()+title('Образы героини|Heroine outfits',chip(unlockAt.filter(l=>h.level>=l).length+' / 15'))+'<p>'+T('Новый образ открывается каждые пять уровней. До следующего открытия можно носить любой доступный образ.|A new outfit unlocks every five levels. Choose any available look until the next unlock.')+'</p>'+
  '<div class="grid gear">'+outfits.map((v,i)=>`<button data-a="equip" data-id="${i}" class="${i===h.look?'worn':''}" ${h.level<unlockAt[i]?'disabled':''}>${portrait(i)}<strong>${T(v)}</strong><small>${h.level<unlockAt[i]?T('С уровня |Level ')+unlockAt[i]:h.look===i?T('Надето|Equipped'):T('Надеть|Equip')}</small></button>`).join('')+'</div>');
  const profile=card((hasPic?regalia(h):portraitPicker())+title(T(outfits[h.look]),chip(T('Ур. |Lv ')+h.level))+bar(h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))+
  '<small>'+(threshold(h.level+1)-h.xp)+T(' XP до следующего уровня| XP to level up')+'</small>'+
- (h.talisman>=0?'<p>'+T('Талисман · |Keepsake · ')+T(relics[h.talisman])+'</p>':''),'profile');
+ (classic?'':'<p>'+chip('✦ '+h.gold+T(' золота| gold'))+'</p>')+(h.talisman>=0?'<p>'+T('Талисман · |Keepsake · ')+T(relics[h.talisman])+'</p>':''),'profile');
  const badges=card(title('Повторяемые достижения|Recurring milestones',chip(h.earned.length+' / '+h.quests.length))+h.quests.map(([mark,s,v,n,t])=>{
   const count=rewardCount(v,n,true);
   return row('<strong>'+mark+'  '+T(s)+'</strong>'+bar(v%n,n)+'<small>'+T(t)+' · +25 XP · '+v+' / '+(count+1)*n+'</small>',chip(awardText(count),count?'ok':''));
  }).join(''));
- return top+pair(profile,'<div class="questColumn">'+customQuests(h)+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. Каждое повторное достижение даёт 25 XP, а повторяемый личный квест даёт выбранное число XP за каждую полную цель. Отмена пересчитывает награды. Образ меняется через каждые пять уровней с 1-го по 71-й. Уровни продолжаются без ограничения.|Tasks and active days earn 10 XP each. Subtasks, journal days and each 15 minutes of study earn 5 XP. A book earns 30 XP. Each recurring milestone awards 25 XP and each full cycle of a repeatable personal quest earns its chosen XP. Undo recalculates rewards. Outfits change every five levels from 1 to 71. Levels continue indefinitely.')+'</p>'+(hasPic?portraitPicker():'')+'</details>');
+ return top+pair(profile,'<div class="questColumn">'+customQuests(h)+(classic?'':streakCard(h))+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. Каждое повторное достижение даёт 25 XP, а повторяемый личный квест даёт выбранное число XP за каждую полную цель. Отмена пересчитывает награды. Образ меняется через каждые пять уровней с 1-го по 71-й. Уровни продолжаются без ограничения.|Tasks and active days earn 10 XP each. Subtasks, journal days and each 15 minutes of study earn 5 XP. A book earns 30 XP. Each recurring milestone awards 25 XP and each full cycle of a repeatable personal quest earns its chosen XP. Undo recalculates rewards. Outfits change every five levels from 1 to 71. Levels continue indefinitely.')+'</p>'+(hasPic?portraitPicker():'')+(!classic&&validSheet('silverPortrait')?'<label>MyElf-Silver.png<input type="file" id="silverFile" accept="image/png,image/jpeg"></label>'+btn('delete','Удалить серебряный лист|Remove silver sheet','silverPortrait','small'):'')+'</details>');
 }
 
 const stickers=['','🐉','📚','🗝️','🦉','🧙‍♀️','🌙','⚔️','🪶','🔮','🧭','🪄','🌿','⭐','🐾','🫖','🧝🏻‍♀️','🏰','🕯️'];
@@ -1531,11 +1627,38 @@ const unlockAt=seq(15).map(i=>1+5*i);
 const threshold=l=>100*(l-1)+5*(l-1)*(l-2)/2;
 function journeyLevel(xp){return 1+Math.floor((Math.sqrt(195*195+40*xp)-195)/10)}
 const skillNames=['Дела|Tasks','Наука|Research','Чтение|Books','Движение|Movement','Программирование|Programming','Языки|Languages','Дневник|Journal','Отдых|Leisure'];
+// Five attributes grow from existing records. They never add XP, so levels stay well defined.
+const statDefs=[
+ ['mind','Интеллект|Intellect','Наука, чтение, программирование и языки|Research, reading, programming and languages'],
+ ['body','Стойкость|Endurance','Движение и спорт|Movement and sport'],
+ ['wisdom','Мудрость|Wisdom','Дневник и отдых|Journal and rest'],
+ ['charm','Харизма|Charisma','Занятия, лекции и встречи|Classes, lectures and meetings'],
+ ['will','Воля|Willpower','Дела, подзадачи и недельные квесты|Tasks, subtasks and weekly quests']
+];
+const statPoints=(sk,ev,extra)=>[sk[1]*3+sk[2]*4+Math.floor(sk[4]/30)*2+Math.floor(sk[5]/30)*2,sk[3]*4,sk[6]*4+Math.floor(sk[7]/60),ev*3,sk[0]*2+extra].map(Math.floor);
+const statNeed=l=>5*l*(l-1),statLevel=p=>Math.floor((1+Math.sqrt(1+p/1.25))/2);
+const statName=id=>T(statDefs.find(d=>d[0]===id)[1]);
+// Items that also open when an attribute reaches a level, even before the hero level.
+const statGates={'weapon:2':['body',3],'weapon:3':['body',5],'weapon:4':['mind',5],'weapon:5':['will',6],'weapon:8':['will',9],'weapon:10':['wisdom',10],
+ 'charm:1':['mind',3],'charm:3':['will',4],'charm:5':['charm',8],'charm:8':['wisdom',6],'charm:9':['mind',10],
+ 'friend:1':['mind',4],'friend:3':['body',4],'friend:5':['charm',5],'friend:7':['wisdom',5],'friend:8':['will',8],'friend:11':['body',12],
+ 'scene:6':['charm',4],'scene:7':['mind',6],'scene:8':['wisdom',6],'scene:9':['body',4]};
+const streakSteps=[[3,15],[7,40],[14,80],[30,200],[60,400],[100,800]];
+function streakCard(h){
+ const s=h.chronicle.streak,next=streakSteps.find(([n])=>n>s.current);
+ return card(title('Серия дней|Day streak',chip('✦ '+s.current+T(' дн.| days')))+
+  bar(s.current,next?next[0]:Math.max(1,s.current))+
+  '<small>'+(next?T('До следующей награды ещё |Until the next reward ')+(next[0]-s.current)+T(' дн. · +| days · +')+next[1]+' XP':T('В этой серии получены все награды|Every reward reached in this streak'))+' · '+T('Рекорд |Best ')+s.best+T(' дн.| days')+'</small>'+
+  streakSteps.map(([n,xp],i)=>row('<strong>'+n+T(' дн. подряд| days in a row')+'</strong>',chip(awardText(s.hits[i]),s.hits[i]?'ok':'')+chip('+'+xp+' XP'))).join('')+
+  '<p>'+T('День идёт в серию, если в нём есть любая запись. Это выполненная задача или подзадача, учёба, чтение, движение, заметка в дневнике, время в таймере или отметка ежедневного квеста. Если сегодня записей ещё нет, серия не прерывается до конца дня. Каждая достигнутая отметка серии даёт опыт один раз за серию.|A day counts if it has any record. That means a finished task or subtask, study, reading, movement, a journal note, tracked time or a daily quest mark. If nothing is recorded today yet, the streak holds until the day ends. Each milestone pays XP once per streak.')+'</p>','streakCard');
+}
 function chronicle(){
- const weeks=new Map(),months=new Map(),skill=skillNames.map(()=>0),week=monday(today);
+ const weeks=new Map(),months=new Map(),skill=skillNames.map(()=>0),days=new Map(),week=monday(today),active=new Set();
  function score(d,i,n){
   if(!d||d>today||!n||!/^\d{4}-\d\d-\d\d$/.test(d))return;
+  active.add(d);
   const w=monday(d),month=d.slice(0,7);if(!weeks.has(w))weeks.set(w,skillNames.map(()=>0));weeks.get(w)[i]+=n;skill[i]+=n;
+  if(!days.has(d))days.set(d,skillNames.map(()=>0));days.get(d)[i]+=n;
   if(!months.has(month))months.set(month,new Set());months.get(month).add(i);
  }
  for(const t of tasks.filter(t=>t.status==='done'))score(t.completedDay,isResearch(get(t.project))?1:0,1);
@@ -1550,13 +1673,60 @@ function chronicle(){
     score(d,idx,(Math.min(seg.end,at(shift(d,1)))-Math.max(seg.start,at(d)))/min);
   }
  }
+ const sportDays=new Set(),sportIds=new Set(categories.filter(c=>categoryArea(c)==='health').map(c=>c.id));
+ for(const l of logs)if(l.end>l.start){
+  for(let d=date(l.start),n=0;at(d)<l.end&&n<3660;d=shift(d,1),n++){
+   active.add(d);if(sportIds.has(l.cat))sportDays.add(d);
+  }
+ }
+ // Past work events (classes, lectures, consultations) feed Charisma.
+ const eventsByDay=new Map();
+ for(const e of (agenda||[]))if(e.work&&!e.allDay&&(e.end||e.start)<=Date.now()){
+  const d=date(e.start);eventsByDay.set(d,(eventsByDay.get(d)||0)+1);active.add(d);
+ }
+ for(const q of all('quest'))if(q.cadence==='day')for(const d of routineDone(q))if(d<=today)active.add(d);
+ const runs=[];let run=[];
+ for(const d of [...active].sort()){if(run.length&&shift(run.at(-1),1)===d)run.push(d);else{if(run.length)runs.push(run);run=[d]}}
+ if(run.length)runs.push(run);
+ const lastRun=runs.at(-1),streak={
+  current:lastRun&&[today,shift(today,-1)].includes(lastRun.at(-1))?lastRun.length:0,
+  best:Math.max(0,...runs.map(r=>r.length)),
+  hits:streakSteps.map(([n])=>runs.filter(r=>r.length>=n).length),
+  bonus:runs.reduce((t,r)=>t+streakSteps.reduce((a,[n,xp])=>a+(r.length>=n?xp:0),0),0)
+ };
  const targetsFor=w=>[4,1,2,3,30,40,2,60].map((v,i)=>v+(Math.floor(at(w,'12:00')/(7*86400000))+i)%3*Math.ceil(v*.25));
  const weekly=weeks.get(week)||skillNames.map(()=>0),weeklyTargets=targetsFor(week);
  const times=skillNames.map(()=>0);
  for(const [w,r] of weeks){const goals=targetsFor(w);r.forEach((v,i)=>{if(v>=goals[i])times[i]++})}
  const wins=times.reduce((a,b)=>a+b,0);
  const seals=[...months].filter(([,set])=>set.size>=4).map(([m])=>m).sort();
- return {weekly,weeklyTargets,skill,seals,wins,times,months,bonus:wins*20+seals.length*80};
+ // Count point changes on the day the threshold was crossed, including across week boundaries.
+ const blank=()=>statDefs.map(()=>0),stats={total:blank(),week:blank(),prev:blank(),last:statDefs.map(()=>'')};
+ const runningSkills=skillNames.map(()=>0),monthSkills=new Set();
+ let w,month,totals,limits,ev=0,extra=0;
+ const previous=shift(week,-7);
+ for(const d of [...new Set([...days.keys(),...eventsByDay.keys(),...sportDays])].sort()){
+  const key=monday(d);
+  if(w!==key){w=key;totals=skillNames.map(()=>0);limits=targetsFor(w)}
+  if(month!==d.slice(0,7)){month=d.slice(0,7);monthSkills.clear()}
+  (days.get(d)||[]).forEach((value,i)=>{
+   if(!value)return;
+   if(!monthSkills.has(i)&&monthSkills.size===3)extra+=10;
+   monthSkills.add(i);
+   if(totals[i]<limits[i]&&totals[i]+value>=limits[i])extra+=3;
+   totals[i]+=value;runningSkills[i]+=value;
+  });
+  if(sportDays.has(d)&&!days.get(d)?.[3])runningSkills[3]++;
+  ev+=eventsByDay.get(d)||0;
+  const next=statPoints(runningSkills,ev,extra);
+  next.forEach((v,i)=>{
+   const gain=v-stats.total[i];if(gain>0)stats.last[i]=d;
+   if(w===week)stats.week[i]+=gain;
+   if(w===previous)stats.prev[i]+=gain;
+  });
+  stats.total=next;
+ }
+ return {weekly,weeklyTargets,skill,seals,wins,times,months,streak,stats,bonus:wins*20+seals.length*80+(classic?0:streak.bonus)};
 }
 const gearMap={
  weapon:['Перо|Quill','Кинжал|Dagger','Лук|Bow','Меч|Sword','Посох|Staff','Клинки|Blades','Копьё зари|Dawn spear','Серп луны|Moonsickle','Арбалет|Crossbow','Молот рун|Rune hammer','Звёздный жезл|Star wand','Клинок дракона|Dragonblade'],
@@ -1571,10 +1741,16 @@ function artifactLevel(slot,index){
  if(!Number.isInteger(index)||index<1||index>11||!Number.isInteger(slot)||slot<0||slot>3)return Infinity;
  return [2,3,4,6,8,10,13,15,17,20,22,25,28,31,34,37,40,44,47,50][(index-1)*4+slot]??(51+(index-6)*4+slot);
 }
+// Gold equals half of earned XP minus purchases. Only stored data is the list of bought items.
+function itemPrice(key){
+ if(typeof key!=='string'||!/^(weapon|charm|friend|scene):([1-9]|1[01])$/.test(key))return 0;
+ const [k,j]=key.split(':'),i=Object.keys(slots).indexOf(k),l=artifactLevel(i,/^\d+$/.test(j||'')?+j:-1);
+ return Number.isFinite(l)&&l>1?l*30:0;
+}
 function loadout(h){
  return Object.fromEntries(Object.keys(gearMap).map((k,i)=>{
   const selected=get('gear')?.[k]||0;
-  return [k,artifactLevel(i,selected)<=h.level?selected:0];
+  return [k,artifactLevel(i,selected)<=h.level||h.open.includes(k+':'+selected)?selected:0];
  }));
 }
 function regalia(h){
@@ -1583,8 +1759,8 @@ function regalia(h){
 }
 function journeyExtras(h,tab){
  const c=h.chronicle,v=loadout(h),w=monday(today),m=today.slice(0,7);
- if(tab==='gear')return card(title('Артефакты и спутники|Artifacts and companions')+`<div class="pair">${Object.keys(slots).map((k,i)=>`<div><strong>${T(slots[k])}</strong><div class="tabs">${gearMap[k].map((name,j)=>{
- const l=artifactLevel(i,j);return `<button data-a="artifact" data-id="${k}" data-index="${j}" class="equipmentOption ${v[k]===j?'selected':''}" ${h.level<l?'disabled':''}>${k==='scene'?'<i class="frameSample tone'+j+'"></i>':marks[k][j]} ${T(name)} ${h.level<l?'· '+T('ур. |Lv ')+l:''}</button>`}).join('')}</div></div>`).join('')}</div><small>${T('Образы меняют портрет целиком. Дополнительные предметы видны на рамке героини.|Outfits change the full portrait. Additional items appear on its frame.')}</small>`);
+ if(tab==='gear')return card(title('Артефакты и спутники|Artifacts and companions',classic?'':chip('✦ '+h.gold+T(' золота| gold')))+`<div class="pair">${Object.keys(slots).map((k,i)=>`<div><strong>${T(slots[k])}</strong><div class="tabs">${gearMap[k].map((name,j)=>{
+ const l=artifactLevel(i,j),own=h.level>=l||h.open.includes(k+':'+j),gate=!classic&&statGates[k+':'+j],cost=itemPrice(k+':'+j);return `<div class="shopItem"><button data-a="artifact" data-id="${k}" data-index="${j}" class="equipmentOption ${v[k]===j?'selected':''}" ${own?'':'disabled'}>${k==='scene'?'<i class="frameSample tone'+j+'"></i>':marks[k][j]} ${T(name)} ${own?'':'· '+T('ур. |Lv ')+l+(gate?' · '+statName(gate[0])+' '+gate[1]:'')}</button>${own||classic?'':'<button class="small" type="button" data-a="buy" data-id="'+k+':'+j+'" '+(cost>h.gold?'disabled':'')+'>'+T('Купить|Buy')+' · ✦ '+cost+'</button>'}</div>`}).join('')}</div></div>`).join('')}</div><small>${classic?'':T('Образы меняют портрет целиком. Дополнительные предметы видны на рамке героини. Доступное золото равно половине XP за вычетом покупок. Предмет стоит 30 золота за каждый требуемый уровень. Покупки сохраняются при уменьшении XP.|Outfits change the full portrait. Additional items appear on its frame. Available gold is half your XP minus purchases. Each required level costs 30 gold. Purchases stay unlocked if XP decreases.')}</small>`);
  return card(title('Квесты недели · навыки|Weekly quests · skills',chip(dstr(w)+' – '+dstr(shift(w,6))))+
  `<div class="pair">${skillNames.map((s,i)=>{
  const time=[4,5,7].includes(i),unit=time?T(' мин| min'):[2,3,6].includes(i)?T(' дн.| days'):T(' дел| tasks');
@@ -1627,14 +1803,46 @@ function action(a,k,el){
  case 'undoDrink':change(remove(r));return;
  case 'limits':openForm({id:'limits',kind:'limits',...get('limits')});return;
  case 'questPlus':case 'questMinus':{
-  if(r.kind!=='quest'||r.metric!=='manual')return;
+  if(!r||r.kind!=='quest'||r.metric!=='manual'||r.cadence==='epic')return;
+  if(date()!==today){render();return}
   if(a==='questPlus'&&(r.begin>today||r.due&&r.due<today))return;
+  if(r.cadence==='day'||r.cadence==='week'){
+   const key=periodKey(r.cadence),cur=routineValue(r),next=Math.max(0,Math.min(r.target,cur+(a==='questPlus'?1:-1)));
+   const log=routineDone(r).filter(x=>x!==key);
+   if(next>=r.target)log.push(key);
+   if(next>=r.target&&cur<r.target)toast(T('Квест выполнен · +|Quest completed · +')+r.reward+' XP');
+   change({...r,pos:next,posKey:key,log});return;
+  }
   const pos=Math.max(0,Math.min(r.repeat?10000000:r.target,(r.pos||0)+(a==='questPlus'?1:-1)));
   if(pos>0&&pos%r.target===0&&pos>(r.pos||0))toast(T('Квест выполнен · +|Quest completed · +')+r.reward+' XP');
   change({...r,pos});return}
+ case 'appearance':if(!classic&&validSheet('portrait')&&validSheet('silverPortrait'))change({...get('gear'),kind:'gear',id:'gear',silver:k==='silver'});return;
+ case 'classic':classic=!classic;prefsStore.setItem('dl.quests',classic?'classic':'full');sub='';break;
+ case 'restore':{
+  const x=statDefs.find(d=>d[0]===k);if(!x)return;
+  if(all('quest').some(q=>q.recovery===k&&(!q.due||q.due>=today))){sub='journey';break}
+  change({id:id(),kind:'quest',recovery:k,title:T('Вернуть форму · |Back in shape · ')+T(x[1]),metric:'manual',cadence:'week',target:2,reward:20,repeat:true,begin:today,due:'',pos:0,posKey:periodKey('week'),log:[],relic:''});
+  toast(T('Квест добавлен на вкладке «Путь»|Quest added on the Journey tab'));return}
+ case 'talent':{
+  const h=heroData(),t=h.talents;
+  const idx=talentTree.map(b=>b.skills.findIndex(x=>x[0]===k)).findIndex(j=>j>=0);
+  if(idx<0)return;
+  const b=talentTree[idx],j=b.skills.findIndex(x=>x[0]===k);
+  if(t.points<1||t.ranks[k]>=talentMax||t.branch[b.id]<j*2)return;
+  change({...get('talents'),id:'talents',kind:'talents',ranks:{...t.ranks,[k]:t.ranks[k]+1}});
+  toast(T('Талант изучен|Talent learned'));return}
+ case 'talentReset':if(get('talents')&&confirm(T('Сбросить таланты? Бонусный опыт, уровень и золото пересчитаются. Покупки сохранятся.|Reset talents? Bonus XP, level and gold will be recalculated. Purchases are kept.')))change({...get('talents'),id:'talents',kind:'talents',ranks:{}});return;
+ case 'buy':{
+  const h=heroData(),cost=itemPrice(k);
+  const [slot,index]=k.split(':');
+  if(classic||!cost||h.open.includes(k)||h.level>=artifactLevel(Object.keys(slots).indexOf(slot),+index))return;
+  if(h.gold<cost){toast('Не хватает золота|Not enough gold');return}
+  if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+T(gearMap[slot][+index])))return;
+  change({...get('wallet'),id:'wallet',kind:'wallet',bought:[...h.bought,k]});
+  toast(T('Куплено за |Bought for ')+cost+T(' золота| gold'));return}
  case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',talisman:h.talisman===+k?-1:+k});return}
  case 'equip':if(heroData().level>=unlockAt[+k])change({...get('gear'),kind:'gear',id:'gear',look15:+k,lookTier:Math.min(14,Math.floor((heroData().level-1)/5))});return;
- case 'artifact':{const j=+el.dataset.index;if(Object.hasOwn(slots,k)&&heroData().level>=artifactLevel(Object.keys(slots).indexOf(k),j))change({...get('gear'),id:'gear',kind:'gear',[k]:j});return}
+ case 'artifact':{const j=+el.dataset.index;if(Object.hasOwn(slots,k)&&(heroData().level>=artifactLevel(Object.keys(slots).indexOf(k),j)||heroData().open.includes(k+':'+j)))change({...get('gear'),id:'gear',kind:'gear',[k]:j});return}
  case 'vault':sealedScreen();return;
  case 'lock':lock();return;
  case 'secretNew':editSecret(-1);return;
@@ -1740,7 +1948,7 @@ function action(a,k,el){
  case 'exception':modal.close();change({id:'ex_'+k,kind:'exception',work:!r.work});return;
  case 'bridge':download('Dayline-Mac.json',{projectId:DAYLINE.firebase.projectId,apiKey:DAYLINE.firebase.apiKey,owner:DAYLINE.owner});return;
  case 'unlink':if(confirm(T('Сначала остановите Bridge. Удалить копии событий из Dayline?|Stop Bridge first. Remove imported events from Dayline?')))change(...all('icloud').map(remove));return;
- case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'))});return;
+ case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents'))});return;
  case 'print':window.print();return;
  }
  render();
@@ -1753,24 +1961,28 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const x=e.target;
+ if(x.name==='cadence'||x.name==='metric')syncQuestFields(x.form);
  if(x.name==='seasonMode'){seasonChoice=x.value;prefsStore.setItem('dl.season',x.value);render();return}
  if(x.name==='type'&&$('#episodeFields'))filmFields(x.value);
  if(x.name==='statsDate'&&x.value){anchor=x.type==='month'?x.value+'-01':x.value;render();return}
  if(x.name==='statsYear'){anchor=x.value+'-01-01';render();return}
  if(x.id==='fitnessDate'&&x.value&&x.value<=today){fitDate=x.value;render();return}
- if(x.id==='elfFile'&&x.files[0]){
+ if(['elfFile','silverFile'].includes(x.id)&&x.files[0]){
+  const silver=x.id==='silverFile',key=silver?'silverPortrait':'portrait';
+  if(get(key)&&!confirm(T('Заменить этот лист образов? Второй лист сохранится.|Replace this outfit sheet? The other sheet will be kept.'))){x.value='';return}
   try{
    const file=x.files[0];if(file.size>15e6)throw Error();
    const picture=await imageData(file,1500),probe=new Image();probe.src=picture;await probe.decode();
-   if(Math.abs(probe.width/probe.height-1)>.02)throw Error();
+   if(Math.abs(probe.width/probe.height-1)>.02||silver&&Math.min(probe.width,probe.height)<1254)throw Error();
    let safe=picture;
    for(const size of [1150,1000,850]){
     if(safe.length<=870000)break;
     safe=await imageData(file,size);
    }
    if(!safe||safe.length>870000)throw Error();
-   change({id:'portrait',kind:'portrait',picture:safe,count:15});
-  }catch{toast('Выберите квадратный файл MyElf.png с 15 образами.|Select the square MyElf.png with 15 outfits.')}return;
+   if(!ready||!x.isConnected)return;
+   change({id:key,kind:'portrait',picture:safe,count:15});
+  }catch{toast('Нужен квадратный лист из 15 образов до 15 МБ. Для второго листа минимум 1254 × 1254.|Choose a square 15-outfit sheet up to 15 MB. The second sheet must be at least 1254 × 1254.')}return;
  }
  if(x.id==='restoreVault'&&x.files[0]&&!get('vault')){
   try{const o=JSON.parse(await x.files[0].text());if(o.v!==1||o.id!=='vault'||o.kind!=='sealed'||![o.iv,o.data,o.salt].every(k=>typeof k==='string'&&/^[a-z0-9+/=]+$/i.test(k)))throw Error();
