@@ -2,28 +2,57 @@
 const Cloud=(()=>{
  let auth,A,F,db,stop,uid,base,epoch=0;
  const config=window.DAYLINE;
- async function connect(){
-  if(auth)return;
+ let connecting,unwatch;
+ function connect(){
+  if(!connecting)connecting=initialize().catch(e=>{connecting=null;throw e});
+  return connecting;
+ }
+ async function initialize(){
   const url='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
   const [App,Auth,Fire]=await Promise.all(['app','auth','firestore'].map(name=>import(url+name+'.js')));
   const app=App.initializeApp(config.firebase);
   A=Auth;F=Fire;db=F.getFirestore(app);
-  auth=A.initializeAuth(app,{persistence:A.inMemoryPersistence});
+  auth=A.initializeAuth(app,{persistence:[A.indexedDBLocalPersistence,A.browserLocalPersistence,A.inMemoryPersistence].filter(Boolean)});
+  await auth.authStateReady?.();
  }
- async function signin(email,password,onData,onError){
+ function detach(){
+  epoch++;stop?.();unwatch?.();stop=unwatch=base=null;
+ }
+ async function restore(onData,onError,onExit){
   await connect();
+  if(!auth.currentUser)return false;
+  return attach(auth.currentUser,onData,onError,onExit);
+ }
+ async function signin(email,password,onData,onError,remember=false,onExit){
+  await connect();
+  if(A.setPersistence)await A.setPersistence(auth,remember?A.browserLocalPersistence:A.inMemoryPersistence);
   const user=(await A.signInWithEmailAndPassword(auth,email,password)).user;
+  return attach(user,onData,onError,onExit);
+ }
+ async function attach(user,onData,onError,onExit){
+  detach();
   if(user.uid!==config.owner){await A.signOut(auth);throw Error('owner')}
   uid=user.uid;
-  const run=++epoch;
+  const run=epoch,cache=new Map();
+  let initial=true;
   base=F.collection(db,'users',uid,'items');
+  unwatch=A.onAuthStateChanged?.(auth,next=>{
+   if(run===epoch&&next?.uid!==uid){detach();onExit?.()}
+  });
   stop=F.onSnapshot(base,{includeMetadataChanges:true},snap=>{
    if(run!==epoch)return;
    try{
-    const rows=snap.docs.map(d=>({...JSON.parse(d.data().body),id:d.id}));
-    onData(rows,snap.metadata.hasPendingWrites?'saving':snap.metadata.fromCache?'offline':'saved');
-   }catch(e){onError(e)}
-  },onError);
+    const changes=snap.docChanges?.()||snap.docs.map(doc=>({doc,type:'added'}));
+    for(const {doc,type} of changes){
+     if(type==='removed')cache.delete(doc.id);
+     else cache.set(doc.id,{...JSON.parse(doc.data().body),id:doc.id});
+    }
+    const state=snap.metadata.hasPendingWrites?'saving':snap.metadata.fromCache?'offline':'saved';
+    onData(initial||changes.length?[...cache.values()]:null,state,changes.map(c=>c.doc.id));
+    initial=false;
+   }catch(e){if(run===epoch)onError(e)}
+  },e=>{if(run===epoch)onError(e)});
+  return true;
  }
  async function save(rows){
   if(!base)throw Error('unauthorized');
@@ -41,6 +70,6 @@ const Cloud=(()=>{
   await batch.commit();
  }
  async function reset(email){await connect();await A.sendPasswordResetEmail(auth,email)}
- async function out(){epoch++;stop?.();base=null;if(auth)await A.signOut(auth)}
- return {signin,save,reset,out};
+ async function out(){detach();if(auth)await A.signOut(auth)}
+ return {restore,signin,save,reset,out};
 })();

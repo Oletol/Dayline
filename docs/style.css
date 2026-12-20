@@ -368,3 +368,75 @@ main:has(.chapter) .bar i{background:linear-gradient(90deg,var(--pine),#ceaa68)}
 }
 .still .runes,.still .chalice span{animation:none;transition:none}.still .runes{display:none}
 @media(prefers-reduced-motion:reduce){.runes{display:none}.chalice span{transition:none}}
+
+/* Edition V · a week in color */
+.lifeGrid{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);align-items:center;gap:clamp(14px,3vw,48px);margin:18px auto}
+.lifeWheel{display:block;width:100%;height:auto;max-width:620px;margin:auto;stroke:none;font-family:system-ui,sans-serif}
+.lifeWheel g:hover path:first-of-type{opacity:1}
+.axisKey{display:grid;grid-template-columns:10px minmax(0,1fr);align-items:center;gap:1px 9px;overflow-wrap:anywhere}
+.axisKey i{grid-row:span 2;width:9px;height:9px;border-radius:50%}
+.lifeGrid .actions b{min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+.lifeGrid .item{padding:10px 0}
+.lifeGrid .item:first-child{border-top:0}
+.lifeGrid .chip{padding:5px 9px;text-align:center;white-space:normal}
+.item:has(.task){flex-wrap:wrap}
+.item:has(.task)>.grow{flex:1 1 200px}
+.item:has(.task)>.actions{max-width:100%;margin-left:auto}
+.item .taskDelete{color:var(--rose);background:none;border-color:transparent}
+.item .taskDelete:hover{border-color:currentColor}
+.task>div{min-width:0;overflow-wrap:anywhere}
+.task .text{word-break:normal;overflow-wrap:anywhere}
+.folderLink{display:inline-block;padding:9px 16px;font-size:14px;border:1px solid currentColor;border-radius:22px;color:inherit;text-decoration:none}
+.driveFile .actions{max-width:100%}
+.driveFile .item{flex-wrap:wrap}
+.driveFile a{font-size:13px;color:var(--accent)}
+.driveFrame iframe{border:0;width:100%;height:clamp(250px,48vh,520px);border-radius:14px;background:var(--soft)}
+.sound .driveFrame iframe{height:180px}
+.driveFrame:not(:empty){padding-bottom:18px}
+@media(max-width:900px){.lifeGrid{grid-template-columns:minmax(0,1fr)}.lifeWheel{max-width:525px}}
+@media(max-width:540px){.lifeWheel{width:calc(100% + 24px);margin-inline:-12px}.lifeGrid .actions{gap:4px}.lifeGrid .chip{font-size:11px}.lifeGrid strong{font-size:13px}.lifeGrid .item>.actions{max-width:45%}.item:has(.task)>.actions{gap:4px}.taskDelete,.item button[data-a=taskTime]{padding:7px 9px}}
+
+/* The diary uses a warm paper palette and hairline rules. */
+[data-section=health] .well{--rim:color-mix(in srgb,var(--gold) 28%,transparent);--wash:color-mix(in srgb,var(--paper) 62%,transparent);--petal:color-mix(in srgb,var(--accent) 7%,var(--paper));--serif:'Bodoni 72','Iowan Old Style',Georgia,serif}
+[data-section=health] .well>.line.page{border:0;background:transparent;padding:4px 0 15px;border-bottom:1px solid var(--rim);border-radius:0;flex-wrap:wrap;gap:10px}
+[data-section=health] .well .card{position:relative;background:linear-gradient(130deg,var(--wash),transparent 75%),color-mix(in srgb,var(--paper) 88%,transparent);border:1px solid var(--rim);border-radius:24px 8px;box-shadow:0 10px 30px #56311d06}
+.well .card>.heading{border-bottom:1px solid var(--rim);padding-bottom:12px}
+.well .heading h2{font:italic 26px/1.18 var(--serif)}
+.well .entry{border:none;border-radius:0;background:transparent;margin:0;padding:16px 0}
+.well .entry+.entry{border-top:1px solid var(--rim)}
+.well .entry .serif{font:italic 21px var(--serif)}
+.well .entry .bar,.well .bar,main .bar{height:3px}
+.well .entry .actions{gap:9px}
+.well .entry .actions button,.well .tabs button,.well button.small,.well .actions button{font-weight:450;border-radius:24px;border-color:var(--rim)}
+.well .tabs button:not(.selected){background:var(--wash);color:var(--ink)}
+.well .tabs button:hover{border-color:var(--accent)}
+[data-section=health] .well table td .mark{border-radius:50%;border:1px solid var(--rim);width:32px;height:32px;padding:0;font:14px Georgia;background:var(--wash)}
+[data-section=health] .well .mark.yes,[data-section=health] .well .entry .yes{color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--paper))!important}
+[data-section=health] .well .mark.no,[data-section=health] .well .entry .no{color:var(--accent);background:var(--petal)!important}
+.well .numbers>div{background:var(--wash);border:1px solid var(--rim);border-radius:18px 6px}
+.well .numbers :is(b,strong){font:normal clamp(21px,2.4vw,31px)/1.3 var(--serif);color:var(--accent)}
+.well .plot{border-radius:16px;background:var(--wash);padding:10px 3px}
+.well .plot path:not([fill=none]){stroke-width:.7}
+.well .plot .lastWeight{filter:drop-shadow(0 1px 4px #dca34066)}
+.slopeKey{display:flex;flex-wrap:wrap;justify-content:center;gap:7px 22px;margin-top:8px}
+.slopeKey small:not(:last-child)::before{content:"";display:inline-block;width:25px;border-top:1.5px solid #bf7084;vertical-align:middle;margin-right:6px}
+.slopeKey small:nth-child(2)::before{border-top-style:dashed}
+.slopeKey small:last-child{color:var(--gold)}
+@media(max-width:600px){.well .heading h2{font-size:22px}.well .tabs button{padding:7px 10px}.well .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.well .plot svg{min-width:0}.well .plot text{font-size:19px}.well .plot text[text-anchor=middle]:nth-of-type(even){display:none}.well .plot path[fill=none]{stroke-width:2.6}}
+
+/* Keep the weather outside the app root so that saving doesn't restart it. */
+#fall{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;user-select:none;contain:strict}
+#fall i{display:block;position:absolute;pointer-events:none;width:var(--s);height:var(--s)}
+#fall .flake{animation:gardenFall var(--time) linear infinite;color:#fff;font:normal var(--s)/1 Georgia;text-shadow:0 0 2px #7298cb,0 0 4px #bfdeff}
+[data-season=winter] #fall .flake:empty{border-radius:50%;background:#fff;box-shadow:0 0 4px #92bbe8;width:4px;height:4px}
+[data-season=spring] #fall .flake{background:linear-gradient(40deg,#c97389,#ffdcdd);border-radius:80% 8% 75% 40%;height:calc(var(--s)*1.5)}
+[data-season=autumn] #fall .flake{background:linear-gradient(45deg,#a54729,#efae42 60%,#ffe4a3);border-radius:0 100%;height:calc(var(--s)*1.6)}
+[data-season=summer] #fall .flake{width:4px;height:4px;background:#ffe497;border-radius:50%;box-shadow:0 0 9px 2px #efb53d99;animation-direction:reverse}
+#fall .glint,html:not(.still) main .card>.heading h2::after{content:"";display:inline-block;vertical-align:middle;background:linear-gradient(130deg,#d6a449,#fff9cf 48%,#de9c35);clip-path:polygon(50% 0,55% 40%,64% 46%,100% 50%,64% 54%,55% 60%,50% 100%,45% 60%,36% 54%,0 50%,36% 46%,45% 40%);animation:glint var(--time,6s) ease-in-out infinite}
+#fall .glint{height:calc(var(--s)*1.6)}
+html:not(.still) main .card>.heading h2::after{width:10px;height:16px;margin-left:10px;animation-delay:-2.3s}
+html:not(.still) main .card:nth-child(odd)>.heading h2::after{animation-delay:-4s;--time:7s}
+@keyframes gardenFall{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}10%,85%{opacity:.63}40%{transform:translate3d(var(--wind),44vh,0) rotate(145deg)}100%{transform:translate3d(calc(var(--wind)*-.7),110vh,0) rotate(360deg);opacity:0}}
+@keyframes glint{0%,55%,100%{opacity:0;transform:scale(.3)}68%,81%{opacity:1;transform:scale(1.08)}75%{opacity:.3;transform:scale(.6)}}
+@media(max-width:600px){#fall i:nth-child(even){display:none}}
+@media(prefers-reduced-motion:reduce),print{#fall,html:not(.still) main .card>.heading h2::after{display:none!important}}

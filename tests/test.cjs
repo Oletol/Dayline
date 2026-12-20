@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -347,4 +347,90 @@ test('Apple Calendar import counts work only, replaces a monthly snapshot and sh
  x.change({...source,events:[event,{...event,id:'apple_2',work:false},{...event,id:'apple_3',allDay:true}]});
  assert.match(x.content(),/iCloud · 3/);assert.equal(x.state().logs.length,1);
  x.change({...source,events:[{...event,title:'Updated'}]});assert.equal(x.state().agenda.length,1);assert.equal(x.state().agenda[0].title,'Updated');
+});
+
+test('An untimed task has no block, stays visible and can be deleted without losing the log',async()=>{
+ const x=sandbox();x.action('demo');x.go('tasks');x.setEmpty();
+ await submitRow(x,{kind:'task'},{title:'Meeting notes',status:'open',begin:date(),estimate:NaN,chunk:NaN,spent:0,checklist:'Part 1'});
+ const task=x.all('task')[0];
+ assert.ok(!('estimate' in task)&&!('chunk' in task));
+ assert.equal(plan([task],[]).blocks.length,0);
+ x.go('calendar');assert.match(x.content(),/class="floating/);assert.doesNotMatch(x.content(),/data-a="slot"/);
+ x.go('today');assert.match(x.content(),/Meeting notes/);
+ x.action('taskTime',task.id);assert.match(x.form().innerHTML,/datetime-local/);
+ x.action('status',task.id);assert.equal(x.get('active').task,task.id);
+ x.action('delete',task.id);assert.ok(!x.get('active')&&!x.get(task.id));
+ assert.equal(x.all('log')[0].task,task.id);
+});
+test('Third party times do not move the life wheel when only sleep is added',()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('period','all');
+ const end=Date.now()-min;
+ x.change({id:'s',kind:'log',cat:'sleep',start:end-480*min,end});
+ assert.equal(x.lifeDetails().total,0);assert.equal(x.lifeDetails().score,null);
+ x.action('run','sleep');assert.equal(x.get('active'),undefined);
+ x.change({id:'code',kind:'log',title:'Python',cat:'python',start:end-45*min,end});
+ const r=x.timeReport();assert.equal(r.sleep,435*min);assert.equal(r.life,45*min);
+ const w=x.lifeDetails();assert.equal(w.total,45*min);assert.equal(w.axes.length,7);
+ assert.equal(w.axes.find(a=>a.c.id==='python').score,5);
+ assert.ok(!w.axes.some(a=>a.c.id==='sleep'));
+ x.action('sub','balance');x.action('language');assert.match(x.content(),/Programming/);
+ assert.equal(x.content().match(/<textPath/g).length,7);
+ assert.doesNotMatch(x.content(),/NaN|Infinity/);
+});
+test('Absolute percentages are independent of page and audio totals',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
+ for(const format of ['audio','epub']){
+  const b={id:format,kind:'book',format,status:'planned',title:'Novel',pos:0,total:0};
+  x.change(b);
+  await submitRow(x,{kind:'progress',book:b.id},{day:date(),pages:0,minutes:0,percent:42.5});
+  assert.equal(x.get(b.id).percent,42.5);
+  assert.equal(x.get(b.id).status,format==='audio'?'listening':'reading');
+  await submitRow(x,{kind:'progress',book:b.id},{day:date(),pages:0,minutes:0,percent:53});
+  x.action('bump',b.id);assert.equal(x.get(b.id).percent,54);
+  assert.match(x.content(),/54%/);assert.equal(x.get(b.id).pos,0);
+ }
+ assert.equal(x.readingReport().kpis[1][1],0);
+ assert.ok(x.readingReport().bins.every(d=>!d.pages&&!d.minutes));
+});
+test('Drive file preview uses only validated links and does not load on page open',async()=>{
+ const x=sandbox();x.action('demo');x.go('journal');x.setEmpty();
+ const host='https://drive.google.com/',folder=host+'drive/u/1/folders/my-folder';
+ assert.ok(x.driveURL(folder,true));assert.ok(!x.driveURL(folder));
+ assert.ok(!x.driveURL('https://drive.google.com.fake.test/file/d/fake123'));
+ assert.ok(!x.driveURL('javascript:alert(1)'));
+ const one=host+'file/d/abc123/view?usp=sharing&resourcekey=secret';
+ assert.equal(x.driveURL(one).preview,host+'file/d/abc123/preview?resourcekey=secret');
+ await submitRow(x,{kind:'note'},{day:date(),mood:'calm',title:'Day',driveLink:one+'\n'+host+'open?id=abcd234',driveAudio:host+'file/d/music123/view'});
+ const r=x.all('note')[0];assert.equal(r.files.length,3);assert.ok(r.files[2].audio);
+ assert.equal(x.content().match(/data-a="preview"/g).length,3);assert.doesNotMatch(x.content(),/<iframe/);
+ const box={};x.preview(r,{dataset:{index:2},closest:()=>({querySelector:()=>box})});
+ assert.match(box.innerHTML,/music123\/preview/);
+});
+test('Weight graph uses a dash only for increases and a single final star',()=>{
+ const x=sandbox();x.action('demo');x.go('health');x.setEmpty();
+ x.change(...[70,69,69.2,68].map((kg,i)=>({kind:'weight',id:'w'+i,day:shift(date(),i-3),kg})));
+ x.action('filter','weight');
+ assert.equal(x.content().match(/stroke-dasharray="5 5"/g).length,1);
+ assert.equal(x.content().match(/class="lastWeight"/g).length,1);
+});
+test('Restore checks the owner, metadata does not replace rows and exit detaches',async()=>{
+ let notify,watch,chosen,cleared=false,detached=false;
+ const instance={currentUser:{uid:'owner'},authStateReady:async()=>{}};
+ const auth={initializeAuth:()=>instance,inMemoryPersistence:'memory',browserLocalPersistence:'device',
+  setPersistence:async(a,p)=>{chosen=p},signInWithEmailAndPassword:async()=>({user:instance.currentUser}),
+  signOut:async()=>{cleared=true},onAuthStateChanged(a,cb){watch=cb;return ()=>{}}};
+ const db={getFirestore:()=>({}),collection:()=>({}),onSnapshot(ref,opts,fn){notify=fn;return ()=>{detached=true}}};
+ const ctx={window:{DAYLINE:{firebase:{},owner:'owner'}},modules:[{initializeApp(){return {}}},auth,db]};
+ let source=fs.readFileSync(__dirname+'/../docs/store.js','utf8').replace(/await Promise\.all\(.*\);/,'modules;');
+ vm.runInNewContext(source+';globalThis.client=Cloud;',ctx);
+ const c=ctx.client,events=[];
+ let exited=false;
+ assert.equal(await c.restore((data,state)=>events.push({data,state}),e=>{throw e},()=>exited=true),true);
+ notify({docChanges:()=>[{type:'added',doc:{id:'item',data:()=>({body:'{}'})}}],metadata:{hasPendingWrites:true}});
+ notify({docChanges:()=>[],metadata:{}});
+ assert.equal(events[0].data[0].id,'item');assert.equal(events[1].data,null);assert.equal(events[1].state,'saved');
+ watch(null);assert.ok(exited&&detached);
+ await c.signin('','',()=>{},()=>{},true);assert.equal(chosen,'device');
+ await c.signin('','',()=>{},()=>{},false);assert.equal(chosen,'memory');
+ instance.currentUser={uid:'other'};await assert.rejects(c.restore(),/owner/);assert.ok(cleared);
 });

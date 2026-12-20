@@ -20,6 +20,7 @@ const Engine=(()=>{
   const today=date(now),limit=shift(today,365),blocks=[],warnings={},occupied=events.filter(e=>!e.allDay);
   const open=tasks.filter(t=>t.status!=='done').sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||Number(!!b.star)-Number(!!a.star));
   for(const t of open){
+   if(!(t.estimate>0))continue;
    let need=Math.max(0,+t.estimate-(+t.spent||0)),last=t.due?shift(t.due,-(1+Number(t.buffer??1))):shift(today,60);
    // No first appearance on the due date. A short deadline triggers an immediate warning.
    let start=t.begin||today;if(start<today)start=today;

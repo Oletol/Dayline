@@ -33,12 +33,13 @@ function toast(message){$('#toast').textContent=T(message);clearTimeout(toastHan
 function settings(){
  document.documentElement.dataset.section=ready?page:'login';
  document.documentElement.dataset.season=seasonNow();
+ updateSky();
  document.documentElement.lang=lang;document.documentElement.dataset.mode=dark?'dark':'light';document.documentElement.classList.toggle('still',!motion)}
 function toggles(){return btn('language',en()?'RU':'EN','','clear')+btn('theme','','','clear',dark?'sun':'moon','Сменить тему|Switch theme')}
-const label=r=>r?.id==='work'&&(!r.title||r.title==='Work')?T(nav.work):r?.title||T(r?.label||'');
+const label=r=>r?.id==='python'&&(!r.title||r.title==='Python'||r.title==='Programming'||r.title==='Программирование')?T(catBase.python):r?.id==='work'&&(!r.title||r.title==='Work')?T(nav.work):r?.title||T(r?.label||'');
 const defaults={step:['Шаги|Steps','steps',6000,500],plank:['Планка|Plank','sec',60,20],stretch:['Растяжка|Stretching','minutes',10,5]};
 const units={steps:'шагов|steps',sec:'сек|sec',minutes:'мин|min',reps:'раз|reps',km:'км|km'};
-const catBase={work:'Работа|Work',reading:'Чтение|Reading',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Python',languages:'Языки|Languages',rest:'Отдых|Rest'};
+const catBase={work:'Работа|Work',reading:'Чтение|Reading',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
 const statuses={open:'В плане|Planned',doing:'В работе|In progress',done:'Готово|Done'};
 const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
 // The UI and time reports are derived from the same immutable calendar snapshot.
@@ -86,10 +87,10 @@ function updateTask(t){
  }
  return [...changes,t];
 }
+const syncLabels={saving:'Сохранение…|Saving…',saved:'Синхронизировано|Synced',offline:'Нет соединения|Offline'};
 function header(){
- const state={saving:'Сохранение…|Saving…',saved:'Синхронизировано|Synced',offline:'Нет соединения|Offline'};
  return `<header><div class="wrap"><div class="line brand"><button data-a="go" data-id="today" class="logo"><img src="assets/mark.svg" alt=""><b>${page==='library'?'Ex Libris':'Dayline'}</b></button>
- <div class="actions"><span id="sync" class="${sync}">${demo?T('Демо · без сохранения|Demo · temporary'):T(state[sync])}</span>${btn('quick','', '', 'gold','add','Добавить|Quick add')}${toggles()}${btn('go','','settings','clear','settings',nav.settings)}${btn('out','','','clear','exit',demo?'Закрыть демо|Exit demo':'Выйти|Log out')}</div></div>
+ <div class="actions"><span id="sync" class="${sync}">${demo?T('Демо · без сохранения|Demo · temporary'):T(syncLabels[sync])}</span>${btn('quick','', '', 'gold','add','Добавить|Quick add')}${toggles()}${btn('go','','settings','clear','settings',nav.settings)}${btn('out','','','clear','exit',demo?'Закрыть демо|Exit demo':'Выйти|Log out')}</div></div>
  <nav>${Object.keys(nav).filter(k=>k!=='settings'&&k!=='plans').map(k=>go(k,nav[k],page===k?'current':'')).join('')}</nav></div></header>`;
 }
 function starscape(){return `<div class="stars" aria-hidden="true">${seq(34).map(i=>`<i style="left:${i*47%99}%;top:${(i*19+5)%81}%;animation-delay:-${i*.38}s">✦</i>`).join('')}</div>
@@ -99,12 +100,12 @@ function welcome(){
  root.style?.removeProperty('--myElf');
  settings();
  root.innerHTML=`<div class="gate">${starscape()}<section class="login card"><div class="line"><strong class="logo"><img src="assets/mark.svg" alt="">Dayline</strong><div>${toggles()}</div></div><h1>${T('Личный планировщик|Personal planner')}</h1>
- ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:!localDemo()?`<p role="alert">${T('Не удалось загрузить настройки входа. Обновите страницу. Если ошибка повторится, проверьте файл docs/config.js на GitHub.|Sign-in settings unavailable. Refresh the page. If the problem persists, check docs/config.js on GitHub.')}</p>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
+ ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label>${check('remember','Запомнить меня на этом личном устройстве|Keep me signed in on this personal device',true)}<button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:!localDemo()?`<p role="alert">${T('Не удалось загрузить настройки входа. Обновите страницу. Если ошибка повторится, проверьте файл docs/config.js на GitHub.|Sign-in settings unavailable. Refresh the page. If the problem persists, check docs/config.js on GitHub.')}</p>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
  <small id="error" role="alert"></small></section></div>`;
 }
 function render(){
  if(!ready)return welcome();
- calc();settings();if(!get('portrait'))root.style?.removeProperty('--myElf');
+ refreshAt=0;calc();settings();if(!get('portrait'))root.style?.removeProperty('--myElf');
  const sections={today:dashboard,tasks:taskPage,calendar:calendarPage,work:timePage,time:timePage,health:wellness,science:sciencePage,plans:taskPage,journal:journalNew,notes:notesPage,quests:questPage,library:mediaPage,cinema:mediaPage,settings:configPage};
  root.innerHTML=header()+`<main class="wrap">${sections[page]()}</main>`;
  const navEl=$('nav'),current=$('nav .current');
@@ -115,6 +116,11 @@ function navigate(k){lock();fitDate='';page=k;filter='';search='';sub='';cal=dat
 function head(k,buttons=''){if(!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
 function tick(){
  const n=Date.now();
+ const point=document.querySelector('.dial g');
+ if(point&&today){
+  const first=at(today),span=at(shift(today,1))-first;
+  point.setAttribute?.('transform','rotate('+(180+360*(n-first)/span)+' 120 120)');
+ }
  document.querySelectorAll('[data-tick]').forEach(x=>x.textContent=x.dataset.tick==='now'?new Date().toTimeString().slice(0,8):clock(Math.max(0,n-Number(x.dataset.tick))));
 }
 
@@ -160,9 +166,25 @@ function pageIntro(name,caption,actions=''){
  return `<section class="chapter"><div class="runes" aria-hidden="true">${seq(12).map(i=>'<i style="left:'+(42+i*19%55)+'%;top:'+(6+i*37%88)+'%;animation-delay:-'+i*.73+'s"></i>').join('')}</div><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; ${esc(T(name))}</small><h1>${esc(T(caption))}</h1></div><div class="actions">${actions}</div></section>`;
 }
 
+function untimed(t){return !(t.estimate>0)}
+function onList(t,d){
+ if(!untimed(t))return false;
+ if(t.status==='done')return t.completedDay===d;
+ return (t.begin||t.due||today)===d;
+}
+function needsAttention(t){
+ return t.status!=='done'&&!!(todo.warnings[t.id]||(!untimed(t)&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate)||
+  (untimed(t)&&t.due&&shift(t.due,-(1+Number(t.buffer??1)))<=today));
+}
+function inFocus(t){
+ return t.completedDay===today||t.status!=='done'&&(t.status==='doing'||needsAttention(t)||
+  untimed(t)&&(t.begin||t.due||today)<=today||onDay(todo.blocks,today).some(b=>b.id===t.id));
+}
 function taskRow(t){
+ const tracked=duration(logs.filter(l=>l.task===t.id));
+ const tools=btn('taskTime','Внести время|Log time',t.id,'small')+btn('delete','Удалить|Delete',t.id,'small taskDelete');
  const slot=todo.blocks.find(b=>b.id===t.id),warn=todo.warnings[t.id],active=t.status==='doing',done=t.status==='done';
- return row(`<div class="task">${btn('done',done?'✓':'',t.id,'check '+(done?'checked':''),'',done?'Вернуть|Reopen':'Завершить|Complete')}<div><button class="text" data-a="edit" data-id="${t.id}">${t.star?'★ ':''}${esc(t.title)}</button><small>${esc([T(statuses[t.status]),done?dstr(t.completedDay):'',slot?dstr(slot.start)+' · '+hm(slot.start):'',t.due?T('Сдать |Due ')+dstr(t.due):'',get(t.project)?.title].filter(Boolean).join(' · '))}</small>${warn?chip(T('Не хватает |Short by ')+dur(warn*min),'bad'):''}${!done&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate?chip(T('Уточните оценку времени|Update time estimate'),'bad'):''}${taskSteps(t)}</div></div>`,done?'':btn('status','',t.id,'circle',active?'pause':'play',active?'Пауза|Pause':statuses.doing),done?'muted':'');
+ return row(`<div class="task">${btn('done',done?'✓':'',t.id,'check '+(done?'checked':''),'',done?'Вернуть|Reopen':'Завершить|Complete')}<div><button class="text" data-a="edit" data-id="${t.id}">${t.star?'★ ':''}${esc(t.title)}</button><small>${esc([T(statuses[t.status]),done?dstr(t.completedDay):'',slot?dstr(slot.start)+' · '+hm(slot.start):untimed(t)&&t.begin?dstr(t.begin):'',tracked?T('Учтено |Logged ')+dur(tracked):'',t.due?T('Сдать |Due ')+dstr(t.due):'',get(t.project)?.title].filter(Boolean).join(' · '))}</small>${warn?chip(T('Не хватает |Short by ')+dur(warn*min),'bad'):''}${!done&&!untimed(t)&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate?chip(T('Уточните оценку времени|Update time estimate'),'bad'):''}${taskSteps(t)}</div></div>`,tools+(done?'':btn('status','',t.id,'circle',active?'pause':'play',active?'Пауза|Pause':statuses.doing)),done?'muted':'');
 }
 function dayItems(d){return onDay([...agenda,...todo.blocks],d).sort((a,b)=>a.start-b.start)}
 function eventRow(e){
@@ -180,7 +202,7 @@ function dial(items){
 function dashboard(){
  const items=dayItems(today),hour=new Date().getHours(),night=sky==='auto'?dark||hour<6||hour>=20:sky==='night';
  const due=tasks.filter(t=>t.status!=='done'&&t.due).sort((a,b)=>a.due.localeCompare(b.due));
- const doing=tasks.filter(t=>t.completedDay===today||t.status!=='done'&&t.steps?.some(s=>!s.done)&&t.spent>=t.estimate||t.status==='doing'||todo.warnings[t.id]||items.some(s=>s.id===t.id));
+ const doing=tasks.filter(inFocus);
  const welcome=T(hour<6?'Доброй ночи|Good night':hour<12?'Доброе утро|Good morning':hour<18?'Добрый день|Good afternoon':'Добрый вечер|Good evening');
  const act=activities.find(r=>!r.archived),book=books.find(b=>['reading','listening'].includes(b.status)),film=films.find(f=>f.status==='watching');
  const tile=(k,s,v,x,m)=>`<button data-a="go" data-id="${k}" class="tile">${icon(k)}<span>${T(nav[k])}</span><b>${esc(s)}</b><small>${esc(v)}</small>${bar(x,m)}</button>`;
@@ -190,7 +212,7 @@ function dashboard(){
  <div class="tiles">${tile('work',dur(workHours()),live?.cat&&live.cat!=='work'?T('Личный таймер|Personal timer'):live?.title||T('За сегодня|Today'),workHours(),8*36e5)}
  ${tile('science',projects.length+' '+T('· проекты|· projects'),projects[0]?.title||T('Диссертация и статьи|Thesis and papers'),projects.filter(p=>p.stage==='published').length,projects.length)}
  ${tile('health',act?amount(act)+' '+T(units[act.unit]):'0',label(act),act?amount(act):0,act?.target)}
- ${tile('library',book?.title||T('Мои книги|My books'),book?mediaMeta(book):T('Добавить книгу|Add book'),book?.pos,book?.total)}
+ ${tile('library',book?.title||T('Мои книги|My books'),book?mediaMeta(book):T('Добавить книгу|Add book'),bookPercent(book)??book?.pos,bookPercent(book)==null?book?.total:100)}
  ${tile('cinema',film?.title||T('Моя коллекция|My collection'),film?mediaMeta(film):T('Добавить фильм|Add film'),film?.pos,film?.total)}</div>`+
  pair(card(title('Распорядок дня|Day schedule',go('calendar','Календарь|Calendar','small'))+(items.map(eventRow).join('')||empty('Сегодня нет запланированных событий.|Nothing scheduled today.'))+add('event','Событие|Event')),
  card(title('Ближайшие сроки|Upcoming deadlines',go('tasks','Все задачи|All tasks','small'))+(due.slice(0,5).map(taskRow).join('')||empty('Нет задач со сроком.|No deadlines.'))))+
@@ -204,18 +226,18 @@ function taskPage(){
  if(tab==='plans')return intro+planCards();
  const groups={all:'Активные и готовые сегодня|Active and done today',today:'Сегодня|Today',risk:'Требуют решения|At risk',doing:statuses.doing,done:statuses.done};
  const f=filter||'all',open=tasks.filter(t=>t.status!=='done'||t.completedDay===today);
- const list=(f==='done'?tasks.filter(t=>t.status==='done'):f==='today'?open.filter(t=>t.completedDay===today||t.steps?.some(s=>!s.done)&&t.spent>=t.estimate||onDay(todo.blocks,today).some(b=>b.id===t.id)||t.status==='doing'||todo.warnings[t.id]):f==='risk'?open.filter(t=>todo.warnings[t.id]||t.steps?.some(s=>!s.done)&&t.spent>=t.estimate):f==='doing'?open.filter(t=>t.status==='doing'):open);
+ const list=f==='done'?tasks.filter(t=>t.status==='done'):f==='today'?open.filter(inFocus):f==='risk'?open.filter(needsAttention):f==='doing'?open.filter(t=>t.status==='doing'):open;
  return intro+tabs(groups,f,'filter')+
  pair(card(title('Мои задачи|My tasks',chip(T('Выполнено сегодня · |Done today · ')+tasks.filter(r=>r.completedDay===today).length))+(list.sort((a,b)=>Number(!!b.star)-Number(!!a.star)||(a.due||'9999').localeCompare(b.due||'9999')).map(taskRow).join('')||empty('Здесь пока нет задач.|No tasks here yet.'))),
- card(title('План работы|Work plan')+'<p>'+T('По одному блоку в день на задачу. Нажмите блок, чтобы зачесть минуты. Пропущенные блоки планируются заново.|One block per day per task. Tap a block to credit minutes. Missed blocks are rescheduled.')+'</p>'+todo.blocks.slice(0,24).map(b=>row(item(b.title,dstr(b.start)+' · '+hm(b.start)+' – '+hm(b.end)),`<button data-a="slot" data-id="${b.id}" data-length="${b.len}">${dur(b.len*min)}</button>`)).join('')+go('settings','Часы работы|Working hours')));
+ card(title('План работы|Work plan')+'<p>'+T('Задачи без оценки видны в списке на выбранную дату. Для остальных планируется один блок в день. Нажмите блок, чтобы зачесть минуты. Пропущенные блоки планируются заново.|Tasks without estimates stay on the date list. Other tasks get one block a day. Tap a block to credit minutes. Missed blocks are rescheduled.')+'</p>'+todo.blocks.slice(0,24).map(b=>row(item(b.title,dstr(b.start)+' · '+hm(b.start)+' – '+hm(b.end)),`<button data-a="slot" data-id="${b.id}" data-length="${b.len}">${dur(b.len*min)}</button>`)).join('')+go('settings','Часы работы|Working hours')));
 }
 function calendarPage(){
  const month=view==='month',first=month?cal.slice(0,8)+'01':cal,start=monday(first),days=seq(month?42:7).map(i=>shift(start,i));
  return head(page,add('event','Событие|Event'))+`<div class="line page">${tabs({week:'Неделя|Week',month:'Месяц|Month'},view,'view')}<div class="actions">${btn('prev','','','','back','Назад|Previous')}${btn('now','Сегодня|Today')}${btn('next','','','','next','Вперёд|Next')}<input aria-label="${T(nav.calendar)}" type="date" id="cal" value="${cal}"></div></div>`+
  card(title(dstr(cal,{month:'long',year:'numeric'}),go('settings',icloud.length?'iCloud · '+icloud.length:'iCloud','small'))+`<div class="week ${view}">${days.map(d=>{
- const items=dayItems(d),due=tasks.filter(t=>t.due===d&&t.status!=='done');
- return `<button class="day ${d===cal?'selected':''} ${d===today?'today':''}" data-a="day" data-id="${d}"><b>${dstr(d,{weekday:'short',day:'numeric'})}</b>${items.slice(0,month?2:9).map(e=>`<span class="${e.kind==='slot'?'slot':''}">${e.allDay?'':hm(e.start)} ${esc(e.title)}</span>`).join('')}${due.length?'<span class="bad">'+T('Сдать|Due')+' · '+due.length+'</span>':''}<em>${items.length||''}</em></button>`}).join('')}</div>`)+
- card(title(dstr(cal,{weekday:'long',day:'numeric',month:'long'}))+(dayItems(cal).map(eventRow).join('')||empty('Нет событий|No events'))+tasks.filter(t=>t.due===cal&&t.status!=='done').map(taskRow).join(''));
+ const items=dayItems(d),floating=tasks.filter(t=>onList(t,d)),due=tasks.filter(t=>t.due===d&&t.status!=='done');
+ return `<button class="day ${d===cal?'selected':''} ${d===today?'today':''}" data-a="day" data-id="${d}"><b>${dstr(d,{weekday:'short',day:'numeric'})}</b>${floating.slice(0,month?1:4).map(t=>`<span class="floating ${t.status==='done'?'crossed':''}">◇ ${esc(t.title)}</span>`).join('')}${items.slice(0,month?2:9).map(e=>`<span class="${e.kind==='slot'?'slot':''}">${e.allDay?'':hm(e.start)} ${esc(e.title)}</span>`).join('')}${due.length?'<span class="bad">'+T('Сдать|Due')+' · '+due.length+'</span>':''}<em>${items.length+floating.length||''}</em></button>`}).join('')}</div>`)+
+ card(title(dstr(cal,{weekday:'long',day:'numeric',month:'long'}))+(dayItems(cal).map(eventRow).join('')||empty('Нет событий|No events'))+tasks.filter(t=>onList(t,cal)||t.due===cal&&t.status!=='done').map(taskRow).join(''));
 }
 const seasonLabels={auto:'По календарю|Automatic',winter:'Зима|Winter',spring:'Весна|Spring',summer:'Лето|Summer',autumn:'Осень|Autumn'};
 const seasonKeys=Object.keys(seasonLabels).slice(1);
@@ -223,9 +245,18 @@ let seasonChoice=prefsStore.getItem('dl.season')||'auto';
 function seasonNow(){
  return seasonKeys.includes(seasonChoice)?seasonChoice:seasonKeys[Math.floor((+date().slice(5,7)%12)/3)];
 }
+function updateSky(){
+ const sky=document.getElementById?.('fall'),season=ready&&motion?seasonNow():'';
+ if(!sky||sky.dataset.sky===season)return;
+ sky.dataset.sky=season;
+ sky.innerHTML=season?seq(42).map(i=>{
+  const star=i%4===0,size=star?8+i%6:season==='winter'?6+i%10:5+i%8;
+  return '<i class="'+(star?'glint':'flake')+'" style="left:'+((i*73+11)%100)+'%;top:'+(star?(i*41+8)%100+'%':'-25px')+';--s:'+size+'px;--wind:'+(i*19%126-63)+'px;--time:'+(star?4+i%5:14+i%13)+'s;animation-delay:-'+((i*37.61)%29)+'s">'+(!star&&season==='winter'&&i%3?'❄':'')+'</i>';
+ }).join(''):'';
+}
 function seasonHero(key,name,line,actions){
  const season=seasonNow();
- const particles=motion?seq(32).map(i=>`<i class="${i%3===0?'starbit':'wisp'}" style="left:${(i*53+7)%99}%;top:${(i*37+12)%96}%;--size:${5+i*13%9}px;--delay:-${i*1.41}s;--speed:${9+i%9}s">${season==='winter'&&i%3&&i%2?'❄':''}</i>`).join(''):'';
+ const particles=motion?seq(9).map(i=>'<i class="starbit" style="left:'+(i*53+7)%99+'%;top:'+(i*37+12)%96+'%;--size:'+(5+i*13%8)+'px;--delay:-'+i*1.41+'s"></i>').join(''):'';
  return `<section class="season"><div class="seasonArt" aria-hidden="true"></div><div class="weather" aria-hidden="true">${particles}</div><div class="sText"><small>${T(nav[key]).toUpperCase()} &nbsp; · &nbsp; ${T(seasonLabels[season]).toUpperCase()}</small><h1>${T(name)}</h1><p>${esc(line)}</p><div class="actions">${actions}${select('seasonMode','Сезон|Season',seasonChoice,seasonLabels)}${btn('motion',motion?'✦':'✧','','glass','','Включить или выключить мерцание|Toggle sparkles')}</div></div></section>`;
 }
 const colorWheel=['#193a60','#26846f','#d89a39','#9467a7','#c4576d','#4f91b6','#9a6b45','#638b48','#7368c8','#2b9c9b'];
@@ -238,30 +269,30 @@ function timeReport(){
   const j=categories.findIndex(c=>c.id===id);
   return {id,value,name:label(find(id))||T('Прочее|Other'),color:colorWheel[j]||'hsl('+(j<0?i:j)*137%360+',45%,48%)'};
  }).sort((a,b)=>b.value-a.value);
- const work=portions.get('work')||0,life=total-work;
+ const work=portions.get('work')||0,sleep=portions.get('sleep')||0,life=Math.max(0,total-work-sleep);
  const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
  const bins=new Map();
  function bucket(day){
   const k=day.slice(0,period==='year'?7:period==='all'?4:10);
-  if(!bins.has(k))bins.set(k,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?k:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),work:0,life:0});
+  if(!bins.has(k))bins.set(k,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?k:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),work:0,life:0,sleep:0});
   return bins.get(k);
  }
  if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
  // Split disjoint intervals at calendar boundaries for the chart.
- for(const [which,spans] of [['total',logs],['work',logs.filter(l=>l.cat==='work')]]){
+ for(const [which,spans] of [['allTime',logs],['total',logs.filter(l=>l.cat!=='sleep')],['work',logs.filter(l=>l.cat==='work')]]){
   for(const s of Engine.merge(spans,from,to)){
    let t=s.start;
    while(t<s.end){
     const d=date(t),b=bucket(d),next=Math.min(s.end,period==='all'?at((+d.slice(0,4)+1)+'-01-01'):at(shift(d,1)));
     if(!(next>t))break;
     const h=(next-t)/3600000;
-    if(which==='work'){b.work+=h;b.life-=h}else b.life+=h;
+    if(which==='work'){b.work+=h;b.life-=h}else if(which==='allTime')b.sleep+=h;else{b.life+=h;b.sleep-=h}
     t=next;
    }
   }
  }
- const series=[...bins].sort(([a],[b])=>a.localeCompare(b)).map(([,b])=>({...b,work:+b.work.toFixed(2),life:+Math.max(0,b.life).toFixed(2)}));
- return {parts,first,heading,total,life,work,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],['Личное|Personal',dur(life)],['Доля работы|Work share',total?pct(work,total)+'%':'–']]};
+ const series=[...bins].sort(([a],[b])=>a.localeCompare(b)).map(([,b])=>({...b,work:+b.work.toFixed(2),life:+Math.max(0,b.life).toFixed(2),sleep:+Math.max(0,b.sleep).toFixed(2)}));
+ return {parts,first,heading,total,life,work,sleep,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],['Личное|Personal',dur(life)],['Сон|Sleep',dur(sleep)]]};
 }
 function timeStats(){
  const r=timeReport(),d=anchor||today;
@@ -272,7 +303,7 @@ function timeStats(){
  const pie=r.total?`<div class="timePie"><div class="wheel" role="img" aria-label="${esc(T('Распределение времени|Time by category'))}" style="background:conic-gradient(${slices})"><div><small>${T('Всего|Total')}</small><strong>${dur(r.total)}</strong></div></div><div>${r.parts.map(p=>row('<i class="swatch" style="background:'+p.color+'"></i>'+esc(p.name),dur(p.value)+chip(pct(p.value,r.total)+'%'))).join('')}</div></div>`:empty('За выбранный период время не записано.|No time tracked in this period.');
  return card('<div class="line page">'+tabs(periods,period,'period')+pick+'</div>')+
  '<div class="report"><div class="banner line"><div><small>DAYLINE &nbsp; / &nbsp; '+T('ВРЕМЯ|TIME')+'</small><h2>'+T('Статистика · |Statistics · ')+esc(r.heading)+'</h2></div>'+btn('timePNG','Карточка итогов (PNG)|Summary (PNG)','','gold')+'</div><div class="reportBody"><div class="numbers timeNums">'+r.kpis.map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+v+'</b></div>').join('')+'</div>'+
- title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['life','Личное|Personal','#278766']])+'</div><p>'+T('Учитывается только записанное время. Работа имеет приоритет, остальные совпадающие интервалы делятся поровну.|Only tracked time counts. Work takes priority and other overlapping time is shared equally.')+'</p></div></div>';
+ title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['life','Личное|Personal','#278766'],['sleep',catBase.sleep,'#8174c7']])+'</div><p>'+T('Учитывается только записанное время. При пересечениях сначала учитывается работа, затем другие занятия и в последнюю очередь сон. Сон не входит в личное время и баланс.|Only tracked time counts. Overlaps prioritize work, then other activities, then sleep. Sleep is excluded from personal time and balance.')+'</p></div></div>';
 }
 async function timePNG(){
  const r=timeReport(),canvas=document.createElement('canvas'),filename='Dayline-Time-'+period+'-'+(period==='all'?'all':r.first)+'.png';
@@ -305,14 +336,14 @@ function timePage(){
  const live=logs.filter(l=>l.end===now&&(l.id==='active'||l.source==='calendar')&&(!work||l.cat==='work'));
  return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
  pair(card(title('Сейчас|Now')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
- (work?go('settings','Правила учёта|Tracking rules'):categories.filter(c=>!c.archived).map(c=>row(item(label(c),c.id==='work'?T('Авто и вручную|Auto and manual'):''),
- btn('run','',c.id,'circle','play','Запустить|Start')+edit(c))).join('')+add('category','Категория|Category')+categories.filter(c=>c.archived).map(c=>row(item(label(c)),btn('archive','Вернуть|Restore',c.id))).join(''))),
+ (work?go('settings','Правила учёта|Tracking rules'):categories.filter(c=>!c.archived).map(c=>row(item(label(c),c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):''),
+ c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):btn('run','',c.id,'circle','play','Запустить|Start')+edit(c))).join('')+add('category','Категория|Category')+categories.filter(c=>c.archived).map(c=>row(item(label(c)),btn('archive','Вернуть|Restore',c.id))).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
  (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
  const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,now);
  return row(esc(work?T(v):v)+bar(n,total),dur(n))}).join('')+
  '<p>'+T('Пересечения в общем итоге считаются один раз. В каждой строке показано полное время занятия.|Overlaps count once in the total. Each row shows the full duration.')+'</p>'))+
- card(title('Журнал|Time log')+(included.map(l=>row(item(l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
+ card(title('Журнал|Time log')+(included.map(l=>row(item(l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
 }
 const amount=(r,d=today)=>get('h_'+r.id+'_'+d)?.value||0;
 function titlePlain(s,r=''){return `<div class="line heading"><h2>${esc(s)}</h2>${r}</div>`}
@@ -335,7 +366,20 @@ const filmStates={planned:'Хочу посмотреть|Watchlist',watching:'С
 const formats={paper:'Бумага|Print',epub:'EPUB',audio:'Аудио|Audio',both:'Текст и аудио|Text and audio'},movies={film:'Фильм|Film',series:'Сериал|Series'};
 function link(url){return /^https:\/\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${T('Открыть ссылку|Open link')}</a>`:''}
 function measure(r){return T(r.kind==='film'?r.type==='series'?'серий|episodes':'мин|min':r.format==='audio'||['listening','heard'].includes(r.status)?'мин|min':'стр.|pp.')}
-function mediaMeta(r){return [r.type==='series'?T('Сезон |Season ')+r.season:'',r.pos+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ')}
+function bookPercent(r){
+ if(r?.kind!=='book')return null;
+ if(Number.isFinite(r.percent))return r.percent;
+ return r.total>0?Math.min(100,+((r.pos||0)*100/r.total).toFixed(2)):null;
+}
+function percentField(r,session=false){
+ const current=bookPercent(r);
+ return input('percent','Текущая позиция, % · необязательно|Current position, % · optional',session?'':r.percent??'','number','min="0" max="100" step="0.01" placeholder="'+(current??'0–100')+'"')+
+ '<small>'+T('Укажите процент с устройства, например 42,5. Это вся прочитанная или прослушанная часть книги. Страницы и минуты можно не заполнять.|Enter the position shown by your device, e.g. 42.5. This is the total percentage read or listened to. Pages and minutes can stay blank.')+'</small>';
+}
+function mediaMeta(r){
+ const percent=bookPercent(r);
+ return [r.type==='series'?T('Сезон |Season ')+r.season:'',percent==null?'':percent+'%',percent!=null&&!r.pos&&!r.total?'':(r.pos||0)+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ');
+}
 function cover(r){
  const x=r.art??(r.kind==='book'?0:4);
  return /^data:image\/(jpeg|png|webp);base64,/.test(r.cover)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
@@ -353,10 +397,10 @@ function mediaPage(){
  (all('quote').filter(q=>[q.title,q.notes,get(q.book)?.title,get(q.book)?.author].join(' ').toLowerCase().includes(search.toLowerCase())).map(q=>row(`<blockquote>${esc(q.title)}</blockquote>`+item(get(q.book)?.title||'',q.notes),edit(q))).join('')||empty('Цитат пока нет|No quotes yet')));
  if(b&&sub==='shelf')return top+card(`<div class="shelf">${books.map((r,i)=>`<button class="spine c${i%4}" data-a="edit" data-id="${r.id}" style="height:${210+(i%3)*16}px">${esc(r.title)}</button>`).join('')||empty('Полка пока пуста|Your shelf is empty')}</div>`);
  if(sub==='stats')return top+statistics();
- return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(r.pos,r.total)}<div class="actions">${btn('bump',r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress','Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
+ return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(bookPercent(r)??r.pos,bookPercent(r)==null?r.total:100)}<div class="actions">${btn('bump',r.percent!=null?'+ 1%':r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress','Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
  ${card(title('Цель на год|Yearly goal',btn('go','','settings','quiet','settings','Изменить|Edit'))+`<h2>${finished.length} / ${target}</h2>`+bar(finished.length,target))}</div>`+
  `<div class="line page">${searchBar()}${btn('list',listMode?'Карточки|Cards':'Список|List')}</div>`+tabs({all:'Все|All',...(b?{}:movies),...states},filter||'all','filter')+
- `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,r.tags].filter(Boolean).join(' · '))}</small><div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
+ `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,r.tags].filter(Boolean).join(' · '))}</small>${b?'<small>'+esc(mediaMeta(r))+'</small>'+bar(bookPercent(r)??0,100):''}<div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
 }
 function searchBar(){return `<label class="search">${icon('search')}<input type="search" value="${esc(search)}" id="search" placeholder="${T(page==='notes'?'Заголовок или текст заметки|Note title or text':page==='cinema'?'Название, режиссёр, язык или тег|Title, director, language or tag':'Название, автор, язык или тег|Title, author, language or tag')}"></label>`}
 function configPage(){
@@ -377,6 +421,7 @@ function configPage(){
 }
 const input=(k,name,v='',type='text',extra='')=>`<label>${T(name)}<input name="${k}" type="${type}" value="${esc(v)}" ${extra}></label>`;
 const num=(k,name,v=0,lo=0,hi=1000000,step=1)=>input(k,name,v,'number',`required min="${lo}" max="${hi}" step="${step}"`);
+const bookAmount=(k,name,value)=>input(k,name,value||'','number','min="0" max="1000000" step="1" placeholder="–"');
 const check=(k,name,v)=>`<label class="checkline"><input type="checkbox" name="${k}" ${v?'checked':''}>${T(name)}</label>`;
 const select=(k,name,v,map,translate=true)=>`<label>${T(name)}<select name="${k}">${Object.entries(map).map(([id,l])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(translate?T(l):l)}</option>`).join('')}</select></label>`;
 const area=(k,name,v='')=>`<label>${T(name)}<textarea name="${k}" maxlength="30000" rows="3">${esc(v)}</textarea></label>`;
@@ -388,11 +433,11 @@ function fields(r){
  case 'quest':return questFields(r,t,due);
  case 'prefs':return input('name','Как к вам обращаться?|Display name',r.name,'text','maxlength="30"')+pair(input('from','Начало дня|Start of day',r.from||'09:00','time','required'),input('to','Конец дня|End of day',r.to||'18:00','time','required'))+
  check('rest','Не планировать по воскресеньям|Keep Sundays free',r.rest)+check('auto','Учитывать события в разделе «Работа»|Count calendar work events',r.auto!==false)+check('taskAuto','Запускать рабочий таймер для статуса «В работе»|Start Work for tasks in progress',r.taskAuto!==false)+pair(num('bookTarget','Книг за год|Books per year',r.bookTarget||24,1),num('filmTarget','Фильмов и сериалов|Films and series',r.filmTarget||24,1));
- case 'task':return t+pair(select('status','Статус|Status',r.status,statuses),select('project','Проект или исследование|Project or research',r.project,options(all('project'),true),false))+area('checklist','Подзадачи · по одной на строке|Subtasks · one per line',(r.steps||[]).map(s=>s.title).join('\n'))+pair(input('begin','Начать|Start',r.begin||today,'date','required'),due)+pair(num('estimate','Всего минут|Total minutes',r.estimate||60,1),num('chunk','Минут в день|Minutes per day',r.chunk||60,1))+pair(num('buffer','Запас полных дней|Full buffer days',r.buffer??1,0,180),num('spent','Уже сделано, мин|Completed minutes',r.spent||0))+check('star','Важная задача|Priority',r.star)+notes;
+ case 'task':return t+pair(select('status','Статус|Status',r.status,statuses),select('project','Проект или исследование|Project or research',r.project,options(all('project'),true),false))+area('checklist','Подзадачи · по одной на строке|Subtasks · one per line',(r.steps||[]).map(s=>s.title).join('\n'))+pair(input('begin','Начать|Start',r.begin||today,'date','required'),due)+pair(input('estimate','Оценка, мин · необязательно|Estimate in minutes · optional',r.estimate||'','number','min="1" max="1000000" step="1" placeholder="–"'),input('chunk','Максимум в день, мин|Daily limit in minutes',r.chunk||'','number','min="1" step="1" placeholder="–"'))+'<small>'+T('Без оценки задача появится в списке на дату начала без назначения времени. Фактическое время можно внести после выполнения.|Leave the estimate blank to list this task on its start date without a time slot. Log actual time afterwards.')+'</small>'+pair(num('buffer','Запас полных дней|Full buffer days',r.buffer??1,0,180),num('spent','Уже сделано, мин|Completed minutes',r.spent||0))+check('star','Важная задача|Priority',r.star)+notes;
  case 'event': case 'log':{
- const a=r.start||(k==='log'?now-60*min:at(page==='calendar'?cal:today,hm(now))),b=r.end||a+60*min;
+ const a=r.start||(k==='log'?Date.now()-60*min:at(page==='calendar'?cal:today,hm(Date.now()))),b=r.end||a+60*min;
  const stamp=v=>date(v)+'T'+hm(v);
- return t+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?check('work','Рабочее событие|Work event',r.work):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
+ return t+(r.cat==='sleep'?'<small>'+T('Укажите даты и время засыпания и пробуждения. Можно выбрать разные даты.|Enter the dates and times of falling asleep and waking up. Dates may differ.')+'</small>':'')+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?check('work','Рабочее событие|Work event',r.work):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
  case 'project':return projectFields(r,t,due);
  case 'goal':return t+due+area('checklist','Подзадачи · по одной на строке. Если они есть, прогресс считается автоматически.|One subtask per line. A checklist replaces numeric progress.',(r.steps||[]).map(s=>s.title).join('\n'))+pair(num('pos','Готово|Done',r.pos),num('total','Цель|Target',r.total||10,1))+notes;
  case 'note':return t+pair(day,select('mood','Настроение|Mood',r.mood,moods))+journalFields(r)+notes;
@@ -400,7 +445,7 @@ function fields(r){
  case 'memo':return t+check('pin','Закрепить|Pin',r.pin)+notes+linkField;
  case 'cups':return cupFields(r);
  case 'limits':return limitFields(r);
- case 'drivePrefs':return input('client','Google OAuth Client ID',r.client)+empty('Только идентификатор веб-клиента. Не вставляйте секрет.|Web client ID only. Never enter a secret.');
+ case 'drivePrefs':return input('folder','Папка дневника на Google Диске|Journal folder on Google Drive',r.folder,'url')+'<small>'+T('Ссылка откроет папку для выбора файлов. Для вставки ссылок Client ID не нужен. Загрузка через OAuth по-прежнему идёт в корень Диска.|This shortcut opens your folder to pick files. Pasting links needs no client ID. OAuth uploads still go to My Drive.')+'</small>'+input('client','Google OAuth Client ID',r.client)+empty('Только идентификатор веб-клиента. Не вставляйте секрет.|Web client ID only. Never enter a secret.');
  case 'drink':return day+num('ml',T(drinks[r.type]||'Объём|Amount')+T(' · мл| · ml'),r.ml||250,1,5000);
  case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
  case 'category':return r.id==='work'?empty('Название «Работа» зависит от языка интерфейса.|Work is localized automatically.'):t;
@@ -410,14 +455,14 @@ function fields(r){
  const b=k==='book';
  return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
  pair(b?input('series','Серия книг|Book series',r.series):'<div id="seasonFields" '+(r.type==='series'?'':'hidden')+'>'+num('season','Сезон|Season',r.season||1,1)+'</div>',input('tags','Теги|Tags',r.tags))+
- input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?num('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair(num('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),num('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+
+ input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?bookAmount('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair((b?bookAmount:num)('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),(b?bookAmount:num)('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+(b?percentField(r):'')+
  pair(input('began','Начало|Started',r.began,'date'),input('finished','Завершено|Completed',r.finished,'date'))+
  `<label>${T('Моя оценка|My rating')}<div class="actions">${stars(r.rating||0)}<input type="range" min="0" max="5" step=".5" value="${r.rating||0}" name="rating"><output>${r.rating||0}</output></div></label>`+
  area('review','Мой отзыв · по желанию|Review · optional',r.review)+linkField+
  `<label>${T('Обложка или постер|Cover or poster')}<input type="file" accept="image/jpeg,image/png,image/webp" id="cover"></label>`+
  (r.cover?check('clearCover','Убрать обложку|Remove cover',false):'')}
  case 'quote':return select('book','Книга|Book',r.book,options(books),false)+area('title','Цитата|Quote',r.title)+input('notes','Страница или глава|Page or chapter',r.notes);
- case 'progress':return day+(get(r.book)?.kind==='book'?pair(num('pages','Прочитано страниц|Pages read',0),num('minutes','Прослушано минут|Minutes listened',0)):get(r.book)?.type==='series'?pair(num('pages','Просмотрено серий|Episodes watched',1,1),num('minutes','Минут за сеанс · 0 для расчёта по длине серии|Session minutes · 0 to use episode length',0))+ '<small>'+T('Длина серии, мин · |Episode length, min · ')+(get(r.book)?.episodeMinutes||'–')+'</small>':num('pages','Просмотрено минут|Minutes watched',10,1));
+ case 'progress':return day+(get(r.book)?.kind==='book'?pair(bookAmount('pages','Прочитано страниц|Pages read'),bookAmount('minutes','Прослушано минут|Minutes listened'))+percentField(get(r.book),true):get(r.book)?.type==='series'?pair(num('pages','Просмотрено серий|Episodes watched',1,1),num('minutes','Минут за сеанс · 0 для расчёта по длине серии|Session minutes · 0 to use episode length',0))+ '<small>'+T('Длина серии, мин · |Episode length, min · ')+(get(r.book)?.episodeMinutes||'–')+'</small>':num('pages','Просмотрено минут|Minutes watched',10,1));
  }
 }
 
@@ -454,6 +499,12 @@ function openForm(r){
  let o={...r,id:r.id||id(),updated:Date.now()},more=[];
  for(const el of form.elements)if(!el.disabled&&el.name&&(el.type!=='radio'||el.checked))o[el.name]=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?el.valueAsNumber:el.value.trim();
  if('title'in o&&!o.title&&o.id!=='work')return warn('Введите название или текст.|Enter a title or text.');
+ if(['progress','book'].includes(k)){
+  if(!Number.isFinite(o.percent))delete o.percent;
+  else if(o.percent<0||o.percent>100)return warn('Укажите процент от 0 до 100.|Enter a percentage from 0 to 100.');
+ }
+ if(k==='book'){o.pos ||= 0;o.total ||= 0;o.audioTotal ||= 0}
+ if(k==='progress'&&get(o.book)?.kind==='book'){o.pages ||= 0;o.minutes ||= 0}
  if((k==='book'||k==='film')&&o.total>0&&o.pos>o.total)return warn('Прогресс превышает указанный объём.|Progress exceeds the total.');
  if(k==='prefs'&&o.from>=o.to)return warn('Проверьте рабочие часы.|Check working hours.');
  if(k==='log'||k==='event'){
@@ -473,6 +524,10 @@ function openForm(r){
   if(!o.repeat&&o.metric==='manual'&&o.pos>o.target)return warn('Прогресс превышает цель.|Progress exceeds target.');
   if(page==='quests'){sub='journey';filter=''}
  }
+ if(k==='task'){
+  if(!(o.estimate>0)){delete o.estimate;delete o.chunk;delete o.credited}
+  else if(!(o.chunk>0))delete o.chunk;
+ }
  if(k==='task'&&'checklist' in o){
   const steps=makeSteps(r,o.checklist);delete o.checklist;
   if(o.status==='done'&&r.status!=='done'&&steps.some(s=>!s.done)){
@@ -488,11 +543,18 @@ function openForm(r){
   if(o.steps.length){o.total=o.steps.length;o.pos=o.steps.filter(s=>s.done).length}
  }
  if(k==='note'){
-  if(o.driveLink&&!safeDrive(o.driveLink))return warn('Нужна ссылка на файл Google Диска.|Use a Google Drive file URL.');
   o.files=[...(r.files||[]).filter((_,i)=>!o['drop'+i]),...(form._files||[])];
-  if(o.driveLink)o.files.push({url:o.driveLink,name:'Google Drive'});
+  for(const [text,audio] of [[o.driveLink,false],[o.driveAudio,true]]){
+   for(const url of (text||'').split(/\s+/).filter(Boolean)){
+    const file=driveURL(url);
+    if(!file)return warn('Вставьте ссылку на отдельный файл Google Диска. Для папки есть поле в настройках.|Paste a Google Drive file link. Set the folder separately in Settings.');
+    if(!o.files.some(x=>driveURL(x.url)?.id===file.id))o.files.push({url:file.view,name:'',audio});
+   }
+  }
+  delete o.driveAudio;
   delete o.driveLink;for(const k of Object.keys(o))if(/^drop\d+$/.test(k))delete o[k];
  }
+ if(k==='drivePrefs'&&o.folder&&!driveURL(o.folder,true))return warn('Проверьте ссылку на папку Google Диска.|Check your Google Drive folder URL.');
  if(k==='drivePrefs'&&o.client&&!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(o.client))return warn('Проверьте Client ID|Check client ID');
  if(k==='fitGoal'||k==='exercise'&&r.id&&o.target!==r.target){
   const old=k==='fitGoal'?find(r.exercise):r,base=k==='fitGoal'?old:o;
@@ -507,11 +569,11 @@ function openForm(r){
   if(o.clearCover)o.cover='';
   try{o.cover=await imageData($('#cover').files[0])||o.cover||''}catch{return warn('Проверьте изображение, максимум 15 МБ.|Check image, maximum 15 MB.')}
   o.art=o.art??Math.floor(Math.random()*4)+(k==='film'?4:0);
-  if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;if(o.total)o.pos=o.total}else o.finished='';
+  if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;if(o.total)o.pos=o.total;if(k==='book'&&o.percent!=null)o.percent=100}else o.finished='';
   if(['reading','listening','watching'].includes(o.status))o.began=o.began||today;
  }
  if(k==='progress'){
-  if(!o.pages&&!o.minutes)return warn('Укажите объём.|Enter progress.');
+  if(!o.pages&&!o.minutes&&o.percent==null)return warn('Укажите объём.|Enter progress.');
   const media=get(o.book);
   if(!media)return warn('Карточка удалена.|Title no longer available.');
   if(media.kind==='film'){
@@ -522,21 +584,31 @@ function openForm(r){
  }
  if(k==='project'){
   const tid='due_'+o.id,old=get(tid);
-  if(o.due)more.push(...updateTask({kind:'task',begin:today,estimate:120,chunk:60,buffer:1,status:'open',...old,id:tid,title:o.title,project:o.id,due:o.due,...(['published','defended','complete'].includes(o.stage)&&!old?.steps?.some(s=>!s.done)?{status:'done'}:{})}));
+  if(o.due!==r.due)delete o.skipDue;
+  if(o.due&&!o.skipDue)more.push(...updateTask({kind:'task',begin:today,buffer:1,status:'open',...old,id:tid,title:o.title,project:o.id,due:o.due,...(['published','defended','complete'].includes(o.stage)&&!old?.steps?.some(s=>!s.done)?{status:'done'}:{})}));
   else if(old)more.push(...(running?.task===tid?stopRows():[]),remove(old));
  }
  if(exists&&baseJSON!==JSON.stringify(find(r.id)))return warn('Запись изменилась на другом устройстве. Откройте её заново.|Record changed on another device. Reopen it.');
  if(k==='task'&&o.status==='doing'&&running&&running.task!==o.id&&!confirm(T('Остановить текущий таймер и начать задачу?|Stop the current timer and start this task?')))return;
- if(k==='task'&&!o.steps?.length&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
- if(k==='task'&&o.steps?.some(s=>!s.done)&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
+ if(k==='task'&&!o.steps?.length&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
+ if(k==='task'&&o.steps?.some(s=>!s.done)&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
  if(k==='task'&&o.due&&o.status!=='done'&&plan([o],agenda,preferences).warnings[o.id])toast('До срока мало времени. Проверьте раздел «Требуют решения».|Time is short. Check At risk.');
  modal.close();change(...more,...(k==='task'?updateTask(o):[o]));
  };
 }
 function advance(r,p){
  const n=r.kind==='film'?p.pages:measure(r)===T('мин|min')?p.minutes:p.pages;
- const started=r.kind==='film'&&r.status==='planned'?{status:'watching',began:r.began||p.day}:{};
- return {...r,...started,pos:r.total?Math.min(r.total,+r.pos+n):+r.pos+n,updated:Date.now()};
+ const result={...r,pos:(+r.pos||0)+(+n||0),updated:Date.now()};
+ if(r.total)result.pos=Math.min(r.total,result.pos);
+ if(r.status==='planned'){
+  result.status=r.kind==='film'?'watching':r.format==='audio'||p.minutes&&!p.pages?'listening':'reading';
+  result.began=r.began||p.day;
+ }
+ if(r.kind==='book'){
+  if(Number.isFinite(p.percent))result.percent=p.percent;
+  else if(r.percent!=null&&r.total&&n)result.percent=Math.min(100,+(r.percent+n*100/r.total).toFixed(2));
+ }
+ return result;
 }
 function download(name,data){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
@@ -580,7 +652,7 @@ const demoGenres=['Детектив, Драма|Mystery, Drama','Фантаст�
 function seed(){
  const d=date(),dayStart=at(d,'09:00'),clockStart=Math.floor(Date.now()/min)*min;
  rows=[{id:'prefs',kind:'prefs',name:'Olto'},{id:'study',kind:'project',title:T('Цифровая дидактика|Digital didactics'),type:'thesis',stage:'draft',notes:T('Глава 2 · Цифровая эргономика|Chapter 2 · Digital ergonomics')},
- {id:'qPython',kind:'quest',metric:'python',title:T('Расшифровать руны Python|Decipher the Python runes'),begin:d,due:shift(d,7),target:120,reward:50,relic:'13',pos:0},
+ {id:'qPython',kind:'quest',metric:'python',title:T('Руны программирования|Programming runes'),begin:d,due:shift(d,7),target:120,reward:50,relic:'13',pos:0},
  {id:'qLecture',kind:'quest',metric:'manual',title:T('Три главы пособия|Three textbook chapters'),begin:d,target:3,reward:100,relic:'8',pos:1},
  {id:'course1',kind:'project',type:'course',title:T('Цифровые инструменты преподавателя|Digital teaching tools'),stage:'active',notes:T('Курс для магистрантов|Master’s course')},
  {id:'courseTask',kind:'task',title:T('Подготовить первую лекцию|Prepare the first lecture'),project:'course1',status:'open',estimate:90,spent:0,chunk:45,begin:d,due:shift(d,12),steps:[{title:T('Собрать источники|Collect sources'),done:true,day:d},{title:T('Подобрать примеры|Select examples'),done:false},{title:T('Записать видео|Record the video'),done:false}]},
@@ -656,18 +728,29 @@ function readingReport(){
  kpis:[['Книг|Books',done.length,'за период|completed'],['Страниц|Pages',sum(points,'pages'),'Бумага и EPUB|Print and EPUB'],['Часов аудио|Audio hours',(minutes/60).toFixed(2),minutes+T(' мин| min')],['Средний балл|Average',score,'из 5|out of 5']],
  milestones:[['Первая|First',done[0]],['Последняя|Last',done.at(-1)],['Самая длинная|Longest',lengths.at(-1)],['Самая короткая|Shortest',lengths[0]]]};
 }
-function chart(points,series){
+function chart(points,series,weight=false){
  if(!points.length)return empty('Нет записей за период|No entries in this period');
  const vals=series.flatMap(([k])=>points.map(p=>p[k])).filter(Number.isFinite);
  if(!vals.length)return empty('Нет записей за период|No entries in this period');
  let lo=Math.min(0,...vals),hi=Math.max(1,...vals);if(hi>20)hi=Math.ceil(hi/4)*4;if(series[0][1]==='Вес, кг|Weight, kg'){lo=Math.max(0,Math.floor(Math.min(...vals))-1);hi=Math.ceil(Math.max(...vals))+1}
  const y=v=>207-(v-lo)*180/(hi-lo),x=i=>points.length===1?413:56+715*i/(points.length-1);
  const lines=series.map(([k,label,col])=>{
- let prev=null,curve='',dots='';
- points.forEach((v,i)=>{if(!Number.isFinite(v[k]))return;let a=x(i),b=y(v[k]),mid=prev?(prev[0]+a)/2:0;
- curve+=prev?` C${mid},${prev[1]} ${mid},${b} ${a},${b}`:`M${a},${b}`;prev=[a,b];
- dots+=`<circle cx="${a}" cy="${b}" r="4.3" fill="${col}"><title>${esc(v.day||v.label)} · ${esc(T(label))} · ${v[k]}</title></circle>`});
- return `<path d="${curve}" stroke="${col}" stroke-width="3" fill="none"/>${dots}`}).join('');
+ let prev=null,segments='',dots='';
+ points.forEach((v,i)=>{
+  if(!Number.isFinite(v[k]))return;
+  const a=x(i),b=y(v[k]),labelText='<title>'+esc(v.day||v.label)+' · '+esc(T(label))+' · '+v[k]+'</title>';
+  if(prev){
+   const mid=(prev.x+a)/2,up=weight&&b<prev.y;
+   segments+='<path d="M'+prev.x+','+prev.y+' C'+mid+','+prev.y+' '+mid+','+b+' '+a+','+b+'" stroke="'+col+'" stroke-width="1.75" '+(up?'stroke-dasharray="5 5" ':'')+'fill="none"/>';
+  }
+  prev={x:a,y:b};
+  if(weight&&i===points.length-1){
+   const star=seq(10).map(j=>{const angle=j*Math.PI/5,r=j%2?5:12;return [a+r*Math.sin(angle),b-r*Math.cos(angle)].join(',')});
+   dots+='<polygon class="lastWeight" points="'+star.join(' ')+'" fill="#dca340" stroke="#92581a" stroke-width=".8" stroke-linejoin="round">'+labelText+'</polygon>';
+  }else if(points.length<100) dots+='<circle cx="'+a+'" cy="'+b+'" r="'+(points.length>35?1.7:3.1)+'" fill="'+col+'">'+labelText+'</circle>';
+ });
+ return segments+dots;
+ }).join('');
  return `<div class="plot"><svg viewBox="0 0 806 248" role="img" aria-label="${esc(series.map(s=>T(s[1])).join(', '))}">${seq(5).map(i=>`<path d="M56 ${27+45*i}H771" stroke="currentColor" opacity=".14"/><text x="46" y="${32+45*i}" text-anchor="end">${+(hi-(hi-lo)*i/4).toFixed(2)}</text>`).join('')}${points.map((p,i)=>i%Math.ceil(points.length/12)?'':`<text x="${x(i)}" y="234" text-anchor="middle">${esc(p.label)}</text>`).join('')}${lines}</svg></div><div class="actions center">${series.map(([,v,c])=>`<small><i style="color:${c}">━●━</i> ${esc(T(v))}</small>`).join('')}</div>`;
 }
 const readSeries=[['pages','Прочитано страниц|Pages read','#278766'],['minutes','Прослушано минут|Minutes listened','#df9c0a']];
@@ -841,7 +924,7 @@ function weightPage(day){
  ['Среднее|Average',(sum(selected,'kg')/selected.length).toFixed(2)+kg],['Измерений|Measurements',selected.length]
  ].map(([label,value])=>'<div><small>'+T(label)+'</small><strong>'+value+'</strong></div>').join('')+'</div>':'';
  return card(title('Динамика веса|Weight trend',btn('weight','Записать вес|Log weight',day,'primary'))+summary+
- tabs(metric,key,'fitMetric')+tabs({week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#b16881']]))+
+ tabs(metric,key,'fitMetric')+tabs({week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
  card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(2)):'')+edit(v))).reverse().join('')+(selected.length?'':empty('Запишите первое измерение за этот период.|Log your first measurement for this period.')));
 }
 const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
@@ -908,27 +991,60 @@ function allocate(rows,from,to){
  for(const r of rows){const a=Math.max(from,r.start),b=Math.min(to,r.end);if(b>a)edges.push([a,r.cat,1],[b,r.cat,-1])}
  const current=new Map(),totals=new Map();let prev=from;
  for(const [t,k,dir] of edges.sort((a,b)=>a[0]-b[0])){
-  const keys=current.has('work')?['work']:[...current.keys()];
+  const awake=[...current.keys()].filter(k=>k!=='sleep');
+  const keys=current.has('work')?['work']:awake.length?awake:[...current.keys()];
   if(t>prev)for(const cat of keys)totals.set(cat,(totals.get(cat)||0)+(t-prev)/keys.length);
   current.set(k,(current.get(k)||0)+dir);if(!current.get(k))current.delete(k);prev=t;
  }
  return totals;
 }
-const targets={reading:120,watch:0,road:0,python:90,languages:120,sport:90,rest:180};
-function balance(){
- const from=at(shift(today,-6)),total=duration(logs,from,now),totals=allocate(logs,from,now),work=totals.get('work')||0,life=Math.max(total-work,0);
- const goals=get('limits')||{},ceiling=goals.work??2400;
- const lines=categories.filter(c=>!c.archived).map(c=>{
- const goal=goals[c.id]??targets[c.id]??0,value=totals.get(c.id)||0,delta=goal*min-value,isWork=c.id==='work',bad=goal&&(isWork?delta<0:delta>0);
- return {c,goal,value,delta,bad,isWork}}).sort((a,b)=>Number(!!b.bad)-Number(!!a.bad)||b.value-a.value);
- return card(title('Баланс работы и личного времени|Work–life balance',btn('limits','Мои ориентиры|My targets'))+
- `<small>${dstr(from)} – ${dstr(today)} · ${T('Последние 7 дней, включая сегодня|Last 7 days including today')}</small>
- <div class="numbers balance">${[[nav.work,work],['Личное|Personal',life],['Учтено|Tracked',total]].map(([k,v])=>`<div><strong>${T(k)}</strong><b>${dur(v)}</b><small>${total?pct(v,total)+'%':'–'}</small></div>`).join('')}</div>
- <div class="splitbar"><i style="width:${pct(work,total)}%"></i></div>`+
- (total?lines.map(({c,goal,value,delta,bad,isWork})=>row(esc(label(c))+(goal?bar(value,goal*min):''),dur(value)+' '+(goal?chip(bad?(isWork?T('Сверх лимита |Above limit '):T('До цели |Remaining '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met'),bad?'bad':'ok'):''))).join(''):empty('Пока нет записей. Запустите таймер или внесите время.|No entries yet. Start a timer or log time.'))+
- `<small>${T('Доли считаются только от записанного времени. Пересечение с работой относится к работе. Остальные пересечения делятся поровну. Недостающие минуты показывают разницу с вашими целями.|Shares use tracked time only. Work takes priority. Other overlaps are split equally. Gaps are relative to your targets.')}</small>`);
+const targets={work:2400,reading:120,watch:90,road:0,python:90,languages:120,sport:90,rest:180};
+const hues=['#e6b62f','#ef7248','#d95377','#975ed8','#477de1','#2cbea7','#61bc67','#89cfe4'];
+function lifeDetails(){
+ const from=at(shift(today,-6)),awake=logs.filter(l=>l.cat!=='sleep'),totals=allocate(awake,from,now);
+ const total=duration(awake,from,now),work=totals.get('work')||0,life=Math.max(total-work,0);
+ const goals=get('limits')||{};
+ const axes=categories.filter(c=>c.id!=='sleep'&&!c.archived).map(c=>{
+  const goal=goals[c.id]??targets[c.id]??0,value=totals.get(c.id)||0,isWork=c.id==='work';
+  // A ceiling for work. Do not infer a perfect score from a missing log.
+  const score=!goal||!value?0:10*Math.min(1,isWork?goal*min/value:value/(goal*min));
+  return {c,goal,value,isWork,score,delta:goal*min-value};
+ }).filter(r=>r.goal>0);
+ const score=total&&axes.some(x=>x.value)?axes.reduce((a,x)=>a+x.score,0)/axes.length:null;
+ return {axes,score,from,total,work,life};
 }
-function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает цель.|Minutes per seven days. Work uses a maximum, others a minimum. Set zero for no target.')+'</p>'+categories.filter(c=>!c.archived).map(c=>num(c.id,esc(label(c)),r[c.id]??(c.id==='work'?2400:targets[c.id]??0),0,10080)).join('')}
+function lifeWheel({axes,score}){
+ if(!axes.length)return empty('Включите хотя бы одну цель.|Enable at least one target.');
+ const step=2*Math.PI/axes.length,point=(r,a)=>[+(290+r*Math.sin(a)).toFixed(2),+(290-r*Math.cos(a)).toFixed(2)];
+ const atPoint=(r,a)=>point(r,a).join(' '),end=r=>41+r*18.2;
+ const ring=(r,i,sweep=1)=>{
+  const a=i*step+.003,b=(i+1)*step-.003;
+  return atPoint(r,sweep?a:b)+' A '+r+' '+r+' 0 '+Number(step-.006>Math.PI)+' '+sweep+' '+atPoint(r,sweep?b:a);
+ };
+ const points=axes.map(({score},i)=>point(end(score),(i+.5)*step));
+ const parts=axes.map(({c,score},i)=>{
+  const radius=end(score),reverse=Math.cos((i+.5)*step)<0;
+  const name=label(c),id='axis'+i,room=Math.floor(step*250/11);
+  const title=name+' · '+score.toFixed(1)+' / 10';
+  return `<g><title>${esc(title)}</title><path d="M${ring(radius,i)} L${ring(41,i,0)}Z" fill="${hues[i%8]}" opacity=".88"/><path id="${id}" d="M${ring(reverse?247:260,i,reverse?0:1)}" fill="none"/><text fill="currentColor" text-anchor="middle" font-size="19" font-weight="550"><textPath href="#${id}" startOffset="50%">${esc(name.length>room?name.slice(0,room-1)+'…':name)}</textPath></text></g>`;
+ }).join('');
+ const rings=seq(11).map(i=>`<circle cx="290" cy="290" r="${end(i)}" fill="none" stroke="currentColor" stroke-width="${i===10?1.5:.85}" opacity="${i===10?.7:.35}"/>`).join('');
+ const spokes=axes.map((_,i)=>`<path d="M${atPoint(41,i*step)} L${atPoint(223,i*step)}" stroke="currentColor" stroke-width="1" opacity=".52"/>`).join('');
+ return `<svg class="lifeWheel" viewBox="0 0 580 580" role="img" aria-label="${T('Колесо баланса|Wheel of life')}"><circle cx="290" cy="290" r="223" fill="var(--soft)"/>${parts}${rings}${spokes}<polygon points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.6" fill="var(--ink)" stroke="var(--paper)" stroke-width="1.5"/>`).join('')}<circle cx="290" cy="290" r="40" fill="#19273b"/><text x="290" y="300" fill="#fffbed" font-family="Georgia" font-size="32" text-anchor="middle">${score==null?'–':+score.toFixed(1)}</text></svg>`;
+}
+function balance(){
+ const report=lifeDetails(),{axes,from,total,work,life}=report;
+ return card(title('Колесо баланса|Wheel of life',btn('limits','Мои ориентиры|My targets'))+
+ '<small>'+dstr(from)+' – '+dstr(today)+' · '+T('Последние 7 дней · без сна|Last 7 days · sleep excluded')+'</small>'+
+ '<div class="lifeGrid">'+lifeWheel(report)+'<div>'+axes.map(({c,goal,value,isWork,score,delta},i)=>{
+ const gap=isWork?delta<0:delta>0,mark=!value?T('Нет записей|No log'):gap?(isWork?T('Сверх лимита |Over by '):T('До цели |To go '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met');
+ return row('<div class="axisKey"><i style="background:'+hues[i%8]+'"></i>'+item(label(c),dur(value)+' / '+dur(goal*min))+'</div>',chip(mark,gap?'bad':value?'ok':'')+'<b>'+score.toFixed(1)+'</b>');
+ }).join('')+'</div></div>'+
+ '<div class="numbers balance">'+[[nav.work,work],['Личное|Personal',life],['Учтено без сна|Tracked, excluding sleep',total]].map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+dur(v)+'</b><small>'+(total?pct(v,total)+'%':'–')+'</small></div>').join('')+'</div>'+
+ '<details><summary>'+T('Как читать колесо|How to read the wheel')+'</summary><p>'+T('В центре средний балл по включённым сферам из 10. У работы 10 баллов в пределах лимита, выше него балл равен 10 × лимит / фактическое время. Для остальных сфер это 10 × время / цель, максимум 10. Без записей сектор получает 0, даже если вы просто забыли включить таймер. Нулевая цель исключает сектор. Пересечения с работой относятся к работе, остальные делятся поровну. Сон исключён из всех расчётов на этой вкладке.|The center shows the mean of enabled scores out of 10. Work scores 10 within the limit and 10 × limit / time above it. Other areas score 10 × time / goal, capped at 10. No logs score zero, even if a timer was forgotten. Set a target to zero to omit a sector. Work takes priority and other overlaps are split equally. Sleep is excluded throughout this tab.')+'</p></details>');
+}
+function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает сектор.|Minutes per seven days. Work uses a maximum, others a minimum. Zero hides a sector.')+'</p>'+categories.filter(c=>c.id!=='sleep'&&!c.archived).map(c=>num(c.id,esc(label(c)),r[c.id]??targets[c.id]??0,0,10080)).join('')}
+
 const outfits=['Странница|Wanderer','Травница|Herbalist','Хранительница|Keeper','Вестница|Messenger','Следопыт|Ranger','Алхимик|Alchemist','Чародейка|Enchantress','Звездочёт|Stargazer','Картограф|Cartographer','Мореплавательница|Navigator','Рыцарь|Knight','Укротительница драконов|Dragon tamer','Ледяная волшебница|Frost mage','Страж леса|Forest guardian','Королева|Queen'];
 const oldLooks=[0,2,4,7,10,14];
 function heroData(){
@@ -936,7 +1052,7 @@ function heroData(){
  const activeDays=new Set(all('healthlog').filter(r=>r.value>0).map(r=>r.day)).size;
  const study=duration(logs.filter(l=>['languages','python'].includes(l.cat)));
  const science=done.filter(t=>isResearch(get(t.project))).length,writing=new Set(all('note').map(r=>r.day)).size;
- const quests=[['✧','Закрыть три задачи|Complete three tasks',done.length,3,'Печать воли|Seal of will'],['✎','Завершить этап исследования|Finish a research task',science,1,'Золотое перо|Golden quill'],['☽','Прочитать или прослушать книгу|Finish a book',read,1,'Хранительница книг|Book keeper'],['✥','Три дня активности|Three active days',activeDays,3,'Лесная тропа|Forest path'],['ᚱ','Час Python или языков|One hour of Python or languages',Math.floor(study/min),60,'Мастер рун|Rune master'],['✵','Пять подзадач|Finish five subtasks',parts.length,5,'Архитектор|Architect'],['✦','Семь дней с записями в дневнике|Seven journal days',writing,7,'Летописец|Chronicler']];
+ const quests=[['✧','Закрыть три задачи|Complete three tasks',done.length,3,'Печать воли|Seal of will'],['✎','Завершить этап исследования|Finish a research task',science,1,'Золотое перо|Golden quill'],['☽','Прочитать или прослушать книгу|Finish a book',read,1,'Хранительница книг|Book keeper'],['✥','Три дня активности|Three active days',activeDays,3,'Лесная тропа|Forest path'],['ᚱ','Час программирования или языков|One hour of programming or languages',Math.floor(study/min),60,'Мастер рун|Rune master'],['✵','Пять подзадач|Finish five subtasks',parts.length,5,'Архитектор|Architect'],['✦','Семь дней с записями в дневнике|Seven journal days',writing,7,'Летописец|Chronicler']];
  const personal=all('quest').map(q=>{const value=questValue(q),count=rewardCount(value,q.target,q.repeat);
   return {...q,value,count,won:count>0}}).sort((a,b)=>Number(a.won)-Number(b.won)||(a.due||'9999').localeCompare(b.due||'9999'));
  const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),xp=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+c.bonus+personal.reduce((n,q)=>n+q.count*q.reward,0);
@@ -1003,7 +1119,7 @@ function rewardCount(value,target,repeat){
  return Math.max(0,Math.min(repeat?Infinity:1,Math.floor(value/target)));
 }
 const awardText=count=>T('Получено × |Earned × ')+count;
-const questMetrics={manual:'Отмечаю сама|Manual count',tasks:'Готовые задачи|Finished tasks',steps:'Подзадачи|Subtasks',science:'Задачи по науке|Research tasks',books:'Завершённые книги|Books finished',pages:'Страницы по записям|Pages logged',films:'Фильмы и сериалы целиком|Completed films and series',activity:'Дни движения|Active days',walk:'Число шагов|Step count',python:'Python, мин|Python, min',languages:'Языки, мин|Languages, min',writing:'Дни в дневнике|Journal days',rest:'Отдых и кино, мин|Leisure and film, min'};
+const questMetrics={manual:'Отмечаю сама|Manual count',tasks:'Готовые задачи|Finished tasks',steps:'Подзадачи|Subtasks',science:'Задачи по науке|Research tasks',books:'Завершённые книги|Books finished',pages:'Страницы по записям|Pages logged',films:'Фильмы и сериалы целиком|Completed films and series',activity:'Дни движения|Active days',walk:'Число шагов|Step count',python:'Программирование, мин|Programming, min',languages:'Языки, мин|Languages, min',writing:'Дни в дневнике|Journal days',rest:'Отдых и кино, мин|Leisure and film, min'};
 function questFields(r,t,due){
  return t+pair(select('metric','Что считать|Measure',r.metric,questMetrics),num('target','Цель|Target',r.target||1,1,10000000))+
  pair(input('begin','Начало|Start',r.begin||today,'date','required'),due)+
@@ -1049,7 +1165,7 @@ function customQuests(h){
   '<div class="questline">'+(q.relic!==''&&relics[q.relic]?relicIcon(+q.relic,q.won):'')+'<div class="grow">'+item(q.title,[q.notes,q.due?T('До |Due ')+dstr(q.due,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+bar(progress,q.target)+'<small>'+q.value+' / '+next+' · +'+q.reward+' XP'+(relics[q.relic]?' · '+T(relics[q.relic]):'')+(q.repeat?' · '+T('Всего |Total ')+q.count*q.reward+' XP':'')+'</small></div></div>'+
   (manual?'<div class="actions">'+(q.value?btn('questMinus','− 1',q.id,'small'):'')+(can&&(q.repeat||!q.won)?btn('questPlus','+ 1',q.id,'small'):'')+'</div>':'')+'');
  }).join('');
- return card(title('Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут Python за неделю.|Choose a goal and reward. Try 120 minutes of Python in one week.')),'customQuests');
+ return card(title('Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут программирования за неделю.|Choose a goal and reward. Try 120 minutes of programming in one week.')),'customQuests');
 }
 function treasure(h){
  const show=filter||'all';
@@ -1086,16 +1202,45 @@ function questPage(){
 const stickers=['','🐉','📚','🗝️','🦉','🧙‍♀️','🌙','⚔️','🪶','🔮','🧭','🪄','🌿','⭐','🐾','🫖','🧝🏻‍♀️','🏰','🕯️'];
 const stickerHTML=r=>stickers.includes(r.sticker)?r.sticker:'';
 function journalNew(){
- return head(page,add('note','Запись|Entry'))+(all('note').sort((a,b)=>b.day.localeCompare(a.day)).map(r=>card(chip(dstr(r.day,{day:'numeric',month:'long',year:'numeric'}))+chip(T(moods[r.mood]))+titlePlain(stickerHTML(r)+' '+r.title,edit(r))+'<p>'+esc(r.notes)+'</p>'+attachments(r))).join('')||empty('Запишите, чем запомнился день.|Capture a memory from today.'));
+ return head(page,folderButton()+add('note','Запись|Entry'))+(all('note').sort((a,b)=>b.day.localeCompare(a.day)).map(r=>card(chip(dstr(r.day,{day:'numeric',month:'long',year:'numeric'}))+chip(T(moods[r.mood]))+titlePlain(stickerHTML(r)+' '+r.title,edit(r))+'<p>'+esc(r.notes)+'</p>'+attachments(r))).join('')||empty('Запишите, чем запомнился день.|Capture a memory from today.'));
 }
-function safeDrive(url){return /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=)[\w-]+/.test(url)}
+function driveURL(value,folder=false){
+ try{
+  const u=new URL(value);
+  if(u.origin!=='https://drive.google.com'||u.username||u.password)return;
+  const path=folder?/^\/drive\/(?:u\/\d+\/)?folders\/([\w-]+)\/?$/:/^\/file\/(?:u\/\d+\/)?d\/([\w-]+)(?:\/(?:view|preview|edit))?\/?$/;
+  const id=u.pathname.match(path)?.[1]||(!folder&&u.pathname==='/open'&&u.searchParams.get('id'));
+  if(!id||!/^[\w-]{5,200}$/.test(id))return;
+  const key=u.searchParams.get('resourcekey'),query=key?'?resourcekey='+encodeURIComponent(key):'';
+  const base='https://drive.google.com/file/d/'+id;
+  return {id,view:folder?u.href:base+'/view'+query,preview:base+'/preview'+query};
+ }catch{return}
+}
+function safeDrive(url){return !!driveURL(url)}
+function folderButton(){
+ const folder=driveURL(get('drivePrefs')?.folder,true);
+ return folder?'<a class="folderLink" href="'+esc(folder.view)+'" target="_blank" rel="noopener noreferrer">'+T('Папка дневника|Journal folder')+'</a>':'';
+}
+function attachmentName(x,i){return x.name||T(x.audio?'Аудио|Audio':'Фото|Photo')+' · '+(i+1)}
 function attachments(r){
- return (r.files||[]).filter(x=>safeDrive(x.url)).map(x=>row(`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${x.audio?'♫':'▧'} ${esc(x.name||'Google Drive')}</a>`,chip('Google Drive'))).join('');
+ return (r.files||[]).map((x,i)=>{
+  const file=driveURL(x.url);
+  if(!file)return '';
+  return '<div class="driveFile '+(x.audio?'sound':'picture')+'">'+row(item(attachmentName(x,i)),btn('preview',x.audio?'Слушать|Listen':'Посмотреть|View',r.id,'small') .replace('data-a=', 'data-index="'+i+'" data-a=')+'<a target="_blank" rel="noopener noreferrer" href="'+esc(file.view)+'">'+T('Открыть на Диске|Open in Drive')+'</a>')+'<div class="driveFrame"></div></div>';
+ }).join('');
+}
+function preview(r,el){
+ const i=+el.dataset.index,x=r.files[i],file=driveURL(x?.url);
+ if(!file)return;
+ const target=el.closest('.driveFile').querySelector('.driveFrame'),show=!target.firstChild;
+ target.innerHTML=show?'<iframe data-drive title="'+esc(attachmentName(x,i))+'" referrerpolicy="no-referrer" src="'+esc(file.preview)+'" allow="autoplay"></iframe><small>'+T('Если файл не открылся, перейдите на Диск и выберите аккаунт с доступом.|If the preview is unavailable, open Drive and select the account with access.')+'</small>':'';
+ el.textContent=T(show?'Скрыть|Hide':x.audio?'Слушать|Listen':'Посмотреть|View');
 }
 function journalFields(r){
  return `<div class="stickers">${stickers.map((s,i)=>`<label><input type="radio" name="sticker" value="${s}" ${stickerHTML(r)===s?'checked':''}><span>${s||'×'}</span></label>`).join('')}</div>`+
- (r.files||[]).map((f,i)=>check('drop'+i,T('Отвязать |Detach ')+esc(f.name),false)).join('')+
- input('driveLink','Ссылка на фото или аудио Google Диска|Google Drive photo or audio link','','url')+
+ (r.files||[]).map((f,i)=>check('drop'+i,T('Отвязать |Detach ')+esc(attachmentName(f,i)),false)).join('')+
+ folderButton()+'<small>'+T('Скопируйте ссылки на файлы из нужного аккаунта. Каждую ссылку вставьте с новой строки.|Copy file links from the correct account. Paste one link per line.')+'</small>'+
+ area('driveLink','Фото · ссылки Google Диска|Photos · Google Drive links')+area('driveAudio','Аудио · ссылки Google Диска|Audio · Google Drive links')+
  `<div class="upload"><small>${T('Файл остаётся на Google Диске. Проверьте, что доступ ограничен.|Files remain in Drive. Keep sharing restricted.')}</small>${demo?T('В демо доступны только ссылки.|Demo supports links only.'):get('drivePrefs')?.client?btn('drive','Загрузить фото или аудио|Upload photo or audio')+ '<div id="attached"></div>':T('Для прямой загрузки подключите Google Диск в Настройках.|Enable Drive uploads in Settings.')}</div>`;
 }
 
@@ -1178,7 +1323,7 @@ window.addEventListener('message',e=>{
 const unlockAt=seq(15).map(i=>1+5*i);
 const threshold=l=>100*(l-1)+5*(l-1)*(l-2)/2;
 function journeyLevel(xp){return 1+Math.floor((Math.sqrt(195*195+40*xp)-195)/10)}
-const skillNames=['Дела|Tasks','Наука|Research','Чтение|Books','Движение|Movement','Python','Языки|Languages','Дневник|Journal','Отдых|Leisure'];
+const skillNames=['Дела|Tasks','Наука|Research','Чтение|Books','Движение|Movement','Программирование|Programming','Языки|Languages','Дневник|Journal','Отдых|Leisure'];
 function chronicle(){
  const weeks=new Map(),months=new Map(),skill=skillNames.map(()=>0),week=monday(today);
  function score(d,i,n){
@@ -1291,6 +1436,7 @@ function action(a,k,el){
  case 'peek':{const p=$('#secret').elements.key;p.type=p.type==='password'?'text':'password';return}
  case 'vaultList':vaultList();return;
  case 'vaultBackup':download('Vault-'+today+'.json',get('vault'));return;
+ case 'preview':preview(r,el);return;
  case 'driveConfig':openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs')});return;
  case 'drive':drivePopup();return;
 
@@ -1305,7 +1451,7 @@ function action(a,k,el){
  case 'motion':motion=!motion;prefsStore.setItem('dl.motion',motion?'yes':'no');break;
  case 'reset':{const email=$('#login').elements.email;if(!email.reportValidity())return;Cloud.reset(email.value).then(()=>toast('Проверьте почту|Check your email')).catch(()=>toast('Ошибка отправки|Could not send'));return}
  case 'demo':if(!localDemo())return;demo=true;ready=true;now=Date.now();seed();navigate('today');return;
- case 'out':lock();if(pending||sync==='saving')return toast('Дождитесь сохранения|Wait for changes to save');modal.close();modal.innerHTML='';Cloud.out();rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';root.innerHTML='';location.hash='';welcome();return;
+ case 'out':if(pending||sync==='saving')return toast('Дождитесь сохранения|Wait for changes to save');Cloud.out().catch(()=>toast('Проверьте выход из аккаунта|Check sign-out'));endSession();return;
  case 'go':modal.close();navigate(k);return;
  case 'sky':sky={auto:'day',day:'night',night:'auto'}[sky];break;
  case 'filter':filter=k;break;
@@ -1330,10 +1476,12 @@ function action(a,k,el){
  const reopen=q.kind==='film'&&q.status==='finished'?{status:'watching',finished:''}:{};
  change(remove(r),{...q,...reopen,pos:Math.max(0,q.pos-inc)});return;
  }
- if(!r||!confirm(T(['film','book'].includes(r.kind)?'Удалить запись, цитаты и историю этой карточки?|Delete entry, quotes and progress history?':'Удалить запись?|Delete this entry?')))return;
+ if(!r||!confirm(T(r.kind==='task'?'Удалить задачу и подзадачи? Время останется в журнале.|Delete the task and subtasks? Logged time will be kept.':['film','book'].includes(r.kind)?'Удалить запись, цитаты и историю этой карточки?|Delete entry, quotes and progress history?':'Удалить запись?|Delete this entry?')))return;
  const more=rows.filter(q=>q.book===k||q.id==='due_'+k).map(remove);
+ if(r.kind==='task'&&r.project&&k==='due_'+r.project&&get(r.project))more.push({...get(r.project),skipDue:true});
  if(r.kind==='project')more.push(...tasks.filter(t=>t.project===k&&t.id!=='due_'+k).map(t=>({...t,project:''})));
  modal.close();change(...(running&&(running.task===k||running.task==='due_'+k)?stopRows():[]),...more,remove(r));return}
+ case 'taskTime':openForm({kind:'log',cat:'work',task:r.id,title:r.title,project:r.project||''});return;
  case 'addSteps':openForm(r);$('#edit').elements.namedItem('checklist').focus();return;
  case 'taskStep':{
   const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
@@ -1348,7 +1496,8 @@ function action(a,k,el){
  case 'now':cal=today;break;
  case 'day':cal=k;break;
  case 'range':range=k;break;
- case 'run':if(running&&!confirm(T('Остановить текущий таймер?|Stop current timer?')))return;change(...start(k,label(r)));return;
+ case 'sleepEntry':{const end=Math.floor(Date.now()/min)*min;openForm({kind:'log',cat:'sleep',title:T(catBase.sleep),start:end-8*3600000,end});return}
+ case 'run':if(k==='sleep')return;if(running&&!confirm(T('Остановить текущий таймер?|Stop current timer?')))return;change(...start(k,label(r)));return;
  case 'stop':change(...stopRows());return;
  case 'archive':if(!r.archived&&r.kind==='category'&&!confirm(T('Убрать категорию? История сохранится. Для работы остановится автоучёт.|Remove category? History stays. Removing Work stops automatic tracking.')))return;
  modal.close();change(...(running?.cat===k?stopRows():[]),{...r,archived:!r.archived,disabledAt:Date.now()});return;
@@ -1357,7 +1506,13 @@ function action(a,k,el){
  case 'advance':change({...r,pos:Math.min(r.total,r.pos+1)});return;
  case 'quote':openForm({kind:'quote',book:k});return;
  case 'progress':openForm({kind:'progress',book:k});return;
- case 'bump':{const n=Math.min(r.total?r.total-r.pos:10,r.type==='series'?1:10);if(n<=0)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
+ case 'bump':{
+ if(r.kind==='book'&&r.percent!=null){
+  if(r.percent>=100)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
+  const p={id:id(),kind:'progress',day:today,book:k,pages:0,minutes:0,percent:Math.min(100,+(r.percent+1).toFixed(2))};
+  change(advance(r,p),p);return;
+ }
+ const n=Math.min(r.total?r.total-r.pos:10,r.type==='series'?1:10);if(n<=0)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
  const audio=measure(r)===T('мин|min')&&r.kind==='book',p={kind:'progress',id:id(),day:today,book:k,pages:audio?0:n,minutes:audio?n:0};if(r.type==='series')p.season=r.season||1;change(advance(r,p),p);return}
  case 'exception':modal.close();change({id:'ex_'+k,kind:'exception',work:!r.work});return;
  case 'bridge':download('Dayline-Mac.json',{projectId:DAYLINE.firebase.projectId,apiKey:DAYLINE.firebase.apiKey,owner:DAYLINE.owner});return;
@@ -1399,14 +1554,51 @@ document.addEventListener('change',async e=>{
   if(!get('vault')&&confirm(T('Восстановить зашифрованный сейф?|Restore encrypted vault?')))change({id:'vault',kind:'sealed',v:1,salt:o.salt,iv:o.iv,data:o.data});
   }catch{toast('Проверьте файл сейфа.|Check your vault backup.')}return}
  if(e.target.id==='cal'&&e.target.value){cal=e.target.value;render()}if(e.target.id==='import')loadBackup(e.target.files[0]);if(e.target.name==='day'&&$('#edit')?.elements.value?.name==='value'){const f=$('#edit');if(f.dataset.exercise){f.elements.value.value=amount(find(f.dataset.exercise),e.target.value);f.elements.notes.value=get('h_'+f.dataset.exercise+'_'+e.target.value)?.notes||''}}});
+let refreshAt=0,nextCheck=0,restoring=false;
+function endSession(){
+ lock();modal.close();modal.innerHTML='';rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';refreshAt=0;root.innerHTML='';location.hash='';welcome();
+}
+function loginFailed(){
+ Cloud.out().catch(()=>{});endSession();
+ $('#error').textContent=T('Не удалось войти. Проверьте почту, пароль, UID, сеть и правила Firestore.|Sign-in failed. Check email, password, UID, network and Firestore rules.');
+}
+function receive(data,state,ids=[]){
+ sync=state;
+ const badge=$('#sync');
+ if(badge){badge.className=state;badge.textContent=T(syncLabels[state])}
+ if(!data)return;
+ const first=!ready;
+ const unchanged=!first&&page!=='settings'&&ids.length&&ids.every(id=>{
+  const before=get(id),after=data.find(v=>v.id===id);
+  return before?.kind==='icloud'&&after?.kind==='icloud'&&JSON.stringify(before.events)===JSON.stringify(after.events);
+ });
+ ready=true;rows=data;
+ if(unchanged)return;
+ if(first){
+  const key=location.hash.slice(1);
+  const folder=key.match(/^journal-folder=([\w-]{5,200})$/);
+  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';cal=date();render();
+  if(folder){
+   location.hash='journal';
+   openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs'),folder:'https://drive.google.com/drive/folders/'+folder[1]});
+  }
+  return;
+ }
+ if(state==='saving'||pending){render();return}
+ // Keep the latest remote data available for navigation. Defer idle-screen updates.
+ calc();refreshAt ||= Date.now()+15000;
+}
+async function resume(){
+ restoring=true;
+ try{await Cloud.restore(receive,loginFailed,endSession)}
+ catch{if(!ready)$('#error').textContent=T('Не удалось восстановить вход. Проверьте соединение.|Unable to restore session. Check connection.')}
+ finally{restoring=false}
+}
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target;if(f.id!=='login')return;
+ if(restoring)return toast('Проверяю сохранённый вход…|Checking saved session…');
  const b=f.querySelector('button');b.disabled=true;$('#error').textContent=T('Подключение…|Connecting…');
- function fail(){lock();ready=false;rows=[];calc();Cloud.out();modal.close();modal.innerHTML='';welcome();$('#error').textContent=T('Не удалось войти. Проверьте почту, пароль, UID, сеть и правила Firestore.|Sign-in failed. Check email, password, UID, network and Firestore rules.')}
- try{await Cloud.signin(f.elements.email.value.trim(),f.elements.password.value,(data,state)=>{
- const first=!ready;ready=true;rows=data;sync=state;
- if(first){page=Object.hasOwn(nav,location.hash.slice(1))?location.hash.slice(1):'today';cal=date()}
- render()},fail)}catch{fail()}
+ try{await Cloud.signin(f.elements.email.value.trim(),f.elements.password.value,receive,loginFailed,f.elements.remember.checked,endSession)}catch{loginFailed()}
 });
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(ready&&Object.hasOwn(nav,p)&&p!==page)navigate(p)});
 window.addEventListener('beforeunload',e=>{if(pending||sync==='saving'){e.preventDefault();e.returnValue=true}});
@@ -1415,7 +1607,16 @@ setInterval(()=>{
  if(!ready)return;tick();
  if(focusEnd&&Date.now()>=focusEnd){focusEnd=0;toast('Время вышло. Сделайте перерыв.|Session complete. Take a break.')}
  if($('#focusTime'))$('#focusTime').textContent=clock(Math.max(0,focusEnd-Date.now()));
- if(Math.floor(now/min)!==Math.floor(Date.now()/min)&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName))render();
+ const n=Date.now();
+ if(n<nextCheck&&(!refreshAt||n<refreshAt))return;
+ nextCheck=n+5000;
+ if(document.hidden||modal.open||['INPUT','TEXTAREA','SELECT','IFRAME'].includes(document.activeElement?.tagName)||document.querySelector('iframe[data-drive],details[open] audio'))return;
+ const eventBoundary=['today','time','work','calendar'].includes(page)&&[...agenda,...todo.blocks].some(e=>[e.start,e.end].some(t=>t>now&&t<=n));
+ if((refreshAt&&n>=refreshAt)||date(n)!==today||eventBoundary){
+  const opened=[...root.querySelectorAll('details')].map(e=>e.open);
+  render();root.querySelectorAll('details').forEach((e,i)=>{if(opened[i])e.open=true});
+ }
 },1000);
+if(window.DAYLINE&&typeof Cloud!=='undefined'&&Cloud.restore)resume();
 welcome();
 })();
