@@ -194,6 +194,17 @@ body:has(.well) main{background:radial-gradient(ellipse at 70% 8%,#bb916812,tran
 .sigils span{display:grid;place-items:center;border:1px solid #dcc179;background:#152640;color:#ffdd85;border-radius:50%;width:46px;height:46px;font-size:25px}
 .compactElf .regalia{width:140px;padding:6px;margin:0;border-radius:18px}.compactElf .sigils span{width:27px;height:27px;font-size:15px}.compactElf .regalia:after,.compactElf .regalia:before{font-size:17px}.compactElf{align-items:center}
 .gear button{padding:12px;flex-direction:column;border-radius:20px}.gear button:disabled{opacity:.63;filter:saturate(.6);cursor:default}.gear .portrait{max-width:200px}
+.styleCell{display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;min-width:0;padding:10px;background:var(--soft);border:1px solid var(--edge);border-radius:18px}
+.styleCell .portrait{margin-bottom:5px}
+.styleCell>div{margin-top:auto}
+.styleCell strong,.styleCell .chip,.styleCell button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.styleCell small,.styleCell .chip{font-size:12px}
+.styleIntro,.levelMeter{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.styleIntro strong{display:block}
+.levelRoad{margin:18px 0}
+.levelMeter{margin-top:12px;font-variant-numeric:tabular-nums}
+.levelMeter+.bar{margin-top:5px}
+.levelRoad .bar:last-child i{background:var(--gold)}
 .gear .worn{border:2px solid #cea644;background:var(--tint)}
 .seals{display:grid;grid-template-columns:repeat(12,1fr);gap:7px}.seals>div{text-align:center;background:var(--soft);color:var(--muted);padding:10px;border-radius:13px}.seals b{font-size:25px}.seals .earned{background:#162741;color:#efd282}.seals .earned small{color:white}
 @media(max-width:1190px){nav button{flex-direction:column;gap:5px}.well .pair{grid-template-columns:1fr}.seals{grid-template-columns:repeat(6,1fr)}}

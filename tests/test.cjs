@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -290,11 +290,11 @@ test('Fifteen portrait choices, old outfit compatibility and all quest sections 
  const x=sandbox();x.action('demo');x.go('quests');x.ctxLoc.protocol='file:';
  assert.deepEqual(Array.from(x.unlockAt),[1,6,11,16,21,26,31,36,41,46,51,56,61,66,71]);
  x.change({kind:'gear',id:'gear',look:1},{kind:'quest',metric:'manual',id:'award',target:1,pos:1,begin:date(),reward:1500,title:'Win'});
- assert.equal(x.heroData().look,2);
+ assert.equal(x.heroData().look,0);
  for(let i=0;i<2;i++){
   for(const tab of ['journey','looks','gear','skills','relics','talents','stats']){
    x.action('sub',tab);assert.doesNotMatch(x.content(),/undefined|NaN/);
-   if(tab==='looks')assert.equal(x.content().match(/data-a="equip"/g).length,15);
+   if(tab==='looks')assert.equal(x.content().match(/class="styleCell/g).length,15);
    if(tab==='relics')assert.equal(x.content().match(/data-a="talisman"/g).length,50);
   }
   x.action('language');x.action('theme');
@@ -317,8 +317,8 @@ test('Autocounted activity and weekly award counts reflect actual sources',()=>{
  const h=x.heroData();assert.equal(h.chronicle.times[4],2);assert.equal(h.collection[12].count,4);
  assert.equal(h.collection[42].count,4);assert.equal(h.personal[0].count,4);
 });
-test('All 15 outfits advance every five levels, including after a manual selection',()=>{
- const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+test('Classic 5.2 still auto-equips every five levels',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();x.action('classic');
  const set=l=>x.change({kind:'quest',metric:'manual',id:'xp',begin:date(),target:1,repeat:true,pos:x.threshold(l),reward:1,title:'Study'});
  for(let i=1;i<=75;i++){set(i);assert.equal(x.heroData().look,Math.floor((i-1)/5))}
  set(6);x.action('equip','0');set(10);assert.equal(x.heroData().look,0);set(11);assert.equal(x.heroData().look,2);
@@ -595,7 +595,7 @@ function game(){
 }
 function grant(n){return {kind:'quest',metric:'manual',id:'xp',begin:date(),target:1,repeat:true,pos:n,reward:1,title:'Study'}}
 test('Wallet prices, duplicate prevention, insufficient balance, purchase and equipment survive XP reduction',()=>{
- const x=game();x.change(grant(1020));const h=()=>x.heroData();
+ const x=game();x.change(grant(1020),...visits(7));const h=()=>x.heroData();
  assert.equal(h().gold,510);assert.equal(x.itemPrice('weapon:3'),510);
  for(const id of ['weapon:1','weapon:4','weapon:03','weapon:3:4','bad:1'])x.action('buy',id);
  assert.equal(x.get('wallet'),undefined);
@@ -642,13 +642,13 @@ test('Streak awards each threshold once per run and allows an empty current day'
  x.change({id:'another',kind:'note',day:date()});assert.equal(x.chronicle().streak.bonus,s.bonus);
 });
 test('Talent ranks cost a point, obey school requirements, recalculate and reset without consuming base XP',()=>{
- const x=game();x.change(grant(1000),...Array.from({length:10},(_,i)=>({id:'t'+i,kind:'task',title:'Task',status:'done',completedDay:date()})));
+ const x=game();x.change(grant(6000),...visits(84),...Array.from({length:10},(_,i)=>({id:'t'+i,kind:'task',title:'Task',status:'done',completedDay:date()})));
  const base=x.heroData();x.action('talent','bookworm');assert.equal(x.get('talents'),undefined);
  for(let i=0;i<4;i++)x.action('talent','diligence');
  assert.equal(x.heroData().xp,base.xp+30);assert.equal(x.heroData().talents.spent,3);
  x.action('talent','bookworm');assert.equal(x.heroData().talents.spent,4);
  x.action('talentReset');assert.equal(x.heroData().xp,base.xp);
- assert.equal(x.heroData().talents.points,base.level-1);
+ assert.equal(x.heroData().talents.points,4);
 });
 test('Stats count past but not upcoming work events, sport timers and actual point gains',()=>{
  const x=game(),now=Date.now(),today=date(),week=E.monday(today);
@@ -664,16 +664,86 @@ test('Personal appearance changes keep both sheets. Classic mode retains new pro
  const x=game();x.stub.style={setProperty(){},removeProperty(){}};
  const pic={kind:'portrait',picture:'data:image/jpeg;base64,AAAA',count:15};
  x.change({...pic,id:'portrait'},{...pic,id:'silverPortrait'},grant(25),{kind:'quest',id:'d',title:'Routine',cadence:'day',target:1,pos:1,posKey:date(),log:[date()],metric:'manual',reward:20});
- x.action('appearance','silver');assert.equal(x.activeSheet().id,'silverPortrait');
- x.action('sub','looks');assert.equal(x.content().match(/data-a="equip"/g).length,15);
+ x.change({kind:'wallet',id:'wallet',styles:['silver:0']});x.action('wearStyle','silver:0');assert.equal(x.activeSheet().id,'silverPortrait');
+ x.action('sub','looks');assert.equal(x.content().match(/class="styleCell/g).length,15);
  x.action('classic');assert.equal(x.activeSheet().id,'portrait');assert.equal(x.heroData().xp,25);
  assert.doesNotMatch(x.content(),/data-id="talents"|Day streak/);
  x.action('classic');assert.equal(x.heroData().xp,45);assert.equal(x.activeSheet().id,'silverPortrait');
- x.action('appearance','dark');assert.equal(x.activeSheet().id,'portrait');assert.ok(x.get('silverPortrait'));
+ x.action('wearStyle','dark:0');assert.equal(x.activeSheet().id,'portrait');assert.ok(x.get('silverPortrait'));
 });
 test('Backup restores wallet, ranks and routine logs without replacing existing entries or importing private sheets',async()=>{
  const x=game();x.change(grant(50));
  await x.loadBackup({text:async()=>JSON.stringify({app:'Dayline1',items:[grant(1000),{kind:'wallet',id:'wallet',bought:['weapon:3']},{kind:'talents',id:'talents',ranks:{diligence:1}},{kind:'portrait',id:'silverPortrait',picture:'fake'},{kind:'quest',id:'r',cadence:'week',target:1,reward:20,log:[E.monday(date())]}]})});
  assert.equal(x.get('xp').pos,50);assert.equal(x.get('silverPortrait'),undefined);
  assert.equal(x.heroData().spent,510);assert.equal(x.heroData().talents.spent,1);assert.equal(x.heroData().personal.find(q=>q.id==='r').count,1);
+});
+
+// Non-consecutive days with no streak XP allow independent tests of the two gates.
+function visits(count){
+ return Array.from({length:count},(_,i)=>{
+  const d=shift(date(),-2*i-1),start=at(d,'12:00');
+  return {id:'visit'+i,kind:'log',cat:'work',start,end:start+min};
+ });
+}
+function bothSheets(x){
+ x.stub.style={setProperty(){},removeProperty(){}};
+ const pic={kind:'portrait',picture:'data:image/jpeg;base64,AAAA',count:15};
+ x.change({...pic,id:'portrait'},{...pic,id:'silverPortrait'});
+}
+test('New levels need both distinct activity days and XP. Progress is carried forward across breaks',()=>{
+ const x=game();x.change(grant(99999));assert.equal(x.heroData().level,1);
+ x.change(...visits(6));assert.equal(x.heroData().level,1);
+ x.change({...visits(1)[0],id:'duplicate'});assert.equal(x.heroData().chronicle.daysActive,6);
+ x.change(...visits(7));assert.equal(x.heroData().level,2);
+ x.change(grant(399));assert.equal(x.heroData().level,1);
+ x.change(grant(400));assert.equal(x.heroData().level,2);
+ x.change(...visits(14),grant(809));assert.equal(x.heroData().level,2);
+ x.change(grant(810));assert.equal(x.heroData().level,3);
+ assert.equal(x.journeyLevel(999999,365),53);
+ assert.equal(x.journeyLevel(x.threshold(71),490),71);
+ assert.equal(x.journeyLevel(x.threshold(73),503),72);
+ assert.equal(x.journeyLevel(x.threshold(73),504),73);
+ assert.doesNotMatch(x.content(),/NaN|Infinity|-\d+ XP/);
+});
+test('Talent points arrive only every third level, 27th at level 82',()=>{
+ const x=game();x.change(grant(10000),...visits(20));x.action('talent','diligence');
+ assert.equal(x.get('talents'),undefined);assert.equal(x.heroData().talents.points,0);
+ x.change(...visits(21));assert.equal(x.heroData().talents.points,1);
+ x.action('talent','diligence');x.action('talent','diligence');assert.equal(x.heroData().talents.spent,1);
+ x.change(...visits(42));assert.equal(x.heroData().talents.points,1);
+ assert.equal(x.talentPoints(81),26);assert.equal(x.talentPoints(82),27);assert.equal(x.talentPoints(500),27);
+});
+test('Thirty distinct offers. No auto-equip, double charging, purchase ahead of level or free colour swap',()=>{
+ const x=game();bothSheets(x);x.change(...visits(14),grant(810),{kind:'gear',id:'gear',silver:true,look15:1});
+ const h=()=>x.heroData();
+ assert.equal(h().style,'dark:0');assert.equal(h().gold,405);
+ for(const id of ['dark:0','dark:1','silver:1','silver:15','silver:00'])x.action('buyStyle',id);
+ assert.equal(x.get('wallet'),undefined);
+ x.action('appearance','silver');x.action('previewHair','silver');x.action('wearStyle','silver:0');
+ assert.equal(h().style,'dark:0');x.action('buyStyle','silver:0');x.action('buyStyle','silver:0');
+ assert.equal(h().gold,55);assert.equal(h().style,'dark:0');x.action('wearStyle','silver:0');
+ assert.equal(h().style,'silver:0');assert.equal(x.activeSheet().id,'silverPortrait');
+ x.change(grant(x.threshold(6)),...visits(35));
+ assert.equal(h().style,'silver:0');assert.equal(h().look,0);x.action('buyStyle','dark:1');
+ assert.equal(h().spent,775);x.action('wearStyle','dark:1');assert.equal(h().look,1);
+ x.action('wearStyle','silver:1');assert.equal(h().style,'dark:1');
+ x.change(grant(0));assert.equal(h().gold,0);assert.equal(h().style,'dark:1');
+ x.action('wearStyle','silver:0');assert.equal(h().style,'silver:0');
+ x.change(grant(200000),...visits(504));
+ for(const hair of ['dark','silver'])for(let i=0;i<15;i++)x.action('buyStyle',hair+':'+i);
+ assert.equal(h().styles.size,30);assert.equal(h().spent,35700);
+ x.action('wearStyle','silver:14');assert.equal(h().look,14);
+});
+test('Equipment and outfits use one wallet. Limited funds cannot be spent twice',()=>{
+ const x=game();bothSheets(x);x.change(grant(810),...visits(14));x.action('buy','weapon:2');
+ assert.equal(x.heroData().gold,165);x.action('buyStyle','silver:0');assert.equal(x.heroData().styles.size,1);
+ x.change(grant(2000));x.action('buyStyle','silver:0');x.action('buy','weapon:3');
+ assert.equal(x.heroData().spent,590);assert.equal(x.heroData().gold,410);
+ assert.equal(x.heroData().styles.size,2);
+});
+test('Backup restores individual outfits and the selection even when the private sheets load later',async()=>{
+ const x=game();
+ await x.loadBackup({text:async()=>JSON.stringify({app:'Dayline1',items:[{kind:'wallet',id:'wallet',styles:['silver:0','silver:0','invalid']},{kind:'gear',id:'gear',style:'silver:0'}]})});
+ assert.equal(x.heroData().styles.size,2);assert.equal(x.heroData().style,'dark:0');assert.equal(x.heroData().spent,350);
+ bothSheets(x);assert.equal(x.heroData().style,'silver:0');
 });
