@@ -362,7 +362,7 @@ test('An untimed task has no block, stays visible and can be deleted without los
  x.action('delete',task.id);assert.ok(!x.get('active')&&!x.get(task.id));
  assert.equal(x.all('log')[0].task,task.id);
 });
-test('Third party times do not move the life wheel when only sleep is added',()=>{
+test('Sleep stays outside the five-area wheel and stays last even when it is the longest log',()=>{
  const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('period','all');
  const end=Date.now()-min;
  x.change({id:'s',kind:'log',cat:'sleep',start:end-480*min,end});
@@ -370,12 +370,60 @@ test('Third party times do not move the life wheel when only sleep is added',()=
  x.action('run','sleep');assert.equal(x.get('active'),undefined);
  x.change({id:'code',kind:'log',title:'Python',cat:'python',start:end-45*min,end});
  const r=x.timeReport();assert.equal(r.sleep,435*min);assert.equal(r.life,45*min);
- const w=x.lifeDetails();assert.equal(w.total,45*min);assert.equal(w.axes.length,7);
- assert.equal(w.axes.find(a=>a.c.id==='python').score,5);
+ const w=x.lifeDetails();assert.equal(w.total,45*min);assert.equal(w.axes.length,5);
+ assert.equal(r.parts.at(-1).id,'sleep');
+ const mind=w.axes.find(a=>a.c.id==='intellectual');
+ assert.equal(mind.value,45*min);assert.equal(mind.goal,330);
+ assert.ok(Math.abs(mind.score-10*45/330)<1e-8);
  assert.ok(!w.axes.some(a=>a.c.id==='sleep'));
  x.action('sub','balance');x.action('language');assert.match(x.content(),/Programming/);
- assert.equal(x.content().match(/<textPath/g).length,7);
+ assert.equal(x.content().match(/<textPath/g).length,5);
+ assert.match(x.content(),/>Intellectual<\/textPath>/);assert.doesNotMatch(x.content(),/>Programming<\/textPath>/);
  assert.doesNotMatch(x.content(),/NaN|Infinity/);
+});
+test('Existing House chores is Family, Sleep is last and edits reclassify history without rewriting it',async()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('language');
+ const end=Date.now()-min,cat={kind:'category',id:'home1',title:'House chores'};
+ const past={kind:'log',id:'old',cat:cat.id,start:end-60*min,end};
+ x.change(cat,past);
+ const axis=id=>x.lifeDetails().axes.find(a=>a.c.id===id);
+ assert.equal(axis('family').value,60*min);assert.equal(axis('family').goal,180);
+ assert.match(x.fields(cat),/value="family" selected/);
+ assert.match(x.fields({kind:'category'}),/name="balanceGroup" required/);
+ await submitRow(x,{kind:'category'},{title:'Yoga at home',balanceGroup:'health'});
+ const yoga=x.all('category').find(c=>c.title==='Yoga at home');
+ assert.ok(axis('health').members.some(c=>c.id===yoga.id));
+ for(const section of x.content().split('</section>').filter(s=>s.includes('Yoga at home'))){
+  assert.ok(section.indexOf('Sleep')>section.indexOf('Yoga at home'));
+ }
+ assert.match(x.fields({kind:'log'}),/Yoga at home<\/option><option value="sleep" [^>]*>Sleep<\/option><\/select>/);
+ await submitRow(x,cat,{title:cat.title,balanceGroup:'rest'});
+ assert.equal(axis('family').value,0);assert.equal(axis('rest').value,60*min);
+ assert.equal(x.get('old'),past);
+ x.action('archive',cat.id);assert.equal(axis('rest').value,60*min);
+ assert.ok(x.content().indexOf('House chores')<x.content().indexOf('Sleep'));
+});
+test('Two simultaneous intellectual timers share a single sector, Work wins and Travel is optional',async()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ const end=Date.now()-min;
+ const log=(cat,a,b)=>({kind:'log',id:'t'+cat,cat,start:end-a*min,end:end-b*min});
+ x.change(log('reading',120,60),log('python',120,60),log('watch',120,60),log('languages',60,30),log('work',45,30),log('road',30,0));
+ const axis=id=>x.lifeDetails().axes.find(a=>a.c.id===id);
+ assert.equal(axis('intellectual').value,45*min);assert.equal(axis('work').value,15*min);
+ assert.equal(axis('rest').value,30*min);assert.equal(x.lifeDetails().total,90*min);
+ await submitRow(x,{id:'road',kind:'category',label:'Дорога|Travel'},{title:'Дорога',balanceGroup:'work'});
+ assert.equal(x.lifeDetails().work,45*min);assert.equal(x.lifeDetails().total,120*min);
+ x.action('language');assert.match(x.content(),/>Travel</);
+});
+test('Legacy goals combine by area, can be replaced, and zero still hides the area',async()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ const limits={kind:'limits',id:'limits',work:2100,reading:45,python:60,languages:30,watch:100,rest:75,h:90};
+ x.change(limits,{kind:'category',id:'h',title:'Домашние дела'});
+ const goals=()=>Object.fromEntries(x.lifeDetails().axes.map(a=>[a.c.id,a.goal]));
+ assert.deepEqual(goals(),{work:2100,intellectual:135,health:90,rest:175,family:90});
+ assert.equal(x.fields(limits).match(/name="area_/g).length,5);
+ await submitRow(x,limits,{area_family:120,area_health:0,area_work:2000});
+ assert.deepEqual(goals(),{work:2000,intellectual:135,rest:175,family:120});
 });
 test('Absolute percentages are independent of page and audio totals',async()=>{
  const x=sandbox();x.action('demo');x.go('library');x.setEmpty();

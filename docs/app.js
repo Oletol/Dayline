@@ -46,7 +46,7 @@ const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weigh
 function calc(){
  now=Date.now();today=date(now);preferences=get('prefs')||{};
  projects=all('project').filter(isResearch);goals=all('goal');books=all('book').map(b=>b.originalDates&&!b.finished&&['heard','finished'].includes(b.status)?{...b,...originalDates(b.originalDates)}:b);films=all('film');tasks=all('task');
- categories=[...Object.entries(catBase).map(([id,label])=>get(id)||{id,label,kind:'category'}),...all('category').filter(c=>!catBase[c.id])];
+ categories=[...Object.entries(catBase).map(([id,label])=>get(id)||{id,label,kind:'category'}),...all('category').filter(c=>!catBase[c.id])].sort(sleepLast);
  activities=[...Object.entries(defaults).map(([id,[label,unit,target,step]])=>get(id)||{id,label,unit,target,step,kind:'exercise'}),...all('exercise').filter(x=>!defaults[x.id])];
  icloud=all('icloud').flatMap(x=>x.events);
  
@@ -260,6 +260,7 @@ function seasonHero(key,name,line,actions){
  return `<section class="season"><div class="seasonArt" aria-hidden="true"></div><div class="weather" aria-hidden="true">${particles}</div><div class="sText"><small>${T(nav[key]).toUpperCase()} &nbsp; · &nbsp; ${T(seasonLabels[season]).toUpperCase()}</small><h1>${T(name)}</h1><p>${esc(line)}</p><div class="actions">${actions}${select('seasonMode','Сезон|Season',seasonChoice,seasonLabels)}${btn('motion',motion?'✦':'✧','','glass','','Включить или выключить мерцание|Toggle sparkles')}</div></div></section>`;
 }
 const colorWheel=['#193a60','#26846f','#d89a39','#9467a7','#c4576d','#4f91b6','#9a6b45','#638b48','#7368c8','#2b9c9b'];
+function sleepLast(a,b){return Number(a.id==='sleep')-Number(b.id==='sleep')}
 function timeReport(){
  const [first,last]=bounds(anchor||today,period);
  const from=period==='all'?Math.min(now,...logs.map(l=>l.start)):at(first);
@@ -268,7 +269,7 @@ function timeReport(){
  const parts=[...portions].filter(([,n])=>n>0).map(([id,value],i)=>{
   const j=categories.findIndex(c=>c.id===id);
   return {id,value,name:label(find(id))||T('Прочее|Other'),color:colorWheel[j]||'hsl('+(j<0?i:j)*137%360+',45%,48%)'};
- }).sort((a,b)=>b.value-a.value);
+ }).sort((a,b)=>sleepLast(a,b)||b.value-a.value);
  const work=portions.get('work')||0,sleep=portions.get('sleep')||0,life=Math.max(0,total-work-sleep);
  const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
  const bins=new Map();
@@ -335,9 +336,12 @@ function timePage(){
  const total=duration(included,from,now);
  const live=logs.filter(l=>l.end===now&&(l.id==='active'||l.source==='calendar')&&(!work||l.cat==='work'));
  return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
- pair(card(title('Сейчас|Now')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
- (work?go('settings','Правила учёта|Tracking rules'):categories.filter(c=>!c.archived).map(c=>row(item(label(c),c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):''),
- c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):btn('run','',c.id,'circle','play','Запустить|Start')+edit(c))).join('')+add('category','Категория|Category')+categories.filter(c=>c.archived).map(c=>row(item(label(c)),btn('archive','Вернуть|Restore',c.id))).join(''))),
+ pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
+ (work?go('settings','Правила учёта|Tracking rules'):categories.map(c=>{
+  const meta=c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
+  const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):btn('run','',c.id,'circle','play','Запустить|Start')+edit(c);
+  return row(item(label(c),meta),actions);
+ }).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
  (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
  const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,now);
@@ -495,7 +499,7 @@ const input=(k,name,v='',type='text',extra='')=>`<label>${T(name)}<input name="$
 const num=(k,name,v=0,lo=0,hi=1000000,step=1)=>input(k,name,v,'number',`required min="${lo}" max="${hi}" step="${step}"`);
 const bookAmount=(k,name,value)=>input(k,name,value||'','number','min="0" max="1000000" step="1" placeholder="–"');
 const check=(k,name,v)=>`<label class="checkline"><input type="checkbox" name="${k}" ${v?'checked':''}>${T(name)}</label>`;
-const select=(k,name,v,map,translate=true)=>`<label>${T(name)}<select name="${k}">${Object.entries(map).map(([id,l])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(translate?T(l):l)}</option>`).join('')}</select></label>`;
+const select=(k,name,v,map,translate=true,required=false)=>`<label>${T(name)}<select name="${k}"${required?" required":""}>${Object.entries(map).map(([id,l])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(translate?T(l):l)}</option>`).join('')}</select></label>`;
 const area=(k,name,v='')=>`<label>${T(name)}<textarea name="${k}" maxlength="30000" rows="3">${esc(v)}</textarea></label>`;
 const options=(a,none=false)=>Object.fromEntries([...(none?[['','–']]:[]),...a.map(r=>[r.id,label(r)])]);
 function show(s,html){modal.innerHTML=title(s,btn('close','','','quiet','close','Закрыть|Close'))+html;if(!modal.open)modal.showModal();modal.scrollTop=0}
@@ -526,7 +530,10 @@ function fields(r){
  '<a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">'+T('Открыть список клиентов Google Cloud|Open Google Cloud clients')+'</a></details>';
  case 'drink':return day+num('ml',T(drinks[r.type]||'Объём|Amount')+T(' · мл| · ml'),r.ml||250,1,5000);
  case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
- case 'category':return r.id==='work'?empty('Название «Работа» зависит от языка интерфейса.|Work is localized automatically.'):t;
+ case 'category':
+  if(r.id==='work')return empty('Работа всегда входит в одноимённую сферу. Название зависит от языка интерфейса.|Work is always in the Work area. Its name follows the interface language.');
+  return t+select('balanceGroup','Сфера баланса|Balance area',r.id?categoryArea(r):'',{'':'Выберите сферу…|Choose an area…',...areaChoices},true,true)+
+   '<small>'+T('Выбранная сфера применяется и к прошлым записям этого таймера.|This area will also apply to past entries for this timer.')+'</small>';
  case 'exercise':return t+select('unit','Единица|Unit',r.unit||'reps',units)+pair(num('target','Цель в день|Daily goal',r.target||10,0.1,100000,.1),num('step','За один раз|Per set',r.step||5,0.1,100000,.1));
  case 'healthlog':return day+num('value','Итого за день|Daily total',r.value,0,1000000,.1)+area('notes','Маршрут или самочувствие|Route or how you felt',r.notes);
  case 'book':case 'film':{
@@ -607,7 +614,11 @@ function openForm(r){
   o.start=+new Date(o.start);o.end=+new Date(o.end);
   if(!(o.end>o.start)||k==='log'&&o.end>Date.now())return warn('Конец должен быть позже начала. Журнал принимает только прошедшее время.|End must follow start. Logs can only be in the past.');
  }
- if(k==='category'&&r.id==='work'){o.title='';o.label=nav.work}
+ if(k==='category'){
+  if(r.id==='work')o.balanceGroup='work';
+  if(!Object.hasOwn(areaChoices,o.balanceGroup))return warn('Выберите сферу баланса.|Choose a balance area.');
+  if(r.id==='work'||(catBase[r.id]&&o.title===T(catBase[r.id]))){delete o.title;o.label=catBase[r.id]}
+ }
  if(k==='weight'){
  if(!o.day||o.day>today||!Number.isFinite(o.kg)||o.kg<=0)return warn('Проверьте вес и дату. Будущие даты недоступны.|Check the weight and date. Future dates are unavailable.');
  fitDate=o.day;
@@ -1110,19 +1121,46 @@ function allocate(rows,from,to){
  }
  return totals;
 }
-const targets={work:2400,reading:120,watch:90,road:0,python:90,languages:120,sport:90,rest:180};
-const hues=['#e6b62f','#ef7248','#d95377','#975ed8','#477de1','#2cbea7','#61bc67','#89cfe4'];
+const lifeAreas={work:nav.work,intellectual:'Интеллект|Intellectual',health:'Здоровье|Health',rest:'Отдых|Rest',family:'Семья|Family'};
+const areaChoices={...lifeAreas,none:'Вне баланса|Outside balance'};
+const areaColors={work:'#e6b62f',intellectual:'#477de1',health:'#2cbea7',rest:'#975ed8',family:'#d95377'};
+const defaultAreas={work:'work',reading:'intellectual',languages:'intellectual',python:'intellectual',sport:'health',watch:'rest',rest:'rest',road:'none',sleep:'none'};
+function originalArea(c){
+ if(Object.hasOwn(defaultAreas,c.id))return defaultAreas[c.id];
+ // Legacy custom timers have no group. Match familiar names without changing stored entries.
+ const name=String(c.title||'').trim().toLowerCase().replace(/[-_\s]+/g,' ');
+ if(/^(house ?chores?|household chores?|chores?|house ?work|family|home chores?|семья|домашние дела|дела по дому|уборка)$/.test(name))return 'family';
+ if(/^(health|sport[s]?|exercise|workouts?|fitness|yoga|walking|running|здоровье|спорт|тренировки?|тренировка|йога|ходьба|бег)$/.test(name))return 'health';
+ if(/^(rest|movies?|cinema|theat(er|re)|entertainment|отдых|фильмы|кино|театр|развлечения)$/.test(name))return 'rest';
+ if(/^(work|career|financial|finances?|работа|карьера|финансы)$/.test(name))return 'work';
+ if(/^(reading|languages?|python|programming|study|learning|чтение|языки|программирование|учёба|учеба)$/.test(name))return 'intellectual';
+ return 'none';
+}
+function categoryArea(c){
+ if(c.id==='work'||c.id==='sleep')return defaultAreas[c.id];
+ return Object.hasOwn(areaChoices,c.balanceGroup)?c.balanceGroup:originalArea(c);
+}
+function areaGoal(goals,id){
+ if(goals['area_'+id]!=null)return goals['area_'+id];
+ // Merge old targets once by their original area. Reassigning a timer should not move the goal.
+ const old={work:2400,reading:120,python:90,languages:120,sport:90,watch:90,rest:180};
+ const values=categories.filter(c=>originalArea(c)===id).map(c=>goals[c.id]??old[c.id]).filter(Number.isFinite);
+ return values.length?Math.min(10080,values.reduce((sum,n)=>sum+n,0)):180;
+}
 function lifeDetails(){
- const from=at(shift(today,-6)),awake=logs.filter(l=>l.cat!=='sleep'),totals=allocate(awake,from,now);
- const total=duration(awake,from,now),work=totals.get('work')||0,life=Math.max(total-work,0);
- const goals=get('limits')||{};
- const axes=categories.filter(c=>c.id!=='sleep'&&!c.archived).map(c=>{
-  const goal=goals[c.id]??targets[c.id]??0,value=totals.get(c.id)||0,isWork=c.id==='work';
+ const from=at(shift(today,-6)),goals=get('limits')||{};
+ const groups=new Map(categories.map(c=>[c.id,categoryArea(c)]));
+ const grouped=logs.map(l=>({...l,cat:groups.get(l.cat)})).filter(l=>Object.hasOwn(lifeAreas,l.cat));
+ const totals=allocate(grouped,from,now);
+ const total=[...totals.values()].reduce((sum,n)=>sum+n,0),work=totals.get('work')||0,life=Math.max(total-work,0);
+ const axes=Object.entries(lifeAreas).map(([id,label])=>{
+  const goal=areaGoal(goals,id),value=totals.get(id)||0,isWork=id==='work';
+  const members=categories.filter(c=>groups.get(c.id)===id&&(!c.archived||logs.some(l=>l.cat===c.id&&l.end>from&&l.start<now)));
   // A ceiling for work. Do not infer a perfect score from a missing log.
   const score=!goal||!value?0:10*Math.min(1,isWork?goal*min/value:value/(goal*min));
-  return {c,goal,value,isWork,score,delta:goal*min-value};
+  return {c:{id,label},members,goal,value,isWork,score,delta:goal*min-value};
  }).filter(r=>r.goal>0);
- const score=total&&axes.some(x=>x.value)?axes.reduce((a,x)=>a+x.score,0)/axes.length:null;
+ const score=axes.some(x=>x.value)?axes.reduce((a,x)=>a+x.score,0)/axes.length:null;
  return {axes,score,from,total,work,life};
 }
 function lifeWheel({axes,score}){
@@ -1138,7 +1176,7 @@ function lifeWheel({axes,score}){
   const radius=end(score),reverse=Math.cos((i+.5)*step)<0;
   const name=label(c),id='axis'+i,room=Math.floor(step*250/11);
   const title=name+' · '+score.toFixed(1)+' / 10';
-  return `<g><title>${esc(title)}</title><path d="M${ring(radius,i)} L${ring(41,i,0)}Z" fill="${hues[i%8]}" opacity=".88"/><path id="${id}" d="M${ring(reverse?247:260,i,reverse?0:1)}" fill="none"/><text fill="currentColor" text-anchor="middle" font-size="19" font-weight="550"><textPath href="#${id}" startOffset="50%">${esc(name.length>room?name.slice(0,room-1)+'…':name)}</textPath></text></g>`;
+  return `<g><title>${esc(title)}</title><path d="M${ring(radius,i)} L${ring(41,i,0)}Z" fill="${areaColors[c.id]}" opacity=".88"/><path id="${id}" d="M${ring(reverse?247:260,i,reverse?0:1)}" fill="none"/><text fill="currentColor" text-anchor="middle" font-size="19" font-weight="550"><textPath href="#${id}" startOffset="50%">${esc(name.length>room?name.slice(0,room-1)+'…':name)}</textPath></text></g>`;
  }).join('');
  const rings=seq(11).map(i=>`<circle cx="290" cy="290" r="${end(i)}" fill="none" stroke="currentColor" stroke-width="${i===10?1.5:.85}" opacity="${i===10?.7:.35}"/>`).join('');
  const spokes=axes.map((_,i)=>`<path d="M${atPoint(41,i*step)} L${atPoint(223,i*step)}" stroke="currentColor" stroke-width="1" opacity=".52"/>`).join('');
@@ -1148,14 +1186,14 @@ function balance(){
  const report=lifeDetails(),{axes,from,total,work,life}=report;
  return card(title('Колесо баланса|Wheel of life',btn('limits','Мои ориентиры|My targets'))+
  '<small>'+dstr(from)+' – '+dstr(today)+' · '+T('Последние 7 дней · без сна|Last 7 days · sleep excluded')+'</small>'+
- '<div class="lifeGrid">'+lifeWheel(report)+'<div>'+axes.map(({c,goal,value,isWork,score,delta},i)=>{
+ '<div class="lifeGrid">'+lifeWheel(report)+'<div>'+axes.map(({c,goal,value,isWork,score,delta,members})=>{
  const gap=isWork?delta<0:delta>0,mark=!value?T('Нет записей|No log'):gap?(isWork?T('Сверх лимита |Over by '):T('До цели |To go '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met');
- return row('<div class="axisKey"><i style="background:'+hues[i%8]+'"></i>'+item(label(c),dur(value)+' / '+dur(goal*min))+'</div>',chip(mark,gap?'bad':value?'ok':'')+'<b>'+score.toFixed(1)+'</b>');
+ return row('<div class="axisKey"><i style="background:'+areaColors[c.id]+'"></i>'+item(label(c),dur(value)+' / '+dur(goal*min))+'</div><small class="areaMembers">'+esc(members.map(label).join(' · ')||T('Назначьте категорию в «Таймерах»|Assign a category in Timers'))+'</small>',chip(mark,gap?'bad':value?'ok':'')+'<b>'+score.toFixed(1)+'</b>');
  }).join('')+'</div></div>'+
- '<div class="numbers balance">'+[[nav.work,work],['Личное|Personal',life],['Учтено без сна|Tracked, excluding sleep',total]].map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+dur(v)+'</b><small>'+(total?pct(v,total)+'%':'–')+'</small></div>').join('')+'</div>'+
- '<details><summary>'+T('Как читать колесо|How to read the wheel')+'</summary><p>'+T('В центре средний балл по включённым сферам из 10. У работы 10 баллов в пределах лимита, выше него балл равен 10 × лимит / фактическое время. Для остальных сфер это 10 × время / цель, максимум 10. Без записей сектор получает 0, даже если вы просто забыли включить таймер. Нулевая цель исключает сектор. Пересечения с работой относятся к работе, остальные делятся поровну. Сон исключён из всех расчётов на этой вкладке.|The center shows the mean of enabled scores out of 10. Work scores 10 within the limit and 10 × limit / time above it. Other areas score 10 × time / goal, capped at 10. No logs score zero, even if a timer was forgotten. Set a target to zero to omit a sector. Work takes priority and other overlaps are split equally. Sleep is excluded throughout this tab.')+'</p></details>');
+ '<div class="numbers balance">'+[[nav.work,work],['Личное|Personal',life],['В сферах баланса|Across life areas',total]].map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+dur(v)+'</b><small>'+(total?pct(v,total)+'%':'–')+'</small></div>').join('')+'</div>'+
+ '<details><summary>'+T('Как читать колесо|How to read the wheel')+'</summary><p>'+T('В центре средний балл по включённым сферам из 10. У работы 10 баллов в пределах лимита, выше него балл равен 10 × лимит / фактическое время. Для остальных сфер это 10 × время / цель, максимум 10. Без записей сектор получает 0, даже если вы просто забыли включить таймер. Нулевая цель исключает сектор. Сферу можно изменить в «Таймерах». Одновременные занятия в одной сфере считаются один раз. Работа имеет приоритет, остальные пересечения делятся поровну между сферами. Сон и категории вне баланса не учитываются.|The center shows the mean of enabled scores out of 10. Work scores 10 within the limit and 10 × limit / time above it. Other areas score 10 × time / goal, capped at 10. No logs score zero, even if a timer was forgotten. Set a target to zero to omit a sector. Change areas in Timers. Overlapping timers in the same area count once. Work takes priority and other overlaps are split equally between areas. Sleep and unassigned categories are excluded.')+'</p></details>');
 }
-function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает сектор.|Minutes per seven days. Work uses a maximum, others a minimum. Zero hides a sector.')+'</p>'+categories.filter(c=>c.id!=='sleep'&&!c.archived).map(c=>num(c.id,esc(label(c)),r[c.id]??targets[c.id]??0,0,10080)).join('')}
+function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает сектор.|Minutes per seven days. Work uses a maximum, others a minimum. Zero hides a sector.')+'</p>'+Object.entries(lifeAreas).map(([id,name])=>num('area_'+id,name,areaGoal(r,id),0,10080)).join('')}
 
 const outfits=['Странница|Wanderer','Травница|Herbalist','Хранительница|Keeper','Вестница|Messenger','Следопыт|Ranger','Алхимик|Alchemist','Чародейка|Enchantress','Звездочёт|Stargazer','Картограф|Cartographer','Мореплавательница|Navigator','Рыцарь|Knight','Укротительница драконов|Dragon tamer','Ледяная волшебница|Frost mage','Страж леса|Forest guardian','Королева|Queen'];
 const oldLooks=[0,2,4,7,10,14];
