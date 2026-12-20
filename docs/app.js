@@ -366,20 +366,92 @@ const filmStates={planned:'Хочу посмотреть|Watchlist',watching:'С
 const formats={paper:'Бумага|Print',epub:'EPUB',audio:'Аудио|Audio',both:'Текст и аудио|Text and audio'},movies={film:'Фильм|Film',series:'Сериал|Series'};
 function link(url){return /^https:\/\//i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${T('Открыть ссылку|Open link')}</a>`:''}
 function measure(r){return T(r.kind==='film'?r.type==='series'?'серий|episodes':'мин|min':r.format==='audio'||['listening','heard'].includes(r.status)?'мин|min':'стр.|pp.')}
-function bookPercent(r){
- if(r?.kind!=='book')return null;
- if(Number.isFinite(r.percent))return r.percent;
- return r.total>0?Math.min(100,+((r.pos||0)*100/r.total).toFixed(2)):null;
+function bookUnit(b){
+ const audio=b.format==='audio'||['listening','heard'].includes(b.status);
+ const key=audio?'minutes':'pages';
+ const total=Number(audio&&b.format==='both'?b.audioTotal:b.total)||0;
+ return {key,total,unit:T(audio?'мин|min':'стр.|pp.')};
+}
+function bookPercent(b){
+ if(b?.kind!=='book')return null;
+ if(Number.isFinite(b.percent))return b.percent;
+ const {total}=bookUnit(b);
+ return total>0?Math.min(100,+((b.pos||0)*100/total).toFixed(2)):null;
+}
+// Round the two absolute positions, not individual increments. Small sessions then add up.
+const atPercent=(total,pct)=>Math.round(total*Math.round(pct*100)/10000);
+function bookPosition(b){
+ const {total}=bookUnit(b);
+ return total>0&&Number.isFinite(b.percent)?atPercent(total,b.percent):b.pos||0;
+}
+function asPercentSession(b,p,previous=bookPercent(b)||0){
+ const {key,total}=bookUnit(b);
+ const from=Math.max(previous,b.furthest||0);
+ const result={...p,fromPercent:Math.min(from,p.percent),unitKey:key};
+ if(!p.pages&&!p.minutes){
+  result.converted=true;
+  result[key]=Math.max(0,atPercent(total,p.percent)-atPercent(total,from));
+ }
+ return result;
+}
+// Resolve percentages recorded before a length was supplied, including version 5.0 logs.
+// The raw entries stay intact. Manual amounts always take precedence.
+function readingSessions(){
+ const volumes=new Map(books.map(b=>[b.id,b])),positions=new Map();
+ return all('progress').filter(p=>volumes.has(p.book))
+ .sort((a,b)=>(a.day||'').localeCompare(b.day||'')||(a.updated||0)-(b.updated||0)).map(p=>{
+  const b=volumes.get(p.book),key=p.unitKey||bookUnit(b).key;
+  const total=key==='minutes'&&b.format==='both'?b.audioTotal:b.total;
+  const previous=positions.get(b.id)||0;
+  if(!Number.isFinite(p.percent)){
+   if(total)positions.set(b.id,previous+(+p[key]||0)*100/total);
+   return p;
+  }
+  positions.set(b.id,Math.max(previous,p.percent));
+  if(!total||(!p.converted&&(p.pages||p.minutes)))return p;
+  const from=p.fromPercent??previous;
+  return {...p,converted:true,fromPercent:from,[key]:Math.max(0,atPercent(total,p.percent)-atPercent(total,from))};
+ });
 }
 function percentField(r,session=false){
  const current=bookPercent(r);
  return input('percent','Текущая позиция, % · необязательно|Current position, % · optional',session?'':r.percent??'','number','min="0" max="100" step="0.01" placeholder="'+(current??'0–100')+'"')+
- '<small>'+T('Укажите процент с устройства, например 42,5. Это вся прочитанная или прослушанная часть книги. Страницы и минуты можно не заполнять.|Enter the position shown by your device, e.g. 42.5. This is the total percentage read or listened to. Pages and minutes can stay blank.')+'</small>';
+ '<small>'+T('Укажите процент с устройства. Если известен объём, Dayline пересчитает позицию и запишет только прибавку. Например, 10% от 500 страниц – 50 страниц.|Enter the percentage shown by your device. With a known length, Dayline calculates the position and logs only the increase. For example, 10% of 500 pages is 50 pages.')+
+ (session?' '+T('Если вы указали страницы или минуты вручную, в статистику войдут они.|Manual pages or minutes override the estimate for this session.'):'')+'</small><strong id="percentPreview" aria-live="polite"></strong>';
+}
+function bindBookPreview(form,r){
+ const session=r.kind==='progress',b=session?get(r.book):r;
+ if(b?.kind!=='book'||!form.elements?.namedItem)return;
+ const el=k=>form.elements.namedItem(k);
+ const preview=()=>{
+  const current=session?b:{...b,format:el('format').value,status:el('status').value,total:el('total').valueAsNumber,audioTotal:el('audioTotal').valueAsNumber};
+  const {total,unit}=bookUnit(current),percent=el('percent').valueAsNumber;
+  const output=form.querySelector('#percentPreview');
+  output.textContent='';
+  if(!Number.isFinite(percent)||percent<0||percent>100)return;
+  if(!total){output.textContent=T('Пока сохранится только процент. Добавьте объём в карточке книги для пересчёта.|Only the percentage is available. Add the length in the book details to convert it.');return}
+  const pos=atPercent(total,percent);
+  output.textContent=percent+'% · '+pos+' / '+total+' '+unit;
+  if(session&&!el('pages').valueAsNumber&&!el('minutes').valueAsNumber){
+   const log=asPercentSession(b,{percent});
+   output.textContent+=' · '+T('за сеанс +|session +')+log[log.unitKey]+' '+unit;
+  }
+ };
+ form.addEventListener('input',e=>{
+  if(!session&&e.target.name==='pos')el('percent').value='';
+  preview();
+ });
+ preview();
 }
 function mediaMeta(r){
  const percent=bookPercent(r);
- return [r.type==='series'?T('Сезон |Season ')+r.season:'',percent==null?'':percent+'%',percent!=null&&!r.pos&&!r.total?'':(r.pos||0)+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ');
+ if(r.kind==='book'){
+  const {total,unit}=bookUnit(r),pos=bookPosition(r);
+  return [percent==null?'':percent+'%',!total&&percent!=null?'':pos+' / '+(total||'…')+' '+unit].filter(Boolean).join(' · ');
+ }
+ return [r.type==='series'?T('Сезон |Season ')+r.season:'',r.pos+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ');
 }
+
 function cover(r){
  const x=r.art??(r.kind==='book'?0:4);
  return /^data:image\/(jpeg|png|webp);base64,/.test(r.cover)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
@@ -405,7 +477,7 @@ function mediaPage(){
 function searchBar(){return `<label class="search">${icon('search')}<input type="search" value="${esc(search)}" id="search" placeholder="${T(page==='notes'?'Заголовок или текст заметки|Note title or text':page==='cinema'?'Название, режиссёр, язык или тег|Title, director, language or tag':'Название, автор, язык или тег|Title, author, language or tag')}"></label>`}
 function configPage(){
  const apple=all('icloud').sort((a,b)=>b.updated-a.updated)[0];
- return head(page)+card(title('Google Диск · дневник|Google Drive · journal',btn('driveConfig','Настроить|Configure'))+item(get('drivePrefs')?.client?T('Клиент настроен|Client configured'):T('Ручные ссылки на файлы|Manual file links'),T('Прямая загрузка по желанию. Доступ только к файлам приложения.|Optional direct uploads with per-file access.')))+pair(card(title('Личные настройки|Personal settings',btn('prefs','Изменить|Edit'))+
+ return head(page)+card(title('Google Диск · дневник|Google Drive · journal',btn('driveConfig','Настроить|Configure'))+item(T('Фото и аудио из записи дневника|Photos and audio from journal entries'),T('Прямая загрузка по желанию. Доступ только к файлам приложения.|Optional direct uploads with per-file access.')))+pair(card(title('Личные настройки|Personal settings',btn('prefs','Изменить|Edit'))+
  row(item(preferences.name||'Dayline',(preferences.from||'09:00')+' – '+(preferences.to||'18:00')))+
  row(T('Анимация|Animations'),btn('motion',motion?'Выключить|Disable':'Включить|Enable'))+
  row(T('Язык и тема|Language and theme'),toggles())+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
@@ -445,7 +517,13 @@ function fields(r){
  case 'memo':return t+check('pin','Закрепить|Pin',r.pin)+notes+linkField;
  case 'cups':return cupFields(r);
  case 'limits':return limitFields(r);
- case 'drivePrefs':return input('folder','Папка дневника на Google Диске|Journal folder on Google Drive',r.folder,'url')+'<small>'+T('Ссылка откроет папку для выбора файлов. Для вставки ссылок Client ID не нужен. Загрузка через OAuth по-прежнему идёт в корень Диска.|This shortcut opens your folder to pick files. Pasting links needs no client ID. OAuth uploads still go to My Drive.')+'</small>'+input('client','Google OAuth Client ID',r.client)+empty('Только идентификатор веб-клиента. Не вставляйте секрет.|Web client ID only. Never enter a secret.');
+ case 'drivePrefs':return input('folder','Папка дневника на Google Диске|Journal folder on Google Drive',r.folder,'url')+
+ '<small>'+T('Загрузка уже настроена. Откройте запись и нажмите «Загрузить фото или аудио». Выберите нужный аккаунт Google. Выберите папку через Google. Ссылка сама по себе не даёт разрешения на загрузку. Папка сохранится вместе с записью.|Uploads are configured. Open an entry, select Upload photo or audio, then choose the right Google account. Choose the folder in Google to grant access. The folder is saved with the entry.')+'</small>'+
+ '<details '+(r.client?'open':'')+'><summary>'+T('Другой проект Google Cloud · необязательно|Use another Google Cloud project · optional')+'</summary>'+
+ '<p>'+T('Оставьте поле пустым для Dayline. Свой Client ID нужен только для замены подключения.|Leave blank for Dayline. A custom client ID is needed only to replace the connection.')+'</p>'+
+ input('client','Google OAuth Client ID',r.client,'text','autocomplete="off" placeholder="…apps.googleusercontent.com"')+
+ '<small>'+T('Скопируйте Client ID для Web application. Client Secret – конфиденциальный ключ, Dayline его не использует.|Copy the Web application client ID. The client secret is confidential and Dayline does not use it.')+'</small>'+
+ '<a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">'+T('Открыть список клиентов Google Cloud|Open Google Cloud clients')+'</a></details>';
  case 'drink':return day+num('ml',T(drinks[r.type]||'Объём|Amount')+T(' · мл| · ml'),r.ml||250,1,5000);
  case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
  case 'category':return r.id==='work'?empty('Название «Работа» зависит от языка интерфейса.|Work is localized automatically.'):t;
@@ -484,6 +562,7 @@ function filmFields(type){
 }
 function openForm(r){
  if(r.kind==='category'&&r.id==='work')r={...r,title:T(nav.work)};
+ if(r.kind==='book')r={...r,pos:bookPosition(r)};
  if(r.kind==='book'&&r.originalDates&&!r.finished&&['heard','finished'].includes(r.status))r={...r,...originalDates(r.originalDates)};
  if(r.kind==='apple'){
   show('Apple Calendar',item(r.title,dstr(r.start)+' · '+hm(r.start)+' – '+hm(r.end))+'<p>'+T('Изменить время можно в Календаре Apple.|Edit the time in Apple Calendar.')+'</p>'+(r.allDay?'':btn('exception',r.work?'Исключить из работы|Exclude from Work':'Считать рабочим|Count in Work',r.id)));return
@@ -491,7 +570,9 @@ function openForm(r){
  const exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
  show(kinds[k]||({drivePrefs:'Google Drive',fitGoal:'Цель|Target'})[k],`<form id="edit">${fields(r)}<div class="line footer"><div>${exists&&!['prefs','healthlog','exercise','cups','limits','drivePrefs'].includes(k)?btn(k==='category'?'archive':'delete','Удалить|Delete',r.id,'danger'):''}</div><button class="primary">${T('Сохранить|Save')}</button></div><small role="alert"></small></form>`);
  const form=$('#edit');
+ if(k==='note')form._prefsBefore=JSON.stringify(get('drivePrefs'));
  if(k==='healthlog')form.dataset.exercise=r.exercise;
+ if(k==='book'||k==='progress')bindBookPreview(form,r);
  if(k==='film'&&form.elements?.namedItem)filmFields(form.elements.namedItem('type').value);
  form.onsubmit=async e=>{
  e.preventDefault();
@@ -503,9 +584,24 @@ function openForm(r){
   if(!Number.isFinite(o.percent))delete o.percent;
   else if(o.percent<0||o.percent>100)return warn('Укажите процент от 0 до 100.|Enter a percentage from 0 to 100.');
  }
- if(k==='book'){o.pos ||= 0;o.total ||= 0;o.audioTotal ||= 0}
+ if(k==='book'){
+  o.pos ||= 0;o.total ||= 0;o.audioTotal ||= 0;
+  const previous=bookPercent(r)||0,complete=['finished','heard'].includes(o.status);
+  if(complete&&(o.percent!=null||r.percent!=null))o.percent=100;
+  const {total}=bookUnit(o);
+  if(o.percent!=null){
+   if(total)o.pos=atPercent(total,o.percent);
+   if(o.percent>Math.max(previous,r.furthest||0)){
+    const p={kind:'progress',book:o.id,id:id(),day:complete?o.finished||today:today,updated:o.updated,pages:0,minutes:0,percent:o.percent};
+    more.push(asPercentSession(o,p,previous));
+   }
+   o.furthest=Math.max(previous,o.percent,r.furthest||0);
+   if(o.percent>0&&o.status==='planned')o.status=o.format==='audio'?'listening':'reading';
+  }else delete o.furthest;
+  if(total&&o.pos>total)return warn('Прогресс превышает указанный объём.|Progress exceeds the total.');
+ }
  if(k==='progress'&&get(o.book)?.kind==='book'){o.pages ||= 0;o.minutes ||= 0}
- if((k==='book'||k==='film')&&o.total>0&&o.pos>o.total)return warn('Прогресс превышает указанный объём.|Progress exceeds the total.');
+ if(k==='film'&&o.total>0&&o.pos>o.total)return warn('Прогресс превышает указанный объём.|Progress exceeds the total.');
  if(k==='prefs'&&o.from>=o.to)return warn('Проверьте рабочие часы.|Check working hours.');
  if(k==='log'||k==='event'){
   o.start=+new Date(o.start);o.end=+new Date(o.end);
@@ -551,6 +647,9 @@ function openForm(r){
     if(!o.files.some(x=>driveURL(x.url)?.id===file.id))o.files.push({url:file.view,name:'',audio});
    }
   }
+  if(form._folder&&driveURL(get('drivePrefs')?.folder,true)?.id!==form._folder&&form._prefsBefore===JSON.stringify(get('drivePrefs'))){
+   more.push({...get('drivePrefs'),id:'drivePrefs',kind:'drivePrefs',folder:'https://drive.google.com/drive/folders/'+form._folder,updated:Date.now()});
+  }
   delete o.driveAudio;
   delete o.driveLink;for(const k of Object.keys(o))if(/^drop\d+$/.test(k))delete o[k];
  }
@@ -569,7 +668,7 @@ function openForm(r){
   if(o.clearCover)o.cover='';
   try{o.cover=await imageData($('#cover').files[0])||o.cover||''}catch{return warn('Проверьте изображение, максимум 15 МБ.|Check image, maximum 15 MB.')}
   o.art=o.art??Math.floor(Math.random()*4)+(k==='film'?4:0);
-  if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;if(o.total)o.pos=o.total;if(k==='book'&&o.percent!=null)o.percent=100}else o.finished='';
+  if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;const total=k==='book'?bookUnit(o).total:o.total;if(total)o.pos=total}else o.finished='';
   if(['reading','listening','watching'].includes(o.status))o.began=o.began||today;
  }
  if(k==='progress'){
@@ -579,6 +678,11 @@ function openForm(r){
   if(media.kind==='film'){
    if(media.total>0&&(+media.pos||0)+o.pages>media.total&&media.status!=='finished')return warn('Проверьте оставшееся число серий или минут.|Check remaining episodes or minutes.');
    if(media.type==='series')o.season=media.season||1;
+  }
+  if(media.kind==='book'&&o.percent!=null){
+   if(o.percent<bookPercent(media))return warn('Позиция меньше предыдущей. Для исправления откройте карточку книги.|This position is earlier than the previous one. Edit the book details to correct it.');
+   if(!o.pages&&!o.minutes&&o.percent===(bookPercent(media)??0))return warn('Эта позиция уже учтена.|This position is already recorded.');
+   o=asPercentSession(media,o);
   }
   more.push(advance(media,o));
  }
@@ -597,17 +701,24 @@ function openForm(r){
  };
 }
 function advance(r,p){
- const n=r.kind==='film'?p.pages:measure(r)===T('мин|min')?p.minutes:p.pages;
- const result={...r,pos:(+r.pos||0)+(+n||0),updated:Date.now()};
- if(r.total)result.pos=Math.min(r.total,result.pos);
+ const result={...r,updated:Date.now()};
  if(r.status==='planned'){
   result.status=r.kind==='film'?'watching':r.format==='audio'||p.minutes&&!p.pages?'listening':'reading';
   result.began=r.began||p.day;
  }
- if(r.kind==='book'){
-  if(Number.isFinite(p.percent))result.percent=p.percent;
-  else if(r.percent!=null&&r.total&&n)result.percent=Math.min(100,+(r.percent+n*100/r.total).toFixed(2));
+ if(r.kind==='film'){
+  result.pos=(+r.pos||0)+(+p.pages||0);
+  if(r.total)result.pos=Math.min(r.total,result.pos);
+  return result;
  }
+ const {key,total}=bookUnit(result),n=+p[key]||0;
+ result.pos=bookPosition(r)+n;
+ if(total)result.pos=Math.min(total,result.pos);
+ if(Number.isFinite(p.percent)){
+  result.percent=p.percent;
+  if(total)result.pos=atPercent(total,p.percent);
+ }else if(r.percent!=null&&total&&n)result.percent=Math.min(100,+(result.pos*100/total).toFixed(2));
+ if(result.percent!=null)result.furthest=Math.max(result.percent,r.furthest||0);
  return result;
 }
 function download(name,data){
@@ -695,12 +806,13 @@ function endOfBook(b){return b.finished||originalDates(b.originalDates).finished
 function bookSize(b){return b.format==='audio'?(+b.total||0)*.5:(+b.total||0)+(+b.audioTotal||0)*.5}
 function readingReport(){
  const [first,last]=bounds(anchor||today,period),within=d=>d&&d>=first&&d<=last;
- const history=all('progress').filter(p=>get(p.book)?.kind==='book');
+ const history=readingSessions();
  const done=books.filter(b=>['finished','heard'].includes(b.status)&&(period==='all'||within(endOfBook(b)))).map(b=>({...b,finished:endOfBook(b)})).sort((a,b)=>a.finished.localeCompare(b.finished)||a.updated-b.updated);
  const entries=history.filter(p=>within(p.day));
  const points=[...entries];
  for(const b of done){
-  const audio=b.status==='heard'||b.format==='audio',n=Number(b.total||b.pos||0);
+  if(history.some(p=>p.book===b.id&&Number.isFinite(p.percent)))continue;
+  const audio=b.status==='heard'||b.format==='audio',n=Number(bookUnit(b).total||b.pos||0);
   const k=audio?'minutes':'pages';
   if(!audio&&b.audioTotal&&!history.some(p=>p.book===b.id&&p.minutes>0))points.push({book:b.id,day:b.finished,minutes:b.audioTotal});
   if(n&&!history.some(p=>p.book===b.id&&p[k]>0))points.push({book:b.id,day:b.finished,[k]:n});
@@ -852,7 +964,7 @@ function statistics(){
  ${pair(card(title('Топ жанров|Top genres')+r.genre.map(([k,v])=>row(esc(k),v)+bar(v,r.genre[0][1])).join('')),card(title(cinema?'Топ режиссёров|Top directors':'Топ авторов|Top authors')+r.authors.map(([v,n])=>chip(v+' ('+n+')')).join('')+title(cinema?'Фильмы и сериалы|Films and series':'Соотношение форматов|Format mix')+`<div class="media"><div class="pie" style="background:${wall.length?cinema?`conic-gradient(#1d4269 0 ${p1}%,#238667 ${p1}% 100%)`:`conic-gradient(#101b30 0 ${p1}%,#1d4269 ${p1}% ${p2}%,#238667 ${p2}% 100%)`:'var(--edge)'}"></div><div>${formats.map((f,i)=>`<small><b style="color:${['#101b30','#1d4269','#238667'][cinema?i+1:i]}">●</b> ${T(f)} · ${r.mix[i]} (${pct(r.mix[i],total)}%)</small>`).join('')}</div></div>`))}
  ${title(cinema?'Стена постеров|Poster wall':'Книжная стена периода|Book wall',chip(wall.length))}<div class="wall">${wall.map(b=>`<button class="quiet" data-a="edit" data-id="${b.id}" title="${esc(b.title)}">${cover(b)}</button>`).join('')||empty(emptyWall)}</div>
  <small>${cinema?note:T('Если по книге нет записей о страницах или аудио, её объём учитывается в день завершения. Для сравнения длины две минуты аудио приравнены к странице.|Without session logs, totals count on completion day. Length treats two audio minutes as one page.')}</small></div></div>`+
- (cinema?viewingHistory(r):card(title('История чтения|Reading history')+r.entries.sort((a,b)=>b.day.localeCompare(a.day)).map(p=>row(item(get(p.book)?.title,dstr(p.day)),p.pages+' '+T('стр.|pp.')+' · '+dur((+p.minutes||0)*min)+btn('delete','×',p.id))).join('')));
+ (cinema?viewingHistory(r):card(title('История чтения|Reading history')+r.entries.sort((a,b)=>b.day.localeCompare(a.day)).map(p=>row(item(get(p.book)?.title,dstr(p.day)+(p.percent!=null?' · '+p.percent+'%':'')),(p.converted&&(p.pages||p.minutes)?'≈ ':'')+[p.pages?p.pages+' '+T('стр.|pp.'):'',p.minutes?dur(p.minutes*min):''].filter(Boolean).join(' · ')+btn('delete','×',p.id))).join('')));
 }
 // Draw exports directly at print resolution. Cover fallback works under file://.
 async function exportPNG(mode){
@@ -1138,7 +1250,7 @@ function questValue(q){
  case 'steps':return [...tasks,...goals].flatMap(t=>t.steps||[]).filter(s=>s.done&&valid(s.day)).length;
  case 'books':return books.filter(b=>['finished','heard'].includes(b.status)&&valid(endOfBook(b))).length;
  case 'films':return films.filter(b=>b.status==='finished'&&valid(b.finished)).length;
- case 'pages':return sum(all('progress').filter(e=>valid(e.day)&&get(e.book)?.kind==='book'),'pages');
+ case 'pages':return sum(readingSessions().filter(e=>valid(e.day)),'pages');
  case 'activity':return new Set(all('healthlog').filter(e=>e.value>0&&valid(e.day)).map(e=>e.day)).size;
  case 'walk':return sum(all('healthlog').filter(e=>e.exercise==='step'&&valid(e.day)),'value');
  case 'writing':return new Set(all('note').filter(e=>valid(e.day)).map(e=>e.day)).size;
@@ -1222,28 +1334,39 @@ function folderButton(){
  return folder?'<a class="folderLink" href="'+esc(folder.view)+'" target="_blank" rel="noopener noreferrer">'+T('Папка дневника|Journal folder')+'</a>':'';
 }
 function attachmentName(x,i){return x.name||T(x.audio?'Аудио|Audio':'Фото|Photo')+' · '+(i+1)}
+function inlineMedia(x,i){
+ const file=driveURL(x.url);
+ if(!file)return '';
+ const local=previews.get(file.id)?.url,name=esc(attachmentName(x,i));
+ if(local)return x.audio?'<audio controls preload="metadata" aria-label="'+name+'" src="'+esc(local)+'"></audio>':'<img loading="lazy" alt="'+name+'" src="'+esc(local)+'">';
+ return '<iframe data-drive loading="lazy" title="'+name+'" referrerpolicy="no-referrer" src="'+esc(file.preview)+'"></iframe><small>'+T('Если файл не виден, проверьте аккаунт Google и доступ к файлу.|If the preview is unavailable, check your Google account and file access.')+'</small>';
+}
 function attachments(r){
  return (r.files||[]).map((x,i)=>{
   const file=driveURL(x.url);
   if(!file)return '';
-  return '<div class="driveFile '+(x.audio?'sound':'picture')+'">'+row(item(attachmentName(x,i)),btn('preview',x.audio?'Слушать|Listen':'Посмотреть|View',r.id,'small') .replace('data-a=', 'data-index="'+i+'" data-a=')+'<a target="_blank" rel="noopener noreferrer" href="'+esc(file.view)+'">'+T('Открыть на Диске|Open in Drive')+'</a>')+'<div class="driveFrame"></div></div>';
+  const shown=!!x.uploaded;
+  const toggle=btn('preview',shown?'Скрыть|Hide':x.audio?'Слушать|Listen':'Посмотреть|View',r.id,'small').replace('data-a=', 'data-index="'+i+'" data-a=');
+  const load=x.uploaded&&!previews.has(file.id)?btn('readMedia','Открыть через Google|Load with Google',file.id,'small'):'';
+  return '<div class="driveFile '+(x.audio?'sound':'picture')+'">'+row(item(attachmentName(x,i)),toggle+load+'<a target="_blank" rel="noopener noreferrer" href="'+esc(file.view)+'">'+T('Открыть на Диске|Open in Drive')+'</a>')+'<div class="driveFrame">'+(shown?inlineMedia(x,i):'')+'</div></div>';
  }).join('');
 }
 function preview(r,el){
  const i=+el.dataset.index,x=r.files[i],file=driveURL(x?.url);
  if(!file)return;
  const target=el.closest('.driveFile').querySelector('.driveFrame'),show=!target.firstChild;
- target.innerHTML=show?'<iframe data-drive title="'+esc(attachmentName(x,i))+'" referrerpolicy="no-referrer" src="'+esc(file.preview)+'" allow="autoplay"></iframe><small>'+T('Если файл не открылся, перейдите на Диск и выберите аккаунт с доступом.|If the preview is unavailable, open Drive and select the account with access.')+'</small>':'';
+ target.innerHTML=show?inlineMedia(x,i):'';
  el.textContent=T(show?'Скрыть|Hide':x.audio?'Слушать|Listen':'Посмотреть|View');
 }
 function journalFields(r){
  return `<div class="stickers">${stickers.map((s,i)=>`<label><input type="radio" name="sticker" value="${s}" ${stickerHTML(r)===s?'checked':''}><span>${s||'×'}</span></label>`).join('')}</div>`+
  (r.files||[]).map((f,i)=>check('drop'+i,T('Отвязать |Detach ')+esc(attachmentName(f,i)),false)).join('')+
- folderButton()+'<small>'+T('Скопируйте ссылки на файлы из нужного аккаунта. Каждую ссылку вставьте с новой строки.|Copy file links from the correct account. Paste one link per line.')+'</small>'+
- area('driveLink','Фото · ссылки Google Диска|Photos · Google Drive links')+area('driveAudio','Аудио · ссылки Google Диска|Audio · Google Drive links')+
- `<div class="upload"><small>${T('Файл остаётся на Google Диске. Проверьте, что доступ ограничен.|Files remain in Drive. Keep sharing restricted.')}</small>${demo?T('В демо доступны только ссылки.|Demo supports links only.'):get('drivePrefs')?.client?btn('drive','Загрузить фото или аудио|Upload photo or audio')+ '<div id="attached"></div>':T('Для прямой загрузки подключите Google Диск в Настройках.|Enable Drive uploads in Settings.')}</div>`;
+ '<div class="upload">'+(demo?T('В демо доступны только ссылки.|Demo supports links only.'):btn('drive','Загрузить фото или аудио|Upload photo or audio','','primary','add')+
+ '<small>'+T('Выберите аккаунт Google и папку. Файлы останутся на Диске, даже если отменить запись.|Choose a Google account and folder. Files remain on Drive even if you cancel this entry.')+'</small><div id="attached" role="status"></div>')+'</div>'+
+ '<details><summary>'+T('Прикрепить по ссылке с Диска|Attach from a Drive link')+'</summary>'+folderButton()+
+ '<small>'+T('Вставьте по одной ссылке на файл в каждой строке.|Paste one file link per line.')+'</small>'+
+ area('driveLink','Фото · ссылки Google Диска|Photos · Google Drive links')+area('driveAudio','Аудио · ссылки Google Диска|Audio · Google Drive links')+'</details>';
 }
-
 
 let vault=null,vaultTimeout,locking=0,driveWindow=null;
 function lock(){
@@ -1302,22 +1425,68 @@ function notesPage(){
  searchBar()+`<div class="pair memos">${all('memo').filter(x=>(x.title+' '+x.notes).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(b.pin)-Number(a.pin)||b.updated-a.updated).map(x=>card(titlePlain((x.pin?'✦ ':'')+x.title,edit(x))+'<p>'+esc(x.notes)+'</p>'+link(x.link))).join('')}</div>`;
 }
 modal.addEventListener('cancel',lock);
+modal.addEventListener('close',()=>{
+ if(drivePopup.form&&!modal.open){
+  if(driveWindow&&!driveWindow.closed)driveWindow.close();
+  drivePopup.form=null;driveWindow=null;
+ }
+});
 modal.addEventListener('input',refreshLock);modal.addEventListener('click',refreshLock);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)lock()});
 window.addEventListener('pagehide',lock);
-function drivePopup(){
- const f=$('#edit'),client=get('drivePrefs')?.client;
- if(!f||!client||demo)return;
- driveWindow=window.open('./drive.html#'+encodeURIComponent(client),'DaylineMedia','width=620,height=640');
- if(!driveWindow)$('#attached').textContent=T('Разрешите всплывающие окна|Allow popups');
- else drivePopup.form=f;
+// Public identifier of the Dayline Journal web client. Only the Google window handles OAuth.
+const journalClient='729499219020-munoljpliclbcbdmcfebg8i2s73usrvg.apps.googleusercontent.com';
+function driveClient(){return get('drivePrefs')?.client||journalClient}
+const previews=new Map();
+function clearMedia(){
+ for(const p of previews.values())URL.revokeObjectURL(p.url);
+ previews.clear();
+ if(driveWindow&&!driveWindow.closed)driveWindow.close();
+ driveWindow=null;drivePopup.form=null;drivePopup.read='';
+}
+function rememberMedia(id,file){
+ if(!(file instanceof Blob)||!file.size||file.size>25000000||!/^(image|audio)\//.test(file.type))return;
+ if(previews.has(id))URL.revokeObjectURL(previews.get(id).url);
+ previews.set(id,{url:URL.createObjectURL(file),size:file.size});
+ let memory=[...previews.values()].reduce((s,p)=>s+p.size,0);
+ for(const [key,p] of previews){
+  if(memory<=75000000)break;
+  if(key!==id){memory-=p.size;URL.revokeObjectURL(p.url);previews.delete(key)}
+ }
+}
+function drivePopup(read=''){
+ const f=read?null:$('#edit');
+ if((!f&&!read)||demo||!ready)return;
+ if(driveWindow&&!driveWindow.closed){driveWindow.focus();return}
+ drivePopup.form=f;drivePopup.read=read;
+ driveWindow=window.open('./drive.html?v=5.1','_blank','width=740,height=760');
+ if(!driveWindow)toast('Разрешите всплывающие окна|Allow popups');
 }
 window.addEventListener('message',e=>{
- if(!ready||demo||!modal.open||e.origin!==location.origin||!driveWindow||e.source!==driveWindow||$('#edit')!==drivePopup.form||e.data?.app!=='dayline-drive'||!safeDrive(e.data.url))return;
- const f=drivePopup.form;f._files=f._files||[];f._files.push({url:e.data.url,name:String(e.data.name),audio:!!e.data.audio});
- $('#attached').textContent=f._files.map(x=>x.name).join(' · ');driveWindow=null;drivePopup.form=null;
+ if(!ready||demo||e.origin!==location.origin||!driveWindow||e.source!==driveWindow||e.data?.app!=='dayline-drive')return;
+ const f=drivePopup.form,read=drivePopup.read,{type,id,file,folder}=e.data;
+ if(!read&&(!modal.open||$('#edit')!==f))return;
+ const prefs=get('drivePrefs');
+ if(type==='ready'){
+  driveWindow.postMessage({app:'dayline-upload',lang,dark,client:driveClient(),read,folder:f?._folder||driveURL(prefs?.folder,true)?.id||''},location.origin);
+  return;
+ }
+ if(!/^[\w-]{5,200}$/.test(id))return;
+ if(read){
+  if(type==='read'&&read===id){
+   rememberMedia(id,file);render();
+  }
+  return;
+ }
+ if(type!=='uploaded'||!/^[\w-]{5,200}$/.test(folder))return;
+ const url='https://drive.google.com/file/d/'+id+'/view';
+ rememberMedia(id,file);
+ f._files ||= [];
+ if(!f._files.some(x=>x.url===url))f._files.push({url,name:String(e.data.name||'').slice(0,250),audio:!!e.data.audio,uploaded:true});
+ f._folder=folder;
+ $('#attached').innerHTML=f._files.map((x,i)=>'<div class="driveFrame">'+inlineMedia(x,i)+'</div><small>'+esc(x.name)+'</small>').join('')+
+ '<strong>'+T('Уже на Диске. Сохраните запись дневника.|Uploaded to Drive. Save this journal entry.')+'</strong>';
 });
-
 
 // Lifetime level, independent skill trees, rotating weekly goals and monthly seals.
 const unlockAt=seq(15).map(i=>1+5*i);
@@ -1439,6 +1608,7 @@ function action(a,k,el){
  case 'preview':preview(r,el);return;
  case 'driveConfig':openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs')});return;
  case 'drive':drivePopup();return;
+ case 'readMedia':drivePopup(k);return;
 
 
  case 'language':
@@ -1472,6 +1642,20 @@ function action(a,k,el){
  const q=get(r.book);
  if(!q||!confirm(T(q.kind==='film'&&q.status==='finished'&&(!r.season||r.season===q.season)?'Удалить просмотр, вычесть его из прогресса и вернуть статус «Смотрю»?|Delete this session, reduce progress and return to Watching?':'Убрать запись и вычесть её из прогресса?|Remove entry and deduct progress?')))return;
  if(q.kind==='film'&&q.type==='series'&&r.season&&r.season!==q.season){change(remove(r));return}
+ if(q.kind==='book'){
+  const p=readingSessions().find(p=>p.id===k)||r,{key,total}=bookUnit(q);
+  const updated={...q};
+  if(Number.isFinite(q.percent)){
+   const diff=p.percent!=null?Math.max(0,p.percent-(p.fromPercent||0)):total?(p[key]||0)*100/total:0;
+   updated.percent=Math.max(0,+(q.percent-diff).toFixed(2));
+   updated.furthest=updated.percent;
+  }
+  updated.pos=total&&updated.percent!=null?bookPosition(updated):Math.max(0,(q.pos||0)-(p[key]||0));
+  if(['finished','heard'].includes(q.status)&&updated.percent!=null&&updated.percent<100){
+   updated.status=key==='minutes'?'listening':'reading';updated.finished='';
+  }
+  change(remove(r),updated);return;
+ }
  const inc=advance({...q,pos:0,total:0},r).pos;
  const reopen=q.kind==='film'&&q.status==='finished'?{status:'watching',finished:''}:{};
  change(remove(r),{...q,...reopen,pos:Math.max(0,q.pos-inc)});return;
@@ -1510,7 +1694,8 @@ function action(a,k,el){
  if(r.kind==='book'&&r.percent!=null){
   if(r.percent>=100)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
   const p={id:id(),kind:'progress',day:today,book:k,pages:0,minutes:0,percent:Math.min(100,+(r.percent+1).toFixed(2))};
-  change(advance(r,p),p);return;
+  const session=asPercentSession(r,{...p,updated:Date.now()});
+  change(advance(r,session),session);return;
  }
  const n=Math.min(r.total?r.total-r.pos:10,r.type==='series'?1:10);if(n<=0)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
  const audio=measure(r)===T('мин|min')&&r.kind==='book',p={kind:'progress',id:id(),day:today,book:k,pages:audio?0:n,minutes:audio?n:0};if(r.type==='series')p.season=r.season||1;change(advance(r,p),p);return}
@@ -1556,6 +1741,7 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='cal'&&e.target.value){cal=e.target.value;render()}if(e.target.id==='import')loadBackup(e.target.files[0]);if(e.target.name==='day'&&$('#edit')?.elements.value?.name==='value'){const f=$('#edit');if(f.dataset.exercise){f.elements.value.value=amount(find(f.dataset.exercise),e.target.value);f.elements.notes.value=get('h_'+f.dataset.exercise+'_'+e.target.value)?.notes||''}}});
 let refreshAt=0,nextCheck=0,restoring=false;
 function endSession(){
+ clearMedia();
  lock();modal.close();modal.innerHTML='';rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';refreshAt=0;root.innerHTML='';location.hash='';welcome();
 }
 function loginFailed(){
@@ -1610,7 +1796,7 @@ setInterval(()=>{
  const n=Date.now();
  if(n<nextCheck&&(!refreshAt||n<refreshAt))return;
  nextCheck=n+5000;
- if(document.hidden||modal.open||['INPUT','TEXTAREA','SELECT','IFRAME'].includes(document.activeElement?.tagName)||document.querySelector('iframe[data-drive],details[open] audio'))return;
+ if(document.hidden||modal.open||['INPUT','TEXTAREA','SELECT','IFRAME'].includes(document.activeElement?.tagName)||document.querySelector('iframe[data-drive]:focus')||[...document.querySelectorAll('.driveFrame audio')].some(a=>!a.paused))return;
  const eventBoundary=['today','time','work','calendar'].includes(page)&&[...agenda,...todo.blocks].some(e=>[e.start,e.end].some(t=>t>now&&t<=n));
  if((refreshAt&&n>=refreshAt)||date(n)!==today||eventBoundary){
   const opened=[...root.querySelectorAll('details')].map(e=>e.open);

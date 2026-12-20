@@ -440,3 +440,16 @@ html:not(.still) main .card:nth-child(odd)>.heading h2::after{animation-delay:-4
 @keyframes glint{0%,55%,100%{opacity:0;transform:scale(.3)}68%,81%{opacity:1;transform:scale(1.08)}75%{opacity:.3;transform:scale(.6)}}
 @media(max-width:600px){#fall i:nth-child(even){display:none}}
 @media(prefers-reduced-motion:reduce),print{#fall,html:not(.still) main .card>.heading h2::after{display:none!important}}
+
+.driveFrame img,.driveFrame audio{width:100%;display:block;border-radius:12px}
+.driveFrame img{max-height:min(65vh,680px);object-fit:contain;background:var(--soft)}
+.driveFrame audio{max-width:680px;margin:6px auto}
+#attached .driveFrame img{max-height:180px;margin-top:12px}
+#attached small,.upload small,.driveBox small,#percentPreview:not(:empty){display:block;margin:10px 0}
+#percentPreview{font:500 19px/1.5 Georgia,serif;color:var(--accent)}
+.driveBox{max-width:650px;margin:22px auto;padding:clamp(16px,5vw,36px)}
+.driveBox .logo,.driveBox [role=status],.driveBox #who{margin:14px 0;color:var(--accent)}
+.driveBox .actions{justify-content:flex-start}
+.driveBox input[type=file]{padding:16px;border:1px dashed var(--muted);background:var(--soft);margin:10px 0}
+.driveBox input::file-selector-button{border:0;border-radius:18px;padding:8px 12px;color:var(--ink);background:var(--paper);margin-right:12px}
+.driveBox [hidden]{display:none}

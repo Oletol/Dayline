@@ -434,3 +434,110 @@ test('Restore checks the owner, metadata does not replace rows and exit detaches
  await c.signin('','',()=>{},()=>{},false);assert.equal(chosen,'memory');
  instance.currentUser={uid:'other'};await assert.rejects(c.restore(),/owner/);assert.ok(cleared);
 });
+
+test('500-page book at 10% gives 50 pages, 15% adds only 25 and a duplicate adds nothing',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
+ const book='A500';x.change({kind:'book',id:book,format:'paper',status:'reading',pos:0,total:500,title:'Text'});
+ const log=async(percent,extra={})=>submitRow(x,{kind:'progress',book},{day:date(),percent,pages:0,minutes:0,...extra});
+ await log(10);assert.equal(x.get(book).pos,50);assert.equal(x.readingReport().kpis[1][1],50);
+ await log(15);await log(15);assert.equal(x.all('progress').length,2);
+ assert.equal(x.get(book).pos,75);assert.equal(x.readingReport().kpis[1][1],75);
+ assert.equal(x.questValue({metric:'pages',begin:date()}),75);
+ x.action('bump',book);assert.equal(x.readingReport().kpis[1][1],80);
+ await log(20,{pages:18});assert.equal(x.get(book).pos,100);assert.equal(x.readingReport().kpis[1][1],98);
+ x.action('delete',x.all('progress').at(-1).id);assert.equal(x.get(book).percent,16);assert.equal(x.get(book).pos,80);
+});
+test('Entering a percentage on the book form and finishing adds only the remaining pages',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
+ await submitRow(x,{kind:'book'},{title:'Novel',format:'epub',total:500,pos:0,status:'reading',percent:10});
+ const {id}=x.all('book')[0];assert.equal(x.get(id).pos,50);
+ await submitRow(x,x.get(id),{percent:15});assert.equal(x.get(id).pos,75);
+ await submitRow(x,x.get(id),{title:'New title'});assert.equal(x.all('progress').length,2);
+ await submitRow(x,x.get(id),{status:'finished'});assert.equal(x.get(id).percent,100);assert.equal(x.readingReport().kpis[1][1],500);
+});
+test('Mixed and audio books convert to minutes and honor separately logged time',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
+ for(const format of ['audio','both']){
+  x.change({id:format,kind:'book',format,status:'listening',pos:0,total:format==='both'?500:600,audioTotal:600,title:'Story'});
+  await submitRow(x,{kind:'progress',book:format},{day:date(),percent:10,pages:0,minutes:0});
+  assert.equal(x.get(format).pos,60);
+  await submitRow(x,{kind:'progress',book:format},{day:date(),percent:20,pages:0,minutes:30});
+  assert.equal(x.get(format).pos,120);
+ }
+ assert.equal(x.readingReport().kpis[2][1],'3.00');assert.equal(x.readingReport().kpis[1][1],0);
+});
+test('Later totals convert previous percentages and rounding never loses a page',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
+ const book='abc';
+ x.change({kind:'book',id:book,title:'Story',format:'paper',status:'reading',pos:0,total:0});
+ for(const percent of [10,33.33,66.67])await submitRow(x,{kind:'progress',book},{percent,day:date()});
+ assert.equal(x.readingReport().kpis[1][1],0);
+ await submitRow(x,x.get(book),{total:101});assert.equal(x.get(book).pos,67);
+ assert.equal(x.readingReport().kpis[1][1],67);
+ await submitRow(x,{kind:'progress',book},{day:date(),percent:100});
+ assert.equal(x.readingReport().kpis[1][1],101);
+});
+
+// No account, Google APIs or personal files are used by this fixture.
+function driveFixture(){
+ const fields={},messages=[],calls=[],origin='https://example.test';
+ let receive,oauth,pick;
+ const folder={id:'folderID',name:'Journal',mimeType:'application/vnd.google-apps.folder',permissions:[{type:'user'}],capabilities:{canAddChildren:true}};
+ const opener={postMessage(m,o){assert.equal(o,origin);messages.push(m)}};
+ const google={accounts:{oauth2:{initTokenClient(o){oauth=o;return {requestAccessToken(){}}}}},picker:{
+  DocsView:class{setIncludeFolders(){return this}setSelectFolderEnabled(){return this}setMimeTypes(){return this}},
+  PickerBuilder:class{setDeveloperKey(){return this}setAppId(){return this}setOAuthToken(){return this}setLocale(){return this}setOrigin(){return this}setTitle(){return this}addView(){return this}setCallback(cb){pick=cb;return this}build(){return this}setVisible(){pick({action:'picked',docs:[folder]})}},
+  ViewId:{FOLDERS:'folders'},Action:{PICKED:'picked',CANCEL:'cancel'}
+ }};
+ const ctx={document:{documentElement:{dataset:{}},getElementById:id=>fields[id]||=( {hidden:false})},
+  window:{addEventListener:(type,cb)=>receive=cb,close(){},google,gapi:{load(k,o){o.callback()}}},
+  opener,google,location:{origin},URL,Blob,crypto:require('crypto'),fetch:async(url,options)=>{
+   calls.push({url:String(url),options});
+   const data=String(url).includes('about?')?{user:{emailAddress:'test@example.test'}}:String(url).includes('upload/')?{id:'uploadID'+calls.length,parents:['folderID']}:folder;
+   return {ok:true,json:async()=>data,headers:{get:()=> 'https://www.googleapis.com/upload/drive/v3/files?upload_id=test'}};
+  }};
+ ctx.gapi=ctx.window.gapi;
+ vm.runInNewContext(fs.readFileSync(__dirname+'/../docs/drive.js','utf8'),ctx);
+ const data={app:'dayline-upload',lang:'en',client:'729499219020-test.apps.googleusercontent.com'};
+ receive({origin:'https://another.test',source:opener,data});assert.equal(fields.connect.textContent,undefined);
+ receive({origin,source:opener,data});fields.connect.onclick();
+ assert.equal(oauth.scope,'https://www.googleapis.com/auth/drive.file');
+ return {fields,folder,messages,calls,async connect(){oauth.callback({access_token:'test-only'});await new Promise(r=>setImmediate(r))}};
+}
+test('Drive picker selects the parent, upload returns image and audio to the editor without OAuth data',async()=>{
+ const {fields,connect,calls,messages}=driveFixture();await connect();
+ assert.equal(fields.send.hidden,true);await fields.pick.onclick();assert.equal(fields.send.hidden,false);
+ fields.file.files=[Object.assign(new Blob(['a'],{type:'image/png'}),{name:'a.png'}),Object.assign(new Blob(['b'],{type:'audio/mpeg'}),{name:'b.mp3'})];
+ fields.file.onchange();await fields.upload.onclick();
+ const writes=calls.filter(x=>x.options.method==='POST');
+ assert.equal(writes.length,2);
+ for(const {options} of writes)assert.match(await options.body.text(),/"parents":\["folderID"\]/);
+ assert.equal(messages[1].type,'uploaded');assert.equal(messages[1].audio,false);assert.equal(messages[2].audio,true);
+ assert.equal(messages[2].folder,'folderID');assert.doesNotMatch(JSON.stringify(messages),/test-only|access_token/);
+});
+test('Drive rejects public, read-only and unverified folders even if permissions changed after selection',async()=>{
+ const {fields,connect,folder,calls}=driveFixture();await connect();await fields.pick.onclick();
+ fields.file.files=[Object.assign(new Blob(['a'],{type:'audio/mpeg'}),{name:'a.mp3'})];fields.file.onchange();
+ folder.permissions.push({type:'anyone'});await fields.upload.onclick();assert.equal(fields.send.hidden,true);assert.match(fields.status.textContent,/private folder/);
+ folder.permissions=[];await fields.pick.onclick();assert.equal(fields.send.hidden,true);
+ folder.permissions=[{type:'user'}];folder.capabilities.canAddChildren=false;await fields.pick.onclick();assert.equal(fields.send.hidden,true);
+ assert.ok(!calls.some(c=>c.options.method==='POST'));
+});
+test('Drive rejects oversize files and uses the selected parent for larger audio',async()=>{
+ const {fields,connect,calls}=driveFixture();await connect();await fields.pick.onclick();
+ const file={type:'audio/mpeg',size:26000000,name:'voice.mp3'};
+ fields.file.files=[file];fields.file.onchange();assert.equal(fields.upload.disabled,true);
+ file.size=7000000;fields.file.onchange();await fields.upload.onclick();
+ const start=calls.find(c=>c.url.includes('uploadType=resumable'));
+ assert.equal(JSON.parse(start.options.body).parents[0],'folderID');
+ assert.equal(calls.at(-1).options.method,'PUT');
+});
+test('Uploaded files use inline previews, links stay on demand, and only metadata is saved',async()=>{
+ const x=sandbox();x.action('demo');x.go('journal');x.setEmpty();
+ const r={kind:'note',title:'Entry',day:date(),mood:'calm'};x.openForm(r);
+ const f=x.form();f._files=[{name:'photo.jpg',url:'https://drive.google.com/file/d/photo1/view',audio:false,uploaded:true}];
+ f._folder='folderID';f.elements=[];await f.onsubmit({preventDefault(){}});
+ assert.match(x.get('drivePrefs').folder,/folders\/folderID/);
+ assert.match(x.content(),/iframe data-drive loading="lazy"/);
+ assert.doesNotMatch(JSON.stringify(x.all('note')),/blob:|data:image|access_token/);
+});

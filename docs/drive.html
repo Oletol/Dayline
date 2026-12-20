@@ -1,3 +1,23 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' https://accounts.google.com/gsi/client;connect-src https://accounts.google.com https://*.googleapis.com;style-src 'self' 'unsafe-inline' https://accounts.google.com;frame-src https://accounts.google.com;img-src 'self' data:;base-uri 'none'"><title>Dayline · Google Drive</title><link rel="stylesheet" href="style.css"></head>
-<body><main class="wrap"><section class="card"><h2>Dayline · Google Drive</h2><p id="info"></p><input type="file" id="file" accept="image/*,audio/*"><p><button class="primary" id="upload" disabled>Google Drive</button></p><p id="status" role="status"></p></section></main>
-<script src="drive.js"></script><script src="https://accounts.google.com/gsi/client" async defer></script></body></html>
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com;connect-src https://docs.google.com https://accounts.google.com https://*.googleapis.com https://apis.google.com;style-src 'self' 'unsafe-inline' https://accounts.google.com;frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://*.googleusercontent.com https://*.google.com;img-src 'self' data: https://*.gstatic.com https://*.googleusercontent.com;object-src 'none';base-uri 'none';form-action 'none'">
+<title>Dayline · Google Drive</title><link rel="stylesheet" href="style.css?v=5.1">
+</head>
+<body><main class="wrap"><section class="card driveBox">
+<div class="logo"><img src="assets/mark.svg" alt="">Dayline</div>
+<h2 id="heading">Google Drive</h2><p id="info"></p>
+<button id="connect" class="primary" type="button" disabled>Google</button>
+<p id="who"></p>
+<div id="destination" hidden>
+<p id="folder"></p>
+<div class="actions"><button id="pick" type="button" hidden></button><button id="create" type="button"></button></div>
+</div>
+<div id="send" hidden>
+<label><span id="choose"></span><input id="file" type="file" multiple accept="image/*,audio/*"></label>
+<button id="upload" class="primary" disabled type="button"></button>
+</div>
+<p role="status" id="status"></p><small id="hint"></small>
+</section></main>
+<script src="https://apis.google.com/js/api.js" async defer></script><script src="drive.js?v=5.1"></script><script src="https://accounts.google.com/gsi/client" async defer></script></body></html>
