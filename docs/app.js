@@ -98,7 +98,7 @@ function starscape(){return `<div class="stars" aria-hidden="true">${seq(34).map
  <svg class="dragon" viewBox="0 0 210 88" aria-hidden="true"><path d="M1 63Q18 61 43 70Q65 78 90 55L74 56L94 48Q103 39 119 43Q140 49 150 33L159 25L154 16L165 23L171 21L180 26L195 29L189 33L172 32Q159 33 151 47Q145 55 126 58L136 65L144 61L137 70L112 59L92 62Q61 86 42 74Q14 65 1 63Z"/><path class="wing" d="M118 51Q104 10 71 4L26 10Q51 11 53 24Q74 17 80 37Q100 30 109 54ZM120 49Q114 19 131 5L162 1Q141 12 140 24Q127 25 120 49Z"/></svg>`}
 function localDemo(){return !window.DAYLINE&&location.protocol==='file:'}
 function welcome(){
- root.style?.removeProperty('--myElf');root.style?.removeProperty('--shopElf');previewHair='';
+ resetFit();root.style?.removeProperty('--rig');root.style?.removeProperty('--myElf');root.style?.removeProperty('--shopElf');previewHair='';
  settings();
  root.innerHTML=`<div class="gate">${starscape()}<section class="login card"><div class="line"><strong class="logo"><img src="assets/mark.svg" alt="">Dayline</strong><div>${toggles()}</div></div><h1>${T('Личный планировщик|Personal planner')}</h1>
  ${window.DAYLINE?`<form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${T('Пароль|Password')}<input type="password" name="password" autocomplete="current-password" required></label>${check('remember','Запомнить меня на этом личном устройстве|Keep me signed in on this personal device',true)}<button class="primary">${T('Войти|Sign in')}</button>${btn('reset','Забыли пароль?|Forgot password?')}</form>`:!localDemo()?`<p role="alert">${T('Не удалось загрузить настройки входа. Обновите страницу. Если ошибка повторится, проверьте файл docs/config.js на GitHub.|Sign-in settings unavailable. Refresh the page. If the problem persists, check docs/config.js on GitHub.')}</p>`:`<p>${T('Для личных записей подключите Firebase по инструкции. В демо можно проверить все разделы. Изменения исчезнут при выходе.|Set up Firebase for personal use. Try the demo first. Changes disappear when you leave.')}</p>${btn('demo','Открыть демо|Explore demo','','primary')}`}
@@ -113,7 +113,7 @@ function render(){
  if(current&&navEl.scrollWidth>navEl.clientWidth)navEl.scrollLeft=current.offsetLeft-navEl.clientWidth/2+current.offsetWidth/2;
  tick();
 }
-function navigate(k){lock();fitDate='';page=k;filter='';search='';sub='';cal=date();location.hash=k;render();scrollTo(0,0)}
+function navigate(k){resetFit();lock();fitDate='';page=k;filter='';search='';sub='';cal=date();location.hash=k;render();scrollTo(0,0)}
 function head(k,buttons=''){if(!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
 function tick(){
  const n=Date.now();
@@ -486,7 +486,7 @@ function configPage(){
  row(item(preferences.name||'Dayline',(preferences.from||'09:00')+' – '+(preferences.to||'18:00')))+
  row(T('Анимация|Animations'),btn('motion',motion?'Выключить|Disable':'Включить|Enable'))+
  row(T('Язык и тема|Language and theme'),toggles())+
- row(item(T('Квесты на этом устройстве|Quests on this device'),classic?T('Классический режим 5.2. Новые квесты и покупки сохранены.|Classic 5.2 mode. New quests and purchases are retained.'):T('Новые квесты, таланты и золото. Можно временно вернуться к прежнему расчёту опыта.|New quests, talents and gold. You can switch back to the original XP rules.')),btn('classic',classic?'Вернуть 5.8|Enable 5.8':'Режим 5.2|5.2 mode','','small'))+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
+ row(item(T('Квесты на этом устройстве|Quests on this device'),classic?T('Классический режим 5.2. Новые квесты и покупки сохранены.|Classic 5.2 mode. New quests and purchases are retained.'):T('Новые квесты, таланты и золото. Можно временно вернуться к прежнему расчёту опыта.|New quests, talents and gold. You can switch back to the original XP rules.')),btn('classic',classic?'Вернуть 6.0|Enable 6.0':'Режим 5.2|5.2 mode','','small'))+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
  `<p>${T('Экспорт содержит ваши личные данные. Храните его отдельно от сайта.|Exports contain private information. Keep them outside the site.')}</p>
  <label>${T('Импорт Ex Libris или копии Dayline|Import Ex Libris or Dayline backup')}<input id="import" type="file" accept=".json"></label>`),
  card(title('Apple Calendar · iCloud')+
@@ -766,7 +766,7 @@ async function loadBackup(file){
   for(const q of b.quotes||[])list.push({kind:'quote',id:id(),book,title:q.text||'',notes:q.location||''});
  }
  }else if(obj.app==='Dayline1'&&Array.isArray(obj.items)){
- list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&!['vault','active','portrait','silverPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
+ list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&!['vault','active','portrait','silverPortrait','characterPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
  const numeric=['estimate','spent','chunk','buffer','target','step','pos','total','pages','minutes','value','start','end','rating','season','art','filmTarget','bookTarget','episodeMinutes','reward'];
  for(const r of list){
   if(numeric.some(k=>r[k]!==undefined&&!Number.isFinite(r[k])))throw Error('number');
@@ -1464,24 +1464,12 @@ function statsPage(h){
   card(title('Итоги недели|Weekly review')+'<p>'+weekText+quietText+prevText+'</p>','statWeek')+
   card(title('Равновесие|Balance')+(tired.length?tired.map(x=>row('<strong>'+statName(x.id)+'</strong><small>'+T('Последний рост | Last growth ')+x.last+'</small>',btn('restore',h.personal.some(q=>q.recovery===x.id&&(!q.due||q.due>=today))?'Открыть квест|View quest':'Квест восстановления|Recovery quest',x.id,'small'))).join('')+'<small>'+T('Это не штраф, а подсказка. Квест на две отметки в неделю поможет вернуть интерес.|This is a hint, not a penalty. A quest with two marks per week can bring the habit back.')+'</small>':'<p>'+T('Все характеристики в тонусе.|All attributes are in good shape.')+'</p>'),'statBalance');
 }
-function talentPage(h){
- const t=h.talents;
- const head=card(title('Древо талантов|Talent tree',chip('✦ '+T('Очков: |Points ')+t.points)+chip('+'+t.bonus+' XP'))+
-  '<p>'+T('Одно очко за каждые три повышения уровня. Каждый ранг добавляет 10% к опыту своей сферы. В школе второй талант доступен после двух вложенных очков, третий после четырёх. Сброс бесплатный.|Earn one point every three level-ups. Each rank adds 10% XP in its area. The second talent in a school requires two points invested, the third requires four. Resets are free.')+'</p>'+
-  (t.spent+t.points<27?'<p>'+T('Следующее очко на уровне |Next point at level ')+(1+levelsPerPoint*(t.spent+t.points+1))+'</p>':'')+
-  (t.spent?btn('talentReset','Сбросить таланты|Reset talents','','small'):''));
- const trees=talentTree.map(b=>card(title(b.name,chip(t.branch[b.id]+' / 9'))+b.skills.map(([key,name,stream,what],j)=>{
-  const rank=t.ranks[key],need=j*2,open=t.branch[b.id]>=need,can=open&&rank<talentMax&&t.points>0;
-  const gain=Math.floor((h.talents.streams[stream]||0)*talentRate*rank);
-  return row('<strong>'+T(name)+'</strong> <span aria-label="'+rank+' / '+talentMax+'">'+'●'.repeat(rank)+'○'.repeat(talentMax-rank)+'</span><small>'+T(what)+' · '+(rank?'+'+(rank*10)+'% · +'+gain+' XP':T('+10% за ранг|+10% per rank'))+(open?'':' · '+T('нужно очков в школе: |points needed in school: ')+need)+'</small>',
-   rank>=talentMax?chip(T('Максимум|Max'),'ok'):can?btn('talent','Изучить|Learn',key,'small'):'');
- }).join(''),'talentBranch'));
- return head+trees.join('');
-}
 function questPage(){
  const h=heroData(),hasPic=hasPortrait(),tab=sub||'journey';
- const top=seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add'))+
- tabs({journey:'Путь|Journey',skills:'Навыки и печати|Skills and seals',...(classic?{}:{stats:'Характеристики|Attributes',talents:'Таланты|Talents'}),relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ const top=(['character','talents','gear'].includes(tab)&&!classic?'':seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add')))+
+ tabs({journey:'Путь|Journey',...(classic?{}:{character:'Персонаж|Character'}),skills:'Навыки и печати|Skills and seals',...(classic?{}:{stats:'Характеристики|Attributes',talents:'Таланты|Talents'}),relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ if(tab==='character'&&!classic)return top+characterPage(h);
+ if(tab==='gear'&&!classic)return top+armory(h);
  if(tab==='relics')return top+treasure(h);
  if(tab==='stats')return top+statsPage(h);
  if(tab==='talents')return top+talentPage(h);
@@ -1496,7 +1484,7 @@ function questPage(){
   const count=rewardCount(v,n,true);
   return row('<strong>'+mark+'  '+T(s)+'</strong>'+bar(v%n,n)+'<small>'+T(t)+' · +25 XP · '+v+' / '+(count+1)*n+'</small>',chip(awardText(count),count?'ok':''));
  }).join(''));
- return top+pair(profile,'<div class="questColumn">'+customQuests(h)+(classic?'':streakCard(h))+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. Каждое повторное достижение даёт 25 XP, а повторяемый личный квест даёт выбранное число XP за каждую полную цель. Отмена пересчитывает награды. Уровни продолжаются без ограничения.|Tasks and active days earn 10 XP each. Subtasks, journal days and each 15 minutes of study earn 5 XP. A book earns 30 XP. Each recurring milestone awards 25 XP and each full cycle of a repeatable personal quest earns its chosen XP. Undo recalculates rewards. Levels continue indefinitely.')+'</p>'+(classic?'':'<p>'+T('Для каждого повышения нужны семь разных дней активности и опыт. Дни считаются как в серии, но могут идти с перерывами. Первое повышение стоит 400 XP, каждое следующее на 10 XP дороже. Лишний опыт и дни переходят дальше. Купленные образы остаются в гардеробе.|Each level-up needs seven distinct active days and XP. The same days count as in streaks, with gaps allowed. The first level-up costs 400 XP, then 10 XP more each time. Extra days and XP carry over. Purchased outfits stay in your wardrobe.')+'</p>')+(hasPic?portraitPicker():'')+(!classic&&validSheet('silverPortrait')?'<label>MyElf-Silver.png<input type="file" id="silverFile" accept="image/png,image/jpeg"></label>'+btn('delete','Удалить серебряный лист|Remove silver sheet','silverPortrait','small'):'')+'</details>');
+ return top+pair(profile,'<div class="questColumn">'+customQuests(h)+(classic?'':streakCard(h))+badges+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача и день активности дают по 10 XP, подзадача, день с записью и 15 минут учёбы по 5 XP. За книгу начисляется 30 XP. Награду за свой квест выбираете вы. Каждое повторное достижение даёт 25 XP, а повторяемый личный квест даёт выбранное число XP за каждую полную цель. Отмена пересчитывает награды. Уровни продолжаются без ограничения.|Tasks and active days earn 10 XP each. Subtasks, journal days and each 15 minutes of study earn 5 XP. A book earns 30 XP. Each recurring milestone awards 25 XP and each full cycle of a repeatable personal quest earns its chosen XP. Undo recalculates rewards. Levels continue indefinitely.')+'</p>'+(classic?'':'<p>'+T('Для каждого повышения нужны семь разных дней активности и опыт. Дни считаются как в серии, но могут идти с перерывами. Первое повышение стоит 400 XP, каждое следующее на 10 XP дороже. Лишний опыт и дни переходят дальше. Купленные образы остаются в гардеробе.|Each level-up needs seven distinct active days and XP. The same days count as in streaks, with gaps allowed. The first level-up costs 400 XP, then 10 XP more each time. Extra days and XP carry over. Purchased outfits stay in your wardrobe.')+'</p>')+(hasPic?portraitPicker():'')+(classic?'':rigPicker())+(!classic&&validSheet('silverPortrait')?'<label>MyElf-Silver.png<input type="file" id="silverFile" accept="image/png,image/jpeg"></label>'+btn('delete','Удалить серебряный лист|Remove silver sheet','silverPortrait','small'):'')+'</details>');
 }
 
 const stickers=['','🐉','📚','🗝️','🦉','🧙‍♀️','🌙','⚔️','🪶','🔮','🧭','🪄','🌿','⭐','🐾','🫖','🧝🏻‍♀️','🏰','🕯️'];
@@ -1816,21 +1804,254 @@ function artifactLevel(slot,index){
  if(!Number.isInteger(index)||index<1||index>11||!Number.isInteger(slot)||slot<0||slot>3)return Infinity;
  return [2,3,4,6,8,10,13,15,17,20,22,25,28,31,34,37,40,44,47,50][(index-1)*4+slot]??(51+(index-6)*4+slot);
 }
-// Gold equals half of earned XP minus purchases. Only stored data is the list of bought items.
-function itemPrice(key){
- if(typeof key!=='string'||!/^(weapon|charm|friend|scene):([1-9]|1[01])$/.test(key))return 0;
- const [k,j]=key.split(':'),i=Object.keys(slots).indexOf(k),l=artifactLevel(i,/^\d+$/.test(j||'')?+j:-1);
- return Number.isFinite(l)&&l>1?l*30:0;
+// Character uses one fixed, transparent rig. Style sheets stay independent.
+const armor={
+ head:['Диадема|Circlet',0,9,0],shoulders:['Наплечники|Pauldrons',1,10,1],chest:['Кираса|Cuirass',5,14,1],
+ arms:['Наручи|Bracers',2,11,4],boots:['Сапоги|Boots',6,15,4],cape:['Плащ|Cloak',4,13,2],
+ belt:['Пояс|Belt',3,12,1],ring:['Кольцо|Ring',7,7,3]
+};
+const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.chest[0],arms:armor.arms[0],boots:armor.boots[0],charm:slots.charm,cape:armor.cape[0],belt:armor.belt[0],ring:armor.ring[0],weapon:slots.weapon,friend:slots.friend,scene:'Место|Location'};
+const places=['glade','stars','vale','glade','study','glade','vale','stars','study','glade','stars','vale','gallery'];
+const inventoryList=[];
+function register(slot,j,name,level,art,stat,shift=0){
+ const rank=level>=45?3:level>=20?2:level>=5?1:0;
+ const bonus=statDefs.map((_,i)=>i===stat?1+rank*2+Math.floor(level/12):0);
+ inventoryList.push({slot,j,name,level,art,shift,rank,bonus,key:slot+':'+j});
 }
-function loadout(h){
- return Object.fromEntries(Object.keys(gearMap).map((k,i)=>{
-  const selected=get('gear')?.[k]||0;
-  return [k,artifactLevel(i,selected)<=h.level||h.open.includes(k+':'+selected)?selected:0];
+for(const [i,[k,names]] of Object.entries(gearMap).entries()){
+ names.forEach((name,j)=>{
+  const art={friend:[16,17,18,32,33,34,35,36,37,38,39,19],weapon:[40,41,23,42,22,42,43,44,45,46,21,47],charm:seq(12).map(n=>48+n)}[k]?.[j];
+  register(k,j,name,artifactLevel(i,j),art,[0,2,3,-1][i],k==='scene'?[0,0,0,65,30,295,150,55,0,315,275,250][j]:j===5&&k==='weapon'?75:0);
+ });
+}
+register('weapon',12,'Посох леса|Forest staff',1,20,2);
+register('weapon',13,'Лунный посох|Moonstaff',24,21,0,12);
+register('scene',12,'Лунная библиотека|Moonlit library',1,null,-1);
+for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
+ ['Лес|Woodland','Лунный свет|Moonlight','Аметист|Amethyst','Пламя|Ember'].forEach((set,j)=>{
+  const name=[0,1].map(n=>label.split('|')[n]+' · '+set.split('|')[n]).join('|');
+  register(k,j,name,[1,5+i*2,24+i*3,50+i*3][j],j===1||j===2?silver:gold,(stat+(j===2?2:0))%5,k==='ring'?[0,120,190,-72][j]:[0,0,55,-38][j]);
+ });
+}
+const catalog=new Map(inventoryList.map(o=>[o.key,o]));
+const owns=(h,key)=>catalog.has(key)&&(catalog.get(key).level<=h.level||h.open.includes(key));
+const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
+const rigSlots=Object.keys(gearSlots);
+function loadout(h,saved=get('gear')||{}){
+ return Object.fromEntries(rigSlots.map(k=>{
+  const j=saved[k],start=!classic&&['weapon','scene'].includes(k)?12:0;
+  if(classic)return [k,Number.isInteger(j)&&j>=0&&j<12&&owns(h,k+':'+j)?j:0];
+  return [k,Number.isInteger(j)&&((j===-1&&k!=='scene')||owns(h,k+':'+j))?j:start];
  }));
 }
+const selectedGear=(v,k)=>catalog.get(k+':'+v[k]);
+const bonuses=v=>statDefs.map((_,i)=>rigSlots.reduce((s,k)=>s+(selectedGear(v,k)?.bonus[i]||0),0));
+const savedSets=()=>{const sets=get('gear')?.sets;return Array.isArray(sets)?sets.filter(s=>typeof s?.name==='string'&&s.items&&typeof s.items==='object'):[]};
+let fitting=null,zoom='',shopSlot='head';
+function resetFit(){fitting=null;zoom=''}
+function fitState(h,v){
+ if(!fitting)return v;
+ const {key,remove,items}=fitting,o=catalog.get(key);
+ if(items)return loadout(h,items);
+ if(!o||!owns(h,key)||remove&&o.slot==='scene')return v;
+ return {...v,[o.slot]:remove?-1:o.j};
+}
+function wear(values){resetFit();change({...get('gear'),kind:'gear',id:'gear',...values})}
+function fitAction(a,k){
+ const h=heroData(),v=loadout(h),o=catalog.get(k),sets=savedSets();
+ if(classic)return;
+ if(a==='fit'){
+  if(!o||!owns(h,k))return;
+  fitting={key:k,remove:v[o.slot]===o.j&&o.slot!=='scene'};zoom='';sub='character';
+ }else if(a==='keepFit'){
+  if(!fitting)return;
+  if(fitting.items){
+   const next=fitState(h,v);
+   if(!rigSlots.every(s=>next[s]===fitting.items[s]))return toast('Часть набора недоступна|Some items are unavailable');
+   return wear(next);
+  }
+  const item=catalog.get(fitting.key);
+  if(!item||!owns(h,item.key)||fitting.remove&&v[item.slot]!==item.j)return;
+  return wear({[item.slot]:fitState(h,v)[item.slot]});
+ }else if(a==='saveSet'){
+  const name=$('#setName').value.trim().slice(0,40);
+  if(!name||fitting)return;
+  const prev=sets.find(s=>s.name===name);
+  if(prev&&!confirm(T('Заменить комплект?|Replace saved set?')))return;
+  return wear({sets:[...sets.filter(s=>s.name!==name),{name,items:v}]});
+ }else if(a==='loadSet'||a==='dropSet'){
+  const set=sets.find(s=>s.name===k);if(!set)return;
+  if(a==='dropSet'){if(confirm(T('Удалить комплект?|Delete saved set?')))wear({sets:sets.filter(s=>s!==set)});return}
+  fitting={items:set.items,name:set.name};zoom='';
+ }else if(a==='zoomFit')zoom=zoom?'':(k==='ring'?'ring':k==='boots'?'boots':'head');
+ else if(a==='shopSlot'&&Object.hasOwn(gearSlots,k))shopSlot=k;
+ else if(a==='cancelFit')resetFit();
+ render();
+ if(a==='fit'||a==='loadSet'||a==='zoomFit')$('.fittingRoom')?.scrollIntoView?.({block:'start'});
+}
+
+// Sprite windows are inset per object to keep neighbouring artwork out of the frame.
+const cropBoxes=[
+ [3,30,110,58],[121,5,106,106],[261,2,54,109],[347,26,109,76],
+ [1,117,112,109],[136,116,72,111],[250,117,68,109],[351,128,100,84],
+ [11,234,96,109],[117,254,112,61],[234,234,108,106],[374,231,57,110],
+ [3,375,111,69],[116,346,114,110],[253,345,71,110],[369,346,64,110],
+ [12,7,103,106],[128,6,86,106],[242,3,95,111],[346,1,113,113],
+ [21,118,74,111],[132,117,79,112],[247,116,81,113],[363,116,78,112]
+];
+function sprite(n,deg=0){
+ const [x,y,w,h]=n>=48?[n%4*115+2,Math.floor((n-48)/4)*460/3+1,111,150]:cropBoxes[n]||[n%4*115+1,Math.floor(n%16/4)*115+1,113,113];
+ const file=['items','magic','more','pendants'][Math.floor(n/16)];
+ return `<i class="piece" aria-hidden="true" style="--aspect:${w/h};background-image:url(assets/${file}.webp);background-size:${46000/w}% ${46000/h}%;background-position:${x*100/(460-w)}% ${y*100/(460-h)}%;filter:hue-rotate(${deg}deg)"></i>`;
+}
+const sceneStyle=o=>`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
+const jewel=o=>o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
+const tier=o=>T(['Обычный|Common','Редкий|Rare','Эпический|Epic','Легендарный|Legendary'][o.rank]);
+const effects=o=>o.bonus.map((v,i)=>v?'+'+v+' '+T(statDefs[i][1]):'').filter(Boolean).join(' · ');
+function slotButton(o,worn=false){
+ const tip=[Object.hasOwn(armor,o.slot)?null:T(gearSlots[o.slot]),T(o.name),tier(o),effects(o),worn?T('Надето|Equipped'):''].filter(Boolean).join(' · ');
+ return `<button type="button" class="socket q${o.rank}${worn?' hasGear':''}${fitting?.key===o.key?' inspecting':''}" title="${esc(tip)}" aria-label="${esc(tip)}" data-a="fit" data-id="${o.key}">${jewel(o)}</button>`;
+}
+function privateRig(){
+ const r=get('characterPortrait');
+ if(r?.kind==='portrait'&&typeof r.picture==='string'&&/^data:image\/(webp|png);base64,[A-Za-z0-9+/]+=*$/.test(r.picture))return r.picture;
+ return demo&&location.protocol==='file:'?'../Private/Character.png':'';
+}
+const rigPicker=()=>`<label>${T('Фигура для примерки|Fitting model')} · Private/Character.png<input type="file" id="characterFile" accept="image/png"></label>`;
+async function saveRig(file){
+ if(get('characterPortrait')&&!confirm(T('Заменить фигуру для примерки?|Replace the fitting model?')))return;
+ if(!file||file.size>15e6||file.type!=='image/png')return toast('Выберите Character.png|Choose Character.png');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  if(Math.abs(img.width/img.height-2/3)>.002||img.height<900)throw Error();
+  const c=document.createElement('canvas'),ctx=c.getContext('2d');
+  for(const size of [1440,1200,960,810]){
+   c.height=size;c.width=size*2/3;ctx.drawImage(img,0,0,c.width,size);
+   if(ctx.getImageData(1,1,1,1).data[3]>15)throw Error();
+   const picture=c.toDataURL('image/webp',.94);
+   if(picture.length<=870000&&ready){change({kind:'portrait',id:'characterPortrait',picture});return}
+  }
+  throw Error();
+ }catch{toast('Нужен оригинал Private/Character.png. Попробуйте Chrome.|Use the original Private/Character.png. Try Chrome.')}
+ finally{URL.revokeObjectURL(url)}
+}
+function drawElf(v){
+ const src=privateRig();
+ if(!src)return `<div class="needElf">${rigPicker()}<small>${T('Загрузите файл один раз. Он останется в личном хранилище.|Load once. Your illustration stays in private storage.')}</small></div>`;
+ root.style?.setProperty('--rig',"url('"+src+"')");
+ const layer=(key,x,y,w,h,angle=0,flip=false,extra='')=>{
+  const o=selectedGear(v,key);
+  return o?`<span class="part layer-${key} ${extra}" style="left:${x/5.333333}%;top:${y/8}%;width:${w/5.333333}%;height:${h/8}%;transform:rotate(${angle}deg) scaleX(${flip?-1:1})">${jewel(o)}</span>`:'';
+ };
+ const j=v.weapon,staff=[4,10,12,13].includes(j);
+ let weapon='';
+ if(staff)weapon='<span class="shaft"></span>'+layer('weapon',43,32,94,152,0,false,'enchanted');
+ else if(j===0)weapon=layer('weapon',66,48,85,200);
+ else if(j===2)weapon=layer('weapon',24,76,151,332,0,true);
+ else if(j===6)weapon=layer('weapon',14,14,152,742);
+ else if(j===8)weapon=layer('weapon',-20,55,218,237);
+ else if([1,3,5,11].includes(j))weapon=layer('weapon',33,j===1?195:170,113,j===1?266:380)+(j===5?layer('weapon',277,239,94,320,26,true):'');
+ else if(j>=0)weapon=layer('weapon',12,20,155,262);
+ return `<div class="doll zoom-${zoom}" aria-hidden="true">
+ ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf"></span>
+ ${layer('boots',144,589,88,207,6)}${layer('boots',270,591,86,206,-6,true)}
+ ${layer('chest',202,106,136,208)}${layer('belt',218,242,104,61)}
+ ${layer('shoulders',164,119,78,72,-6)}${layer('shoulders',302,121,71,69,8,true)}
+ ${layer('arms',111,217,46,79,100)}${layer('arms',351,258,45,103,-19)}
+ ${layer('head',226,16,76,26,-12)}${layer('charm',241,122,61,83)}
+ ${layer('ring',388,388,14,10,19,false,'enchanted')}
+ ${layer('friend',354,560,209,204,0,false,'companion')}
+ </div>`;
+}
+function roomScene(h,v){
+ const column=(a,b)=>rigSlots.slice(a,b).map(k=>{
+  const o=selectedGear(v,k);
+  return o?slotButton(o):`<button class="socket vacant" title="${T(gearSlots[k])}" data-a="pickSlot" data-id="${k}">${T(gearSlots[k])}</button>`;
+ }).join('');
+ const base=loadout(h),items=inventoryList.filter(o=>owns(h,o.key));
+ const focused=catalog.get(fitting?.key),owned=focused?items.filter(o=>o.slot===focused.slot):items;
+ const money=T(' золота| gold');
+ const count=focused?owned.length+' / '+items.length:items.length;
+ return `<div class="parchment stage">
+ <div class="gallery"><div class="landscape" style="${sceneStyle(selectedGear(v,'scene'))}"></div>
+ <div class="embers">${seq(15).map(i=>`<i style="left:${(i*41+8)%91+4}%;top:${(i*17+10)%80+8}%;animation-delay:-${i*.39}s"></i>`).join('')}</div>
+ <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T('Эльфийка-учёная|Elven Scholar')}</div>
+ ${drawElf(v)}
+ <div class="rack leftRack">${column(0,5)}</div><div class="rack rightRack">${column(5,10)}</div>
+ <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','Рука|Hand','Сапоги|Boots'][i],k)).join('')}</div>
+ </div>
+ <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
+ ${focused?`<div class="line"><small>${T(gearSlots[focused.slot])}</small>${btn('cancelFit','Все предметы|All items','','small')}</div>`:''}
+ <div class="owned">${owned.map(o=>slotButton(o,base[o.slot]===o.j)).join('')}</div>
+ <div class="bagFoot">${btn('sub','Лавка снаряжения|Equipment shop','gear','small')}${btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
+}
+
+function fittingPanel(v,next){
+ const o=catalog.get(fitting.key),minus=fitting.remove;
+ const before=bonuses(v),delta=bonuses(next).map((n,i)=>n-before[i]);
+ const title=minus?'Снять предмет?|Remove item?':'Примерка|Equipment preview';
+ return `<section class="parchment compare" aria-live="polite">
+ <div class="line"><div>${o?`<span class="socket q${o.rank}">${jewel(o)}</span>`:''}</div>
+ <div class="grow"><small>${T(title)}${o?' · '+tier(o):''}</small><h2>${o?T(o.name):esc(fitting.name)}</h2>
+ ${delta.some(Boolean)?delta.map((d,i)=>d?`<span class="${d>0?'plus':'minus'}">${T(statDefs[i][1])} ${d>0?'+':''}${d} </span>`:'').join(''):'<small>'+T('Характеристики без изменений|No attribute changes')+'</small>'}</div></div>
+ <div class="tabs">${btn('keepFit',minus?'Снять|Remove':'Надеть|Equip','','gold')}${btn('cancelFit','Отмена|Cancel')}</div></section>`;
+}
+function characterPage(h){
+ const v=loadout(h),next=fitState(h,v);
+ if(fitting&&v===next)resetFit();
+ const b=bonuses(next),t=h.talents;
+ const meter=(key,n,m)=>`<div class="line"><small>${T(key)}</small><span>${Math.min(n,m)} / ${m}</span></div>${bar(n,m)}`;
+ const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${sprite(24+i)}${T(['Знания|Knowledge','Слово|Word','Порядок|Order'][i])}<small>${t.branch[id]} / 9</small></button>`).join('');
+ return `<div class="fittingRoom">${roomScene(h,next)}
+ <aside class="panels">
+ ${fitting?fittingPanel(v,next):''}
+ <section class="parchment progressPanel"><h2>${T('До уровня |To level ')}${h.level+1}</h2>
+ ${meter('Опыт|Experience',h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}
+ ${meter('Дни активности|Active days',Math.max(0,h.chronicle.daysActive-(h.level-1)*daysPerLevel),daysPerLevel)}</section>
+ <section class="parchment"><h2>${T('Характеристики|Attributes')}</h2>
+ <table class="numbersGear"><thead><tr><th></th><th>${T('База|Base')}</th><th>${T('Вещи|Gear')}</th><th>${T('Всего|Total')}</th></tr></thead><tbody>
+ ${h.stats.map((s,i)=>`<tr><th>${sprite([24,30,27,25,31][i])}${T(statDefs[i][1])}</th><td>${s.points}</td><td class="plus">+${b[i]}</td><td>${s.points+b[i]}</td></tr>`).join('')}</tbody></table>
+ <small>${T('Бонусы вещей не влияют на XP и открытие наград.|Gear bonuses do not affect XP or unlocks.')}</small></section>
+ ${fitting?'':`<section class="parchment"><div class="line"><h2>${T('Таланты|Talents')}</h2><span>${T('Очки · |Points · ')}${t.points}</span></div><div class="schools">${groups}</div>${btn('sub','Древо талантов|View talent tree','talents','treeLink')}</section>`}
+ </aside></div>
+ <section class="parchment favorites"><h2>${T('Мои комплекты|Favorite sets')}</h2>
+ ${fitting?'':`<div class="tabs"><input id="setName" maxlength="40" aria-label="${T('Название комплекта|Set name')}" placeholder="${T('Название комплекта|Set name')}">${btn('saveSet','Сохранить комплект|Save current set')}</div>`}
+ ${savedSets().map(s=>`<div class="line"><strong>${esc(s.name)}</strong><div class="actions">${btn('loadSet','Примерить|Try on',s.name)}${btn('dropSet','Удалить|Delete',s.name)}</div></div>`).join('')}</section>`;
+}
+function armory(h){
+ const v=loadout(h);
+ return `<section class="parchment bazaar"><div class="line"><h2>${T('Лавка снаряжения|Equipment shop')}</h2><b>✦ ${h.gold}</b></div>
+ <p>${T('Предмет можно заработать или купить заранее. Уровень героини и уровни характеристик учитываются отдельно.|Earn gear or buy it early. Hero levels and attribute levels are counted separately.')}</p>
+ ${tabs(gearSlots,shopSlot,'shopSlot')}
+ <div class="market">${inventoryList.filter(o=>o.slot===shopSlot).map(o=>{
+ const own=owns(h,o.key),gate=statGates[o.key],cost=itemPrice(o.key);
+ return `<article><span class="socket q${o.rank}">${jewel(o)}</span><strong>${T(o.name)}</strong>
+ <small>${tier(o)} · ${effects(o)||T('Пейзаж|Scenery')}</small>
+ ${own?btn('fit',v[o.slot]===o.j?'Надето|Equipped':'Примерить|Try on',o.key):`<small>${T('Уровень |Level ')}${o.level}${gate?T(' или | or ')+statName(gate[0])+' '+gate[1]:''}</small><button data-a="buy" data-id="${o.key}" ${cost>h.gold?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}</article>`;
+ }).join('')}</div>${btn('sub','Мой персонаж|My character','character','treeLink')}</section>`;
+}
+function talentPage(h){
+ const t=h.talents,spent=t.spent+t.points;
+ const branches=talentTree.map((b,i)=>`<section class="parchment branch" style="--shine:${['#75c6ff','#de92ff','#ffd383'][i]}">
+ ${sprite(24+i)}<h2>${T(b.name)}</h2><b>${t.branch[b.id]} / 9</b>
+ ${b.skills.map(([key,name,stream,what],j)=>{
+ const rank=t.ranks[key],need=j*2,open=t.branch[b.id]>=need,can=open&&rank<talentMax&&t.points>0;
+ const gain=Math.floor(t.streams[stream]*talentRate*rank);
+ return `<div class="twig ${open?'':'dormant'}"><details><summary title="${T(what)}">${sprite([31,28,27,25,29,30,26,24,20][i*3+j])}<strong>${T(name)}</strong><span>${'●'.repeat(rank)+'○'.repeat(3)}</span></summary>
+ <small>${T(what)} · +${rank*10}% · +${gain} XP</small></details>
+ ${can?btn('talent','Изучить|Learn',key,'small'):`<small>${!open?T('Нужно очков в школе · |School points required · ')+need:rank===3?T('Максимум|Max'):T('Нужно 1 очко|Needs 1 point')}</small>`}</div>`;
+ }).join('')}</section>`).join('');
+ return `<div class="treePage"><section class="parchment"><div class="line"><h1>${T('Древо талантов|Talent tree')}</h1>${btn('sub','Персонаж|Character','character')}</div>
+ <b>${T('Свободные очки · |Available points · ')}${t.points}　✦　+${t.bonus} XP</b>
+ <p>${T('Каждые три повышения уровня дают одно очко. Каждый ранг добавляет 10% к опыту своей сферы. Нажмите на талант, чтобы увидеть его вклад.|One point every three level-ups. Each rank adds 10% XP in its area. Tap a talent to see its contribution.')}</p>
+ ${spent<27?T('Следующее очко на уровне |Next point at level ')+(1+levelsPerPoint*(spent+1)):''} ${t.spent?btn('talentReset','Сбросить таланты|Reset talents','','small'):''}</section>
+ <div class="branches">${branches}</div></div>`;
+}
+
 function regalia(h){
  const v=loadout(h);
- return `<div class="regalia tone${v.scene}">${portrait(h.look)}${h.talisman>=0?relicIcon(h.talisman):""}<div class="sigils">${Object.keys(marks).map(k=>`<span title="${T(gearMap[k][v[k]])}">${marks[k][v[k]]}</span>`).join('')}</div></div>`;
+ return `<div class="regalia tone${v.scene}">${portrait(h.look)}${h.talisman>=0?relicIcon(h.talisman):""}<div class="sigils">${Object.keys(marks).filter(k=>v[k]>=0).map(k=>`<span title="${T(selectedGear(v,k).name)}">${marks[k][v[k]]||'⚚'}</span>`).join('')}</div></div>`;
 }
 function journeyExtras(h,tab){
  const c=h.chronicle,v=loadout(h),w=monday(today),m=today.slice(0,7);
@@ -1909,12 +2130,13 @@ function action(a,k,el){
   change({...get('talents'),id:'talents',kind:'talents',ranks:{...t.ranks,[k]:t.ranks[k]+1}});
   toast(T('Талант изучен|Talent learned'));return}
  case 'talentReset':if(get('talents')&&confirm(T('Сбросить таланты? Уровень и золото пересчитаются. Останутся только очки по новой шкале, часть рангов может стать недоступна. Покупки сохранятся.|Reset talents? Level and gold will be recalculated. Only points earned under the new rules remain, so some ranks may be unavailable. Purchases are kept.')))change({...get('talents'),id:'talents',kind:'talents',ranks:{}});return;
+ case 'fit':case 'keepFit':case 'cancelFit':case 'saveSet':case 'loadSet':case 'dropSet':case 'zoomFit':case 'shopSlot':return fitAction(a,k);
+ case 'pickSlot':if(Object.hasOwn(gearSlots,k)){resetFit();sub='gear';shopSlot=k}break;
  case 'buy':{
   const h=heroData(),cost=itemPrice(k);
-  const [slot,index]=k.split(':');
-  if(classic||!cost||h.open.includes(k)||h.level>=artifactLevel(Object.keys(slots).indexOf(slot),+index))return;
+  if(classic||!cost||owns(h,k))return;
   if(h.gold<cost){toast('Не хватает золота|Not enough gold');return}
-  if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+T(gearMap[slot][+index])))return;
+  if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+T(catalog.get(k).name)))return;
   change({...get('wallet'),id:'wallet',kind:'wallet',bought:[...h.bought,k]});
   toast(T('Куплено за |Bought for ')+cost+T(' золота| gold'));return}
  case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',talisman:h.talisman===+k?-1:+k});return}
@@ -1948,7 +2170,7 @@ function action(a,k,el){
  case 'go':modal.close();navigate(k);return;
  case 'sky':sky={auto:'day',day:'night',night:'auto'}[sky];break;
  case 'filter':filter=k;break;
- case 'sub':if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';break;
+ case 'sub':resetFit();if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';break;
  case 'list':listMode=!listMode;break;
  case 'quick':show('Добавить|Quick add',`<div class="grid">${['task','event','project','note','memo','book','film','goal','log','exercise'].map(x=>add(x,kinds[x])).join('')}</div>`);return;
  case 'createProject':openForm({kind:'project',type:Object.hasOwn(learningTypes,filter)?filter:'course'});return;
@@ -2038,6 +2260,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const x=e.target;
+ if(x.id==='characterFile'&&x.files[0])return saveRig(x.files[0]);
  if(x.name==='cadence'||x.name==='metric')syncQuestFields(x.form);
  if(x.name==='seasonMode'){seasonChoice=x.value;prefsStore.setItem('dl.season',x.value);render();return}
  if(x.name==='type'&&$('#episodeFields'))filmFields(x.value);
@@ -2090,7 +2313,7 @@ function receive(data,state,ids=[]){
  if(first){
   const key=location.hash.slice(1);
   const folder=key.match(/^journal-folder=([\w-]{5,200})$/);
-  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';cal=date();render();
+  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';sub=page==='quests'&&!classic&&new URLSearchParams(location.search).get('view')==='character'?'character':'';cal=date();render();
   if(folder){
    location.hash='journal';
    openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs'),folder:'https://drive.google.com/drive/folders/'+folder[1]});

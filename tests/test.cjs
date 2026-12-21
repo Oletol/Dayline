@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -746,4 +746,60 @@ test('Backup restores individual outfits and the selection even when the private
  await x.loadBackup({text:async()=>JSON.stringify({app:'Dayline1',items:[{kind:'wallet',id:'wallet',styles:['silver:0','silver:0','invalid']},{kind:'gear',id:'gear',style:'silver:0'}]})});
  assert.equal(x.heroData().styles.size,2);assert.equal(x.heroData().style,'dark:0');assert.equal(x.heroData().spent,350);
  bothSheets(x);assert.equal(x.heroData().style,'silver:0');
+});
+
+test('The bag only offers owned gear. Shop purchase is permanent, with no free equip, duplicates or forged keys',()=>{
+ const x=game();x.change(grant(2000));x.action('sub','character');
+ const owned=()=>[...x.content().split('class="owned">')[1].split('</div>')[0].matchAll(/data-id="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(owned().length,14);
+ assert.doesNotMatch(x.content(),/data-a="buy"|data-id="head:1"/);
+ x.action('fit','head:1');x.action('keepFit');assert.equal(x.get('gear'),undefined);
+ x.action('sub','gear');assert.match(x.content(),/data-a="buy" data-id="head:1"/);
+ for(const key of ['head:01','__proto__:1','head:0','head:1','head:1'])x.action('buy',key);
+ assert.equal(x.heroData().spent,150);assert.equal(x.get('wallet').bought.length,1);
+ x.action('sub','character');assert.ok(owned().includes('head:1'));
+ x.action('fit','head:1');assert.match(x.content(),/Equipment preview/);assert.equal(x.get('gear'),undefined);
+ x.action('cancelFit');assert.equal(x.get('gear'),undefined);
+ x.action('fit','head:1');x.action('keepFit');x.change(grant(0));
+ assert.equal(x.loadout(x.heroData()).head,1);assert.ok(owned().includes('head:1'));
+});
+test('Zoom works without a preview. Each equipped layer can be removed and re-equipped without changing XP or the portrait',()=>{
+ const x=game();x.action('sub','character');x.action('zoomFit','ring');assert.match(x.content(),/zoom-ring/);
+ x.action('zoomFit','');assert.doesNotMatch(x.content(),/zoom-ring/);
+ const xp=x.heroData().xp;
+ for(const slot of ['head','shoulders','chest','arms','boots','charm','cape','belt','ring','weapon','friend']){
+  const key=slot+':'+x.loadout(x.heroData())[slot],re=new RegExp('class="part layer-'+slot+' ');
+  assert.match(x.content(),re);x.action('fit',key);assert.doesNotMatch(x.content(),re);
+  x.action('keepFit');assert.equal(x.get('gear')[slot],-1);
+  x.action('sub','journey');x.action('sub','character');assert.doesNotMatch(x.content(),re);
+  x.action('fit',key);x.action('keepFit');assert.match(x.content(),re);
+ }
+ assert.equal(x.heroData().xp,xp);assert.equal(x.get('portrait'),undefined);
+});
+test('Saved sets restore gear only on confirmation and cannot restore an unowned item',()=>{
+ const x=game();x.action('sub','character');const name='Library <night>';
+ x.stub.value=name;x.action('saveSet');
+ assert.match(x.content(),/Library &lt;night&gt;/);assert.equal(x.get('gear').sets.length,1);
+ x.action('fit','belt:0');x.action('keepFit');
+ x.action('loadSet',name);assert.equal(x.get('gear').belt,-1);
+ x.action('keepFit');assert.equal(x.get('gear').belt,0);
+ const old=x.get('gear');x.change({...old,sets:[{name,items:{...old.sets[0].items,ring:3}}]});
+ x.action('loadSet',name);x.action('keepFit');assert.equal(x.get('gear').ring,0);
+ x.action('cancelFit');x.action('dropSet',name);assert.equal(x.get('gear').sets.length,0);
+});
+test('All 83 items have valid images, selectable after earning their level. All twelve pendants have separate artwork',()=>{
+ const x=game();x.action('sub','character');x.change(grant(200000),...visits(560));
+ assert.equal(x.inventoryList.length,83);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,83);
+ assert.equal(new Set(x.inventoryList.filter(v=>v.slot==='charm').map(v=>v.art)).size,12);
+ for(const o of x.inventoryList){
+  x.action('fit',o.key);assert.doesNotMatch(x.content(),/assets\/undefined|NaN%/);x.action('keepFit');
+  if(x.get('gear')[o.slot]===-1){x.action('fit',o.key);x.action('keepFit')}
+  assert.equal(x.loadout(x.heroData())[o.slot],o.j);
+ }
+});
+test('Character upload is private, with no attempt to use the pose sheet as a fallback',()=>{
+ const x=game();x.ctxLoc.protocol='https:';x.action('sub','character');
+ assert.match(x.content(),/id="characterFile"/);assert.doesNotMatch(x.content(),/class="baseElf"/);
+ x.change({id:'characterPortrait',kind:'portrait',picture:'data:image/webp;base64,AAAA'});
+ assert.match(x.content(),/class="baseElf"/);assert.doesNotMatch(x.content(),/id="characterFile"/);
 });
