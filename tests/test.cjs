@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -63,7 +63,7 @@ test('Task switch, stop, automatic Work and manual tracking',()=>{
  assert.equal(x.get('active').task,'t0');x.action('status','t1');
  assert.equal(x.get('t0').status,'open');assert.equal(x.get('active').task,'t1');
  x.action('done','t1');assert.equal(x.get('t1').status,'done');assert.ok(!x.get('active'));
- x.action('run','reading');assert.equal(x.get('active').cat,'reading');x.action('stop');assert.ok(!x.get('active'));
+ x.action('run','reading');assert.equal(x.get('active_reading').cat,'reading');x.action('stop');assert.ok(!x.get('active_reading'));
  x.change({id:'i',kind:'icloud',events:[{kind:'apple',id:'a',start:Date.now()-4000,end:Date.now()+5000,work:true,title:'Class'}]});
  assert.ok(x.state().logs.find(l=>l.id==='a'));x.action('exception','a');assert.ok(!x.state().logs.find(l=>l.id==='a'));
 });
@@ -645,9 +645,12 @@ test('Talent ranks cost a point, obey school requirements, recalculate and reset
  const x=game();x.change(grant(6000),...visits(84),...Array.from({length:10},(_,i)=>({id:'t'+i,kind:'task',title:'Task',status:'done',completedDay:date()})));
  const base=x.heroData();x.action('talent','bookworm');assert.equal(x.get('talents'),undefined);
  for(let i=0;i<4;i++)x.action('talent','diligence');
- assert.equal(x.heroData().xp,base.xp+30);assert.equal(x.heroData().talents.spent,3);
- x.action('talent','bookworm');assert.equal(x.heroData().talents.spent,4);
- x.action('talentReset');assert.equal(x.heroData().xp,base.xp);
+ assert.equal(x.heroData().xp,base.xp+20);assert.equal(x.heroData().talents.spent,2);
+ x.change({id:'vol',kind:'book',title:'Novel',status:'finished',finished:date()});
+ const without=x.heroData().xp-20;
+ x.action('talent','bookworm');
+ x.action('talent','bookworm');assert.equal(x.heroData().talents.spent,3);
+ x.action('talentReset');assert.equal(x.heroData().xp,without);
  assert.equal(x.heroData().talents.points,4);
 });
 test('Stats count past but not upcoming work events, sport timers and actual point gains',()=>{
@@ -708,10 +711,10 @@ test('New levels need both distinct activity days and XP. Progress is carried fo
 test('Talent points arrive only every third level, 27th at level 82',()=>{
  const x=game();x.change(grant(10000),...visits(20));x.action('talent','diligence');
  assert.equal(x.get('talents'),undefined);assert.equal(x.heroData().talents.points,0);
- x.change(...visits(21));assert.equal(x.heroData().talents.points,1);
+ x.change(...visits(21),{kind:'task',id:'one',status:'done',title:'Task',completedDay:date()});assert.equal(x.heroData().talents.points,1);
  x.action('talent','diligence');x.action('talent','diligence');assert.equal(x.heroData().talents.spent,1);
  x.change(...visits(42));assert.equal(x.heroData().talents.points,1);
- assert.equal(x.talentPoints(81),26);assert.equal(x.talentPoints(82),27);assert.equal(x.talentPoints(500),27);
+ assert.equal(x.talentPoints(81),26);assert.equal(x.talentPoints(82),27);assert.equal(x.talentPoints(244),81);assert.equal(x.talentPoints(500),81);
 });
 test('Thirty distinct offers. No auto-equip, double charging, purchase ahead of level or free colour swap',()=>{
  const x=game();bothSheets(x);x.change(...visits(14),grant(810),{kind:'gear',id:'gear',silver:true,look15:1});
@@ -824,4 +827,94 @@ test('Only the quill gets a connector. Grip and feather follow preview, cancel a
  check(false);x.action('fit','weapon:0');check(true);x.action('cancelFit');check(false);
  x.action('fit','weapon:0');x.action('keepFit');check(true);
  x.action('fit','weapon:0');x.action('keepFit');check(false);
+});
+
+test('Parallel travel, reading, audio and task timers stop independently and reject duplicates',()=>{
+ const x=game();x.go('time');
+ x.change({kind:'task',id:'testtask',title:'Write',status:'open'});
+ for(const key of ['road','reading','listening','road','sleep'])x.action('run',key);
+ assert.equal(x.all('timer').length,3);
+ x.action('status','testtask');assert.equal(x.all('timer').length,4);
+ x.go('today');
+ for(const id of ['active_reading','active_listening','active_road','active'])assert.ok(x.content().includes('data-a="stop" data-id="'+id+'"'));
+ x.action('stop','active_road');x.action('stop','active_road');
+ assert.equal(x.all('log').length,1);assert.equal(x.get('testtask').status,'doing');
+ x.action('done','testtask');assert.equal(x.get('testtask').status,'done');
+ assert.equal(x.all('timer').length,2);
+ x.action('archive','listening');assert.equal(x.all('timer').length,1);
+ x.action('stop','active_reading');assert.equal(x.all('log').length,4);
+});
+test('Legacy active travel timer coexists with work and overlap counts once',()=>{
+ const x=game(),start=Date.now()-60*min;
+ x.change({kind:'timer',id:'active',cat:'road',start,title:'Trip'},{kind:'timer',id:'active_listening',cat:'listening',start,title:'Audio'});
+ const rows=x.state().logs;
+ assert.equal(duration(rows,start,start+60*min),60*min);
+ const shares=x.allocate(rows,start,start+60*min);
+ assert.equal(shares.get('road'),30*min);assert.equal(shares.get('listening'),30*min);
+ x.action('run','work');x.action('stop','active');assert.equal(x.get('active_work').cat,'work');
+ x.action('stop','active_work');assert.equal(x.all('timer')[0].cat,'listening');
+});
+test('Research has three independent paths tied to dissertation, paper stages and scientific sources',()=>{
+ const x=game(),d=date();x.change(grant(6000),...visits(84),
+  {kind:'project',id:'th',type:'thesis',stage:'draft',title:'Research'},
+  {kind:'project',id:'pa',type:'paper',stage:'review',title:'Journal'},
+  {kind:'task',id:'task1',project:'th',status:'open',title:'Chapter',steps:[{done:true,day:d,title:'Step'}]},
+  {kind:'task',id:'task2',project:'pa',status:'done',completedDay:d,title:'Abstract'},
+  {kind:'book',id:'src',title:'Methods',language:'English',status:'reading',percent:15,genre:'Linguistics'},
+  {kind:'quote',id:'quote1',title:'Definition',book:'src'});
+ const data=()=>x.heroData().talents.metrics;
+ assert.equal(data().thesis,1);assert.equal(data().method,1);assert.equal(data().paper,2);assert.equal(data().submission,1);assert.equal(data().author,0);
+ assert.equal(data().sources,1);assert.equal(data().academic,0);assert.equal(data().collector,1);
+ x.action('sub','talents');x.action('inspectTalent','paper');assert.match(x.content(),/Paper tasks/);
+ x.action('talent','submission');assert.equal(x.heroData().talents.spent,0);
+ x.action('talent','paper');x.action('talent','submission');x.action('talent','author');
+ assert.equal(x.heroData().talents.spent,2);
+ x.change({...x.get('pa'),stage:'published'},{...x.get('src'),status:'finished',finished:d});
+ assert.equal(data().author,1);assert.equal(data().academic,1);assert.equal(data().reader,1);
+ x.action('talent','author');assert.equal(x.heroData().talents.spent,3);
+ assert.equal(x.talentNodes.length,27);assert.equal(new Set(x.talentNodes.map(n=>n.key)).size,27);
+ assert.ok(Object.values(data()).every(Number.isFinite));
+ assert.ok(x.talentNodes.every(n=>Number.isFinite(data()[n.key])));
+});
+test('Polyglot covers study and programming. Languages alone do not count as technology',()=>{
+ const x=game(),end=Date.now();
+ x.change({kind:'category',id:'en',title:'English'},{kind:'category',id:'dev',title:'Swift',talentArea:'programming'},
+ {kind:'log',id:'l1',start:end-90*min,end:end-30*min,cat:'en'},{kind:'log',id:'l2',start:end-45*min,end,cat:'dev'},
+ {kind:'talents',id:'talents',ranks:{scholar:1,polyglot:2,bookworm:1,chronicler:1}});
+ const t=x.heroData().talents;
+ assert.equal(t.spent,5);assert.equal(t.metrics.coder,45);assert.equal(t.metrics.polyglot,90);
+ assert.equal(t.metrics.linguist,60);assert.equal(t.metrics.algorithm>=1,true);
+ assert.equal(x.questValue({metric:'python',begin:shift(date(),-1)}),45);
+ assert.equal(x.questValue({metric:'languages',begin:shift(date(),-1)}),60);
+ assert.ok(!x.talentNodes.some(n=>/French|EN or FR/.test(n.title)));
+});
+test('Language shelf, manual direction, shared foreign reading and safe book labels',()=>{
+ const x=game();x.go('library');x.change(...['English','Русский','français'].map((language,i)=>({language,id:'b'+i,title:'<Fancy>'+i,kind:'book',genre:'Fantasy',direction:i===1?'science':'auto',finished:date(),status:'finished'})));
+ assert.equal(x.direction({genre:'Научная фантастика'}),'fiction');
+ assert.equal(x.direction({genre:'Scientific literature'}),'science');
+ x.action('sub','shelf');const html=x.content();
+ for(const color of ['#812c45','#154537','#295991'])assert.ok(html.includes(color));
+ assert.doesNotMatch(html,/<Fancy>/);assert.equal(x.heroData().talents.metrics.reader,2);
+ assert.equal(x.heroData().talents.metrics.fiction,2);assert.equal(x.heroData().talents.metrics.academic,1);
+ x.action('filter','ru');assert.match(x.content(),/Fancy&gt;1/);assert.doesNotMatch(x.content(),/Fancy&gt;2/);
+ assert.match(x.fields(x.get('b0')),/name="direction"/);
+});
+test('Daily drink meters respond to servings and removal. Latest weight has a luminous halo',()=>{
+ const x=game(),d=date();x.go('health');x.action('filter','drinks');
+ x.change(...['water','tea','coffee'].map((type,i)=>({kind:'drink',id:'drink'+i,type,ml:100,day:d})));
+ assert.equal(x.dailyPowers(d).water,4);assert.equal(x.dailyPowers(d).energy,4);assert.equal(x.dailyPowers(shift(d,-1)).water,0);
+ x.action('undoDrink','drink1');assert.equal(x.dailyPowers(d).energy,2);
+ x.change({kind:'drink',id:'bulk',type:'water',ml:3000,day:d});
+ assert.equal(x.dailyPowers(d).water,100);assert.match(x.content(),/Vitality/);
+ x.change({kind:'weight',id:'last',kg:60,day:d});x.action('filter','weight');
+ assert.match(x.content(),/class="starAura"/);assert.match(x.content(),/class="lastWeight"/);
+});
+test('Guardians render behind the model and worn geometry leaves the inventory sprites intact',()=>{
+ const x=game();
+ for(let friend=0;friend<12;friend++){
+  const h=x.drawElf({friend,head:0,shoulders:0,arms:0,chest:0,belt:0,ring:0});
+  assert.ok(h.indexOf('guardian beast'+friend)>=0&&h.indexOf('guardian beast'+friend)<h.indexOf('class="doll'));
+  assert.match(h,/withGuardian/);assert.match(h,/layer-shoulders sunRim/);assert.match(h,/layer-arms sunRim/);
+ }
+ assert.doesNotMatch(x.drawElf({friend:-1}),/guardian beast/);
 });

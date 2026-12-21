@@ -9,7 +9,7 @@ const prefsStore={
 };
 let classic=prefsStore.getItem('dl.quests')==='classic';
 let lang=prefsStore.getItem('dl.lang')||'ru',dark=prefsStore.getItem('dl.theme')==='dark',motion=prefsStore.getItem('dl.motion')!=='no';
-let page='today',filter='',search='',rows=[],demo=false,ready=false,sync='',cal=date(),range='week',listMode=false,sky='auto',view='week',todo,agenda=[],preferences,now,today,projects,goals,activities=[],categories=[],logs,running,books,films,tasks,icloud,records,toastHandle,sub='',quoteSearch='',pending=0;
+let page='today',filter='',search='',rows=[],demo=false,ready=false,sync='',cal=date(),range='week',listMode=false,sky='auto',view='week',todo,agenda=[],preferences,now,today,projects,goals,activities=[],categories=[],logs,timers=[],running,books,films,tasks,icloud,records,toastHandle,sub='',quoteSearch='',pending=0;
 const en=()=>lang==='en',T=s=>String(s??'').split('|')[en()?1:0]??String(s??'').split('|')[0];
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
 const all=kind=>rows.filter(r=>r.kind===kind),get=id=>rows.find(r=>r.id===id),id=()=>crypto.randomUUID();
@@ -40,7 +40,7 @@ function toggles(){return btn('language',en()?'RU':'EN','','clear')+btn('theme',
 const label=r=>r?.id==='python'&&(!r.title||r.title==='Python'||r.title==='Programming'||r.title==='Программирование')?T(catBase.python):r?.id==='work'&&(!r.title||r.title==='Work')?T(nav.work):r?.title||T(r?.label||'');
 const defaults={step:['Шаги|Steps','steps',6000,500],plank:['Планка|Plank','sec',60,20],stretch:['Растяжка|Stretching','minutes',10,5]};
 const units={steps:'шагов|steps',sec:'сек|sec',minutes:'мин|min',reps:'раз|reps',km:'км|km'};
-const catBase={work:'Работа|Work',reading:'Чтение|Reading',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
+const catBase={work:'Работа|Work',reading:'Чтение|Reading',listening:'Аудиокниги|Audiobooks',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
 const statuses={open:'В плане|Planned',doing:'В работе|In progress',done:'Готово|Done'};
 const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
 // The UI and time reports are derived from the same immutable calendar snapshot.
@@ -53,12 +53,14 @@ function calc(){
  
  agenda=[...all('event'),...icloud].map(e=>({...e,work:get('ex_'+e.id)?.work??e.work})).sort((a,b)=>a.start-b.start);
  todo=plan(tasks,agenda,preferences,now);
- records=all('log');running=get('active')?.start?get('active'):null;
+ records=all('log');
+ timers=all('timer').filter(t=>t.start>0&&!t.end);
+ running=timers.find(t=>t.cat==='work');
  const hidden=get('work')?.archived;
  const cutoff=hidden?get('work').disabledAt:Infinity;
  const auto=agenda.filter(e=>e.work&&!e.allDay&&e.start<=now&&preferences.auto!==false&&e.start<cutoff)
  .map(e=>({...e,cat:'work',end:Math.min(e.end,cutoff),source:'calendar'}));
- logs=[...records,...auto,...(running?[running]:[])].map(e=>({...e,end:Math.min(e.end||now,now)})).filter(e=>e.end>=e.start);
+ logs=[...records,...auto,...timers].map(e=>({...e,end:Math.min(e.end||now,now)})).filter(e=>e.end>=e.start);
 }
 const find=id=>get(id)||activities.find(e=>e.id===id)||categories.find(e=>e.id===id)||agenda.find(e=>e.id===id);
 const onDay=(a,d)=>a.filter(e=>e.start<at(shift(d,1))&&e.end>at(d));
@@ -71,12 +73,21 @@ function change(...items){
  pending++;Cloud.save(items).catch(e=>toast(e.message==='size'?'Слишком большой файл|File too large':'Не сохранено. Проверьте сеть и права Firestore.|Save failed. Check network and Firestore rules.')).finally(()=>pending--);
 }
 function remove(r){return {id:r.id,remove:true}}
-function stopRows(end=Date.now()){
- if(!running)return [];
- return [{...running,id:id(),kind:'log',end},remove(running),...(get(running.task)?.status==='doing'?[{...get(running.task),status:'open'}]:[])];
+function stopRows(timer=running,end=Date.now()){
+ if(!timer)return [];
+ const task=get(timer.task);
+ return [{...timer,id:id(),kind:'log',end:Math.max(end,timer.start)},remove(timer),...(task?.status==='doing'?[{...task,status:'open'}]:[])];
 }
 function start(cat,title,task='',project=''){
- return [...stopRows(),{id:'active',kind:'timer',start:Date.now(),cat,title,task,project}];
+ const previous=timers.find(t=>t.cat===cat);
+ if(previous&&cat!=='work')return [];
+ // Keep the 6.0 work key unless an older non-work timer occupies it.
+ const key=previous?.id||(cat==='work'&&!get('active')?'active':'active_'+cat);
+ const stamp=Date.now();
+ return [...stopRows(previous||null,stamp),{id:key,kind:'timer',start:stamp,cat,title,task,project}];
+}
+function stopButton(l){
+ return btn('stop','Стоп|Stop',l.id,'small','',T('Остановить · |Stop · ')+(l.title||label(find(l.cat))).replaceAll('|',' '));
 }
 function updateTask(t){
  t={...t,completedDay:t.status==='done'?(get(t.id)?.status==='done'?t.completedDay||date():date()):''};
@@ -207,8 +218,8 @@ function dashboard(){
  const welcome=T(hour<6?'Доброй ночи|Good night':hour<12?'Доброе утро|Good morning':hour<18?'Добрый день|Good afternoon':'Добрый вечер|Good evening');
  const act=activities.find(r=>!r.archived),book=books.find(b=>['reading','listening'].includes(b.status)),film=films.find(f=>f.status==='watching');
  const tile=(k,s,v,x,m)=>`<button data-a="go" data-id="${k}" class="tile">${icon(k)}<span>${T(nav[k])}</span><b>${esc(s)}</b><small>${esc(v)}</small>${bar(x,m)}</button>`;
- const ev=agenda.find(e=>e.work&&!e.allDay&&e.start<=now&&now<e.end&&logs.some(l=>l.id===e.id)),live=running||ev;
- return (live?`<div class="line tracking"><div><b>● ${esc(live.title||T(nav.work))}</b> · <span data-tick="${live.start}"></span></div>${running?btn('stop','Стоп|Stop','','small'):go('work',nav.work,'small')}</div>`:'')+`<div class="hero ${night?'night':''}">${starscape()}<div class="greeting"><div class="eyebrow"><i></i>${dstr(today,{weekday:'long',day:'numeric',month:'long'})}</div><h1>${welcome}${preferences.name?',<br><em>'+esc(preferences.name)+'</em>':''}</h1>
+ const live=[...timers,...agenda.filter(e=>e.work&&!e.allDay&&e.start<=now&&now<e.end&&logs.some(l=>l.id===e.id))];
+ return live.map(l=>`<div class="line tracking"><div><b>● ${esc(l.title||T(nav.work))}</b> · <span data-tick="${l.start}"></span></div>${l.kind==='timer'?stopButton(l):go('work',nav.work,'small')}</div>`).join('')+`<div class="hero ${night?'night':''}">${starscape()}<div class="greeting"><div class="eyebrow"><i></i>${dstr(today,{weekday:'long',day:'numeric',month:'long'})}</div><h1>${welcome}${preferences.name?',<br><em>'+esc(preferences.name)+'</em>':''}</h1>
  <div class="actions">${btn('new','Новая задача|New task','task','light','add')}${btn('sky',T({auto:'Авто|Auto',day:'День|Day',night:'Ночь|Night'}[sky]),'','glass',night?'moon':'sun','Сменить небо|Change sky')}</div></div>${dial(items)}</div>
  <div class="tiles">${tile('work',dur(workHours()),live?.cat&&live.cat!=='work'?T('Личный таймер|Personal timer'):live?.title||T('За сегодня|Today'),workHours(),8*36e5)}
  ${tile('science',projects.length+' '+T('· проекты|· projects'),projects[0]?.title||T('Диссертация и статьи|Thesis and papers'),projects.filter(p=>p.stage==='published').length,projects.length)}
@@ -335,12 +346,13 @@ function timePage(){
  const work=page==='work',from=at(range==='day'?today:range==='week'?monday(today):today.slice(0,8)+'01');
  const included=logs.filter(l=>l.end>=from&&(!work||l.cat==='work')).sort((a,b)=>b.start-a.start);
  const total=duration(included,from,now);
- const live=logs.filter(l=>l.end===now&&(l.id==='active'||l.source==='calendar')&&(!work||l.cat==='work'));
+ const live=logs.filter(l=>l.end===now&&(l.kind==='timer'||l.source==='calendar')&&(!work||l.cat==='work'));
  return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
- pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
+ pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(work?'':'<small>'+T('Запускайте разные категории одновременно. У каждого таймера своя кнопка остановки.|Run different categories together. Each timer has its own stop button.')+'</small>')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
  (work?go('settings','Правила учёта|Tracking rules'):categories.map(c=>{
   const meta=c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
-  const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):btn('run','',c.id,'circle','play','Запустить|Start')+edit(c);
+  const activeTimer=timers.find(l=>l.cat===c.id);
+  const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+edit(c);
   return row(item(label(c),meta),actions);
  }).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
@@ -348,7 +360,7 @@ function timePage(){
  const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,now);
  return row(esc(work?T(v):v)+bar(n,total),dur(n))}).join('')+
  '<p>'+T('Пересечения в общем итоге считаются один раз. В каждой строке показано полное время занятия.|Overlaps count once in the total. Each row shows the full duration.')+'</p>'))+
- card(title('Журнал|Time log')+(included.map(l=>row(item(l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.id==='active'?btn('stop','Стоп|Stop'):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
+ card(title('Журнал|Time log')+(included.map(l=>row(item(l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
 }
 const amount=(r,d=today)=>get('h_'+r.id+'_'+d)?.value||0;
 function titlePlain(s,r=''){return `<div class="line heading"><h2>${esc(s)}</h2>${r}</div>`}
@@ -457,6 +469,57 @@ function mediaMeta(r){
  return [r.type==='series'?T('Сезон |Season ')+r.season:'',r.pos+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ');
 }
 
+// Genre and language stay independent, so a French novel can advance both paths.
+const bookDirections={auto:'По жанру и тегам|From genres and tags',fiction:'Художественная литература|Fiction',science:'Научная литература|Academic',tech:'Технологии|Technology',study:'Учебная литература|Education',other:'Другое|Other'};
+const tongues={en:'Английский|English',ru:'Русский|Russian',fr:'Французский|French',other:'Другие языки|Other languages'};
+function tongue(value){
+ const s=String(value||'').trim().toLowerCase();
+ if(/^(en(g)?\b|english|англ|англий|anglais|🇬🇧|🇺🇸)/u.test(s))return 'en';
+ if(/^(fr(a|e)?\b|french|франц|fran[cç]ais|🇫🇷)/u.test(s))return 'fr';
+ if(/^(ru(s)?\b|russian|рус|russe|🇷🇺)/u.test(s))return 'ru';
+ return 'other';
+}
+function direction(b){
+ if(b.direction!=='auto'&&Object.hasOwn(bookDirections,b.direction))return b.direction;
+ const s=[b.genre,b.tags].join(' ').toLowerCase();
+ if(/non[- ]?fiction|нон[- ]?фикш/.test(s)&&!/науч|академ|scien|research/.test(s))return 'other';
+ if(/science fiction|sci[- ]?fi|научная фантастика/.test(s))return 'fiction';
+ if(/науч|исслед|монограф|лингвист|академ|педагог|scientific|academic|research|linguist|monograph/.test(s))return 'science';
+ if(/fiction|novel|fantas|myster|romance|detective|thriller|classics|poetry|roman\b|фэнт|фант|роман|худож|приключ|сказк|классик|детектив|триллер|поэзи/.test(s))return 'fiction';
+ if(/програм|компьют|технолог|python|coding|programming|computer science|technology/.test(s))return 'tech';
+ if(/scien/.test(s))return 'science';
+ if(/учеб|пособи|методик|textbook|educat|didacti/.test(s))return 'study';
+ return 'other';
+}
+const timerFocus={auto:'Автоматически|Automatic',languages:'Языки|Languages',english:tongues.en,french:tongues.fr,programming:'Программирование|Programming',work:nav.work,rest:'Отдых|Rest',none:'Без специализации|No specialisation'};
+function focusOf(l){
+ if(l.cat==='sleep')return 'none';
+ if(l.cat==='work')return 'work';
+ const c=categories.find(c=>c.id===l.cat);
+ if(!c)return 'none';
+ if(c.talentArea!=='auto'&&Object.hasOwn(timerFocus,c.talentArea))return c.talentArea;
+ const name=(c.title||'').trim();
+ if(c.id==='python'||/^(python|programming|coding|программирование|javascript|java|c\+\+|sql)$/i.test(name))return 'programming';
+ const lang=tongue(name);
+ if(lang==='en'||lang==='fr')return lang==='en'?'english':'french';
+ if(c.id==='languages'||/язык|languages?/i.test(name))return 'languages';
+ const area=categoryArea(c);
+ return ['work','rest'].includes(area)?area:'none';
+}
+const bindings={en:['#812c45','#552035','#942c38','#6e2130','#682038'],ru:['#24634c','#154537','#317660','#185634','#255044'],fr:['#295991','#18385d','#386dbc','#23487d','#323e76'],other:['#633c70','#40294e','#7c4c89','#503869','#584060']};
+function libraryShelf(){
+ const dirs=Object.keys(bookDirections).slice(1),marks=['✧','☼','⌘','✎','◇'];
+ const volumes=books.filter(b=>(!filter||filter==='all'||tongue(b.language)===filter)&&[b.title,b.author,b.language,b.genre,b.tags,b.series].join(' ').toLowerCase().includes(search.toLowerCase()))
+ .sort((a,b)=>Object.keys(tongues).indexOf(tongue(a.language))-Object.keys(tongues).indexOf(tongue(b.language))||dirs.indexOf(direction(a))-dirs.indexOf(direction(b))||String(a.title).localeCompare(b.title));
+ const keys=dirs.map((d,i)=>`<span>${marks[i]} ${T(bookDirections[d])}</span>`).join('');
+ return `<section class="parchment libraryHall"><div class="line"><h2>${T('Книжная полка|Bookshelf')} · ${volumes.length}</h2>${searchBar()}</div>
+ <div class="tabs">${['all',...Object.keys(tongues)].map(k=>`<button data-a="filter" data-id="${k}" aria-pressed="${k===(filter||'all')}">${k==='all'?T('Все|All'):`<i style="background:${bindings[k][0]}"></i>${T(tongues[k])}`}</button>`).join('')}</div>
+ <div class="legendBooks">${keys}</div><div class="shelf rareBooks">${volumes.map(b=>{
+ const l=tongue(b.language),d=direction(b),i=dirs.indexOf(d),tip=[b.title,b.author,b.language,T(bookDirections[d])].filter(Boolean).join(' · ');
+ return `<button class="bound" data-a="edit" data-id="${esc(b.id)}" style="--cloth:${bindings[l][i]};--rise:${[0,14,7,18,4][i]}px" title="${esc(tip)}" aria-label="${esc(tip)}"><span>${marks[i]}</span><b>${esc(b.title)}</b><small>${l==='other'?'✦':l.toUpperCase()}</small></button>`;
+ }).join('')||empty('Нет книг для этой полки|No books on this shelf')}</div></section>`;
+}
+
 function cover(r){
  const x=r.art??(r.kind==='book'?0:4);
  return /^data:image\/(jpeg|png|webp);base64,/.test(r.cover)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
@@ -472,7 +535,7 @@ function mediaPage(){
  (b?tabs({catalog:'Библиотека|Library',quotes:'Цитатник|Quotes',stats:'Статистика|Statistics',shelf:'Книжная полка|Bookshelf'},sub||'catalog','sub'):tabs({catalog:'Коллекция|Collection',stats:'Статистика|Statistics'},sub||'catalog','sub'));
  if(b&&sub==='quotes')return top+card(title('Цитатник|Quotes',books.length?add('quote','Цитата|Quote'):'')+searchBar()+
  (all('quote').filter(q=>[q.title,q.notes,get(q.book)?.title,get(q.book)?.author].join(' ').toLowerCase().includes(search.toLowerCase())).map(q=>row(`<blockquote>${esc(q.title)}</blockquote>`+item(get(q.book)?.title||'',q.notes),edit(q))).join('')||empty('Цитат пока нет|No quotes yet')));
- if(b&&sub==='shelf')return top+card(`<div class="shelf">${books.map((r,i)=>`<button class="spine c${i%4}" data-a="edit" data-id="${r.id}" style="height:${210+(i%3)*16}px">${esc(r.title)}</button>`).join('')||empty('Полка пока пуста|Your shelf is empty')}</div>`);
+ if(b&&sub==='shelf')return top+libraryShelf();
  if(sub==='stats')return top+statistics();
  return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(bookPercent(r)??r.pos,bookPercent(r)==null?r.total:100)}<div class="actions">${btn('bump',r.percent!=null?'+ 1%':r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress','Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
  ${card(title('Цель на год|Yearly goal',btn('go','','settings','quiet','settings','Изменить|Edit'))+`<h2>${finished.length} / ${target}</h2>`+bar(finished.length,target))}</div>`+
@@ -534,15 +597,15 @@ function fields(r){
  case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
  case 'category':
   if(r.id==='work')return empty('Работа всегда входит в одноимённую сферу. Название зависит от языка интерфейса.|Work is always in the Work area. Its name follows the interface language.');
-  return t+select('balanceGroup','Сфера баланса|Balance area',r.id?categoryArea(r):'',{'':'Выберите сферу…|Choose an area…',...areaChoices},true,true)+
-   '<small>'+T('Выбранная сфера применяется и к прошлым записям этого таймера.|This area will also apply to past entries for this timer.')+'</small>';
+  return t+select('talentArea','Направление для талантов|Talent focus',r.talentArea||'auto',timerFocus)+select('balanceGroup','Сфера баланса|Balance area',r.id?categoryArea(r):'',{'':'Выберите сферу…|Choose an area…',...areaChoices},true,true)+
+   '<small>'+T('Сфера и направление применяются и к прошлым записям этого таймера.|The area and talent focus also apply to past entries for this timer.')+'</small>';
  case 'exercise':return t+select('unit','Единица|Unit',r.unit||'reps',units)+pair(num('target','Цель в день|Daily goal',r.target||10,0.1,100000,.1),num('step','За один раз|Per set',r.step||5,0.1,100000,.1));
  case 'healthlog':return day+num('value','Итого за день|Daily total',r.value,0,1000000,.1)+area('notes','Маршрут или самочувствие|Route or how you felt',r.notes);
  case 'book':case 'film':{
  const b=k==='book';
  return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
  pair(b?input('series','Серия книг|Book series',r.series):'<div id="seasonFields" '+(r.type==='series'?'':'hidden')+'>'+num('season','Сезон|Season',r.season||1,1)+'</div>',input('tags','Теги|Tags',r.tags))+
- input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?bookAmount('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair((b?bookAmount:num)('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),(b?bookAmount:num)('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+(b?percentField(r):'')+
+ input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?select('direction','Направление книги|Book category',r.direction||'auto',bookDirections):'')+(b?bookAmount('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair((b?bookAmount:num)('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),(b?bookAmount:num)('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+(b?percentField(r):'')+
  pair(input('began','Начало|Started',r.began,'date'),input('finished','Завершено|Completed',r.finished,'date'))+
  `<label>${T('Моя оценка|My rating')}<div class="actions">${stars(r.rating||0)}<input type="range" min="0" max="5" step=".5" value="${r.rating||0}" name="rating"><output>${r.rating||0}</output></div></label>`+
  area('review','Мой отзыв · по желанию|Review · optional',r.review)+linkField+
@@ -718,7 +781,7 @@ function openForm(r){
   else if(old)more.push(...(running?.task===tid?stopRows():[]),remove(old));
  }
  if(exists&&baseJSON!==JSON.stringify(find(r.id)))return warn('Запись изменилась на другом устройстве. Откройте её заново.|Record changed on another device. Reopen it.');
- if(k==='task'&&o.status==='doing'&&running&&running.task!==o.id&&!confirm(T('Остановить текущий таймер и начать задачу?|Stop the current timer and start this task?')))return;
+ if(k==='task'&&o.status==='doing'&&running&&running.task!==o.id&&!confirm(T('Остановить рабочий таймер и начать задачу?|Stop the current work timer and start this task?')))return;
  if(k==='task'&&!o.steps?.length&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
  if(k==='task'&&o.steps?.some(s=>!s.done)&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
  if(k==='task'&&o.due&&o.status!=='done'&&plan([o],agenda,preferences).warnings[o.id])toast('До срока мало времени. Проверьте раздел «Требуют решения».|Time is short. Check At risk.');
@@ -766,7 +829,7 @@ async function loadBackup(file){
   for(const q of b.quotes||[])list.push({kind:'quote',id:id(),book,title:q.text||'',notes:q.location||''});
  }
  }else if(obj.app==='Dayline1'&&Array.isArray(obj.items)){
- list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&!['vault','active','portrait','silverPortrait','characterPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
+ list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&typeof r.id==='string'&&!r.id.startsWith('active_')&&!['vault','active','portrait','silverPortrait','characterPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
  const numeric=['estimate','spent','chunk','buffer','target','step','pos','total','pages','minutes','value','start','end','rating','season','art','filmTarget','bookTarget','episodeMinutes','reward'];
  for(const r of list){
   if(numeric.some(k=>r[k]!==undefined&&!Number.isFinite(r[k])))throw Error('number');
@@ -883,7 +946,7 @@ function chart(points,series,weight=false){
   prev={x:a,y:b};
   if(weight&&i===points.length-1){
    const star=seq(10).map(j=>{const angle=j*Math.PI/5,r=j%2?5:12;return [a+r*Math.sin(angle),b-r*Math.cos(angle)].join(',')});
-   dots+='<polygon class="lastWeight" points="'+star.join(' ')+'" fill="#dca340" stroke="#92581a" stroke-width=".8" stroke-linejoin="round">'+labelText+'</polygon>';
+   dots+='<g class="starAura" transform="translate('+a+' '+b+')" aria-hidden="true"><circle r="16" fill="#ffbf3e" opacity=".3"/><path fill="#ffe781" d="M0 -23 L3 -3 23 0 3 3 0 23 -3 3 -23 0 -3 -3 Z"/></g><polygon class="lastWeight" points="'+star.join(' ')+'" fill="#dca340" stroke="#92581a" stroke-width=".8" stroke-linejoin="round">'+labelText+'</polygon>';
   }else if(points.length<100) dots+='<circle cx="'+a+'" cy="'+b+'" r="'+(points.length>35?1.7:3.1)+'" fill="'+col+'">'+labelText+'</circle>';
  });
  return segments+dots;
@@ -1066,9 +1129,20 @@ function weightPage(day){
 }
 const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
 const cupSizes={water:250,coffee:150,tea:200};
+function dailyPowers(day){
+ const entries=all('drink').filter(e=>e.day===day);
+ const ml=k=>sum(entries.filter(e=>e.type===k),'ml');
+ const limit=n=>Math.min(100,Math.max(0,Math.round(n*10)/10));
+ return {water:limit(ml('water')*.04),energy:limit((ml('coffee')+ml('tea'))*.02)};
+}
+function powerBars(day){
+ const values=dailyPowers(day);
+ return `<div class="powers">${[['water','Жизненная сила|Vitality'],['energy','Бодрость|Energy']].map(([key,title])=>`<div><div class="line"><strong>${T(title)}</strong><b>${values[key]} / 100</b></div>${bar(values[key],100)}</div>`).join('')}</div>`;
+}
+
 function drinksPanel(day){
  const data=all('drink').filter(x=>x.day===day);
- return card(title('Напитки|Drinks',chip(dstr(day)))+`<div class="grid cups">${Object.entries(drinks).map(([k,name],i)=>{
+ return card(title('Напитки|Drinks',chip(dstr(day)))+powerBars(day)+'<small>'+T('Игровые очки за 100 мл · вода +4 к жизненной силе, кофе или чай +2 к бодрости. Шкалы обновляются каждый день.|Game points per 100 ml · water +4 vitality, coffee or tea +2 energy. Both reset daily.')+'</small>'+`<div class="grid cups">${Object.entries(drinks).map(([k,name],i)=>{
  const entries=data.filter(e=>e.type===k).sort((a,b)=>a.updated-b.updated),ml=sum(entries,'ml'),goal=get('cups')?.[k]||0,portion=get('cups')?.[k+'Size']||cupSizes[k];
  return `<div class="cup c${i}"><div class="line"><strong>${T(name)}</strong><span>${entries.length} ×</span></div><div class="cupMain"><button class="chalice gem${50+i}" data-a="drink" data-id="${k}" type="button" aria-label="${T(name)} · +${portion}${T(' мл| ml')}" ><span></span></button><div><h2>${ml} ${T('мл|ml')}</h2><small>${goal?T('Цель |Target ')+goal+' · '+pct(ml,goal)+'%':T('Без цели|No target')}</small>${goal?bar(ml,goal):''}</div></div><div class="actions center">${entries.length?btn('undoDrink','−',entries.at(-1).id,'small','','Отменить последнюю порцию|Undo last serving'):''}${btn('drink','+ '+portion+' '+T('мл|ml'),k,'primary small') }${btn('portion','…',k,'small','','Другой объём|Custom portion')}</div></div>`
  }).join('')}</div>`+row(esc(T('Объёмы и личные цели|Servings and personal targets')),btn('cups','Изменить|Edit'))+
@@ -1138,7 +1212,7 @@ function allocate(rows,from,to){
 const lifeAreas={work:nav.work,intellectual:'Интеллект|Intellectual',health:'Здоровье|Health',rest:'Отдых|Rest',family:'Семья|Family'};
 const areaChoices={...lifeAreas,none:'Вне баланса|Outside balance'};
 const areaColors={work:'#e6b62f',intellectual:'#477de1',health:'#2cbea7',rest:'#975ed8',family:'#d95377'};
-const defaultAreas={work:'work',reading:'intellectual',languages:'intellectual',python:'intellectual',sport:'health',watch:'rest',rest:'rest',road:'none',sleep:'none'};
+const defaultAreas={work:'work',reading:'intellectual',listening:'intellectual',languages:'intellectual',python:'intellectual',sport:'health',watch:'rest',rest:'rest',road:'none',sleep:'none'};
 function originalArea(c){
  if(Object.hasOwn(defaultAreas,c.id))return defaultAreas[c.id];
  // Legacy custom timers have no group. Match familiar names without changing stored entries.
@@ -1211,33 +1285,113 @@ function limitFields(r){return '<p>'+T('Минут за семь дней. Дл�
 
 const outfits=['Странница|Wanderer','Травница|Herbalist','Хранительница|Keeper','Вестница|Messenger','Следопыт|Ranger','Алхимик|Alchemist','Чародейка|Enchantress','Звездочёт|Stargazer','Картограф|Cartographer','Мореплавательница|Navigator','Рыцарь|Knight','Укротительница драконов|Dragon tamer','Ледяная волшебница|Frost mage','Страж леса|Forest guardian','Королева|Queen'];
 const oldLooks=[0,2,4,7,10,14];
-const talentTree=[
- {id:'mind',name:'Школа знаний|School of knowledge',skills:[['diligence','Прилежность|Diligence','tasks','Задачи и подзадачи|Tasks and subtasks'],['bookworm','Книжник|Bookworm','books','Прочитанные книги|Finished books'],['scholar','Исследователь|Researcher','science','Научные задачи|Research tasks']]},
- {id:'word',name:'Школа слова|School of the word',skills:[['polyglot','Полиглот|Polyglot','study','Языки и программирование|Languages and programming'],['chronicler','Летописец|Chronicler','journal','Записи в дневнике|Journal entries'],['vigor','Бодрость|Vigor','move','Дни движения|Active days']]},
- {id:'order',name:'Школа порядка|School of order',skills:[['persist','Упорство|Persistence','streak','Серии дней|Day streaks'],['rhythm','Ритм|Rhythm','weekly','Квесты недели и печати|Weekly quests and seals'],['questor','Искатель|Questor','quests','Квесты и вехи|Quests and milestones']]}
+// Each school has three paths. A root unlocks two independent specialisations.
+// Original keys and XP streams remain valid for previously earned ranks.
+const schools=[
+ ['mind','Школа исследований|Research',[
+  ['Диссертация|Dissertation',[
+   ['scholar','Исследователь|Researcher',27,'Научные задачи и подзадачи, публикации и защиты|Research tasks, subtasks, publications and defences',[1,12,50],'science'],
+   ['thesis','Диссертант|Thesis writer',28,'Задачи и подзадачи по диссертации или защита|Thesis tasks, subtasks or defence',[1,10,40]],
+   ['method','Методолог|Methodologist',31,'Дни работы над задачами и подзадачами диссертации|Days with completed thesis tasks or subtasks',[3,15,60]]]],
+  ['Научные статьи|Papers',[
+   ['paper','Рукопись|Manuscript',25,'Задачи и подзадачи по статьям, отправленные рукописи|Paper tasks, subtasks and submitted manuscripts',[1,10,40]],
+   ['submission','Рецензирование|Peer review',17,'Статьи, отправленные в журнал, в том числе опубликованные|Submitted papers, including published ones',[1,5,15]],
+   ['author','Автор статей|Author',26,'Опубликованные статьи|Published papers',[1,4,10]]]],
+  ['Научная литература|Academic reading',[
+   ['sources','Поиск источников|Sources',29,'Научные книги с прогрессом или завершённые|Academic books started or completed',[1,6,25]],
+   ['academic','Эрудит|Erudite',24,'Завершённые научные книги|Finished academic books',[1,5,20]],
+   ['collector','Картотека|Index cards',49,'Цитаты из научных книг|Quotes from academic books',[2,15,60]]]]]],
+ ['word','Слово и технологии|Language and technology',[
+  ['Языки|Languages',[
+   ['polyglot','Полиглот|Polyglot',25,'Минуты языков и программирования|Language and coding minutes',[30,900,4500],'study'],
+   ['linguist','Лингвист|Linguist',17,'Минуты иностранных языков|Natural language minutes',[60,1200,6000]],
+   ['reader','В оригинале|In the original',51,'Книги на английском или французском|Books finished in English or French',[1,6,24]]]],
+  ['Технологии|Technology',[
+   ['coder','Программист|Programmer',22,'Минуты программирования|Programming minutes',[30,600,3000]],
+   ['algorithm','Алгоритмы|Algorithms',31,'Дни с программированием|Days spent coding',[3,20,75]],
+   ['engineer','Инженер|Engineer',20,'Часы программирования|Hours of coding',[5,40,150]]]],
+  ['Книги и дневник|Books and journal',[
+   ['bookworm','Книжник|Bookworm',24,'Завершённые книги|Finished books',[1,12,45],'books'],
+   ['fiction','Сказитель|Storyteller',16,'Художественные книги|Finished fiction',[1,8,30]],
+   ['chronicler','Летописец|Chronicler',40,'Дни с записями в дневнике|Journal days',[1,14,60],'journal']]]]],
+ ['order','Порядок и выживание|Order and survival',[
+  ['Работа|Work',[
+   ['workday','Мастер дела|Craft',26,'Часы работы|Hours of work',[1,40,180]],
+   ['mentor','Наставник|Mentor',17,'Прошедшие рабочие события|Completed work events',[3,30,120]],
+   ['designer','Методист|Course designer',28,'Завершённые курсы, лекции и пособия|Completed courses, lectures and textbooks',[1,5,15]]]],
+  ['Порядок|Order',[
+   ['diligence','Прилежность|Diligence',31,'Задачи и подзадачи|Tasks and subtasks',[1,10,50],'tasks'],
+   ['questor','Искатель|Questor',21,'Награды за личные квесты|Personal quest rewards',[1,12,50],'quests'],
+   ['rhythm','Ритм|Rhythm',50,'Квесты недели и печати|Weekly quests and seals',[1,12,50],'weekly']]],
+  ['Выживание|Survival',[
+   ['vigor','Движение|Vigor',30,'Дни с упражнениями|Exercise days',[1,14,60],'move'],
+   ['persist','Стойкость духа|Persistence',19,'Лучшая серия дней|Best day streak',[3,21,75],'streak'],
+   ['rested','Восстановление|Recovery',48,'Часы отдыха без сна|Leisure hours excluding sleep',[2,25,100]]]]]]
 ];
 const talentMax=3,talentRate=.1;
-function talentState(streams){
- const saved=classic?{}:get('talents')?.ranks||{},ranks={},branch={};let bonus=0,spent=0;
- for(const b of talentTree)for(const [key,,stream] of b.skills){
+const talentTree=schools.map(([id,name,paths])=>({id,name,paths:paths.map(([label,entries])=>({label,nodes:entries.map(([key,title,icon,what,goals,stream],i)=>({key,title,icon,what,goals,stream,parent:i?entries[0][0]:null}))}))}));
+const nodesOf=b=>b.paths.flatMap(p=>p.nodes);
+const talentNodes=talentTree.flatMap(nodesOf);
+function talentMetrics(c,personal){
+ const finished=books.filter(b=>['finished','heard'].includes(b.status)&&(!b.finished||b.finished<=today));
+ const focus=logs.map(l=>({start:l.start,end:l.end,focus:focusOf(l)}));
+ const minutes=(...keys)=>Math.floor(duration(focus.filter(l=>keys.includes(l.focus)))/min);
+ const coding=minutes('programming');
+ const complete=new Set(tasks.filter(t=>t.status==='done'&&(!t.completedDay||t.completedDay<=today)));
+ const research=tasks.filter(t=>isResearch(get(t.project))).flatMap(t=>[
+  ...(complete.has(t)?[t]:[]),...(t.steps||[]).filter(s=>s.done&&(!s.day||s.day<=today)).map(s=>({project:t.project,completedDay:s.day}))
+ ]);
+ const published=projects.filter(p=>p.type==='paper'&&p.stage==='published').length;
+ const defended=projects.filter(p=>p.type==='thesis'&&p.stage==='defended').length;
+ const submitted=projects.filter(p=>p.type==='paper'&&['sent','review','revision','published'].includes(p.stage)).length;
+ const thesisTasks=research.filter(t=>get(t.project).type==='thesis');
+ const academicIds=new Set(books.filter(b=>direction(b)==='science').map(b=>b.id));
+ const started=new Set([...finished,...books.filter(b=>b.pos>0||b.percent>0)].map(b=>b.id));
+ for(const p of all('progress'))if(p.day<=today&&(p.pages>0||p.minutes>0||p.percent>0||p.pos>0))started.add(p.book);
+ const codeDays=new Set();
+ for(const span of Engine.merge(focus.filter(l=>l.focus==='programming'&&l.end>l.start))){
+  for(let d=date(span.start),n=0;at(d)<span.end&&n<3660;n++,d=shift(d,1))codeDays.add(d);
+ }
+ return {
+  scholar:research.length+published+defended,thesis:thesisTasks.length+defended,method:new Set(thesisTasks.map(t=>t.completedDay).filter(Boolean)).size,
+  paper:research.length-thesisTasks.length+submitted,submission:submitted,author:published,
+  sources:[...started].filter(id=>academicIds.has(id)).length,collector:all('quote').filter(q=>academicIds.has(q.book)).length,
+  bookworm:finished.length,fiction:finished.filter(b=>direction(b)==='fiction').length,academic:finished.filter(b=>direction(b)==='science').length,
+  coder:coding,algorithm:codeDays.size,engineer:Math.floor(coding/60),
+  polyglot:minutes('programming','languages','french','english'),linguist:minutes('languages','french','english'),
+  reader:finished.filter(b=>['en','fr'].includes(tongue(b.language))).length,chronicler:c.skill[6],
+  workday:Math.floor(minutes('work')/60),mentor:agenda.filter(e=>e.work&&!e.allDay&&e.end<=now).length,
+  designer:all('project').filter(p=>['course','manual','lecture'].includes(p.type)&&p.stage==='complete').length,
+  diligence:complete.size+[...goals,...tasks].flatMap(t=>t.steps||[]).filter(s=>s.done).length,
+  questor:sum(personal,'count'),rhythm:c.wins+c.seals.length,vigor:c.skill[3],persist:c.streak.best,rested:Math.floor(minutes('rest')/60)
+ };
+}
+function talentState(streams,metrics){
+ const saved=classic?{}:get('talents')?.ranks||{},ranks={},branch={},gains={};let bonus=0,spent=0;
+ for(const b of talentTree)for(const {key,stream} of nodesOf(b)){
   const rank=Number.isInteger(saved[key])?Math.max(0,Math.min(talentMax,saved[key])):0;
   ranks[key]=rank;spent+=rank;branch[b.id]=(branch[b.id]||0)+rank;
-  bonus+=Math.floor((streams[stream]||0)*talentRate*rank);
+  gains[key]=stream?Math.floor((streams[stream]||0)*talentRate*rank):[0,5,15,30][rank];
+  bonus+=gains[key];
  }
- return {ranks,bonus,spent,branch};
+ return {ranks,bonus,spent,branch,gains,metrics};
 }
+function canStudy(t,node){
+ return !!node&&t.points>0&&t.ranks[node.key]<talentMax&&(t.ranks[node.key]>0||!node.parent||t.ranks[node.parent]>0)&&t.metrics[node.key]>=node.goals[t.ranks[node.key]];
+}
+
 function heroData(){
  const done=tasks.filter(t=>t.status==='done'),parts=[...goals,...tasks].flatMap(g=>g.steps||[]).filter(s=>s.done),read=books.filter(b=>['finished','heard'].includes(b.status)).length;
  const activeDays=new Set(all('healthlog').filter(r=>r.value>0).map(r=>r.day)).size;
- const study=duration(logs.filter(l=>['languages','python'].includes(l.cat)));
+ const study=duration(logs.filter(l=>['languages','english','french','programming'].includes(focusOf(l))));
  const science=done.filter(t=>isResearch(get(t.project))).length,writing=new Set(all('note').map(r=>r.day)).size;
  const quests=[['✧','Закрыть три задачи|Complete three tasks',done.length,3,'Печать воли|Seal of will'],['✎','Завершить этап исследования|Finish a research task',science,1,'Золотое перо|Golden quill'],['☽','Прочитать или прослушать книгу|Finish a book',read,1,'Хранительница книг|Book keeper'],['✥','Три дня активности|Three active days',activeDays,3,'Лесная тропа|Forest path'],['ᚱ','Час программирования или языков|One hour of programming or languages',Math.floor(study/min),60,'Мастер рун|Rune master'],['✵','Пять подзадач|Finish five subtasks',parts.length,5,'Архитектор|Architect'],['✦','Семь дней с записями в дневнике|Seven journal days',writing,7,'Летописец|Chronicler']];
  const personal=all('quest').filter(q=>!classic||!q.cadence).map(q=>{const routine=q.cadence==='day'||q.cadence==='week',value=routine?routineValue(q):questValue(q),count=routine?routineDone(q).length:rewardCount(value,q.target,q.repeat);
   return {...q,value,count,won:count>0,periodDone:routine?value>=q.target:count>0}}).sort((a,b)=>Number(a.periodDone)-Number(b.periodDone)||(a.due||'9999').localeCompare(b.due||'9999'));
  const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),base=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+c.bonus+personal.reduce((n,q)=>n+q.count*q.reward,0);
  // Talent bonuses depend only on activity streams, never on level, so XP stays well defined.
- const streams={tasks:done.length*10+parts.length*5,books:read*30,science:science*10,study:Math.floor(study/min/15)*5,journal:writing*5,move:activeDays*10,streak:c.streak.bonus,weekly:c.wins*20+c.seals.length*80,quests:quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+personal.reduce((n,q)=>n+q.count*q.reward,0)};
- const tal=talentState(streams),xp=base+tal.bonus;
+ const streams={tasks:done.length*10+parts.length*5,books:read*30,science:science*10+5*tasks.filter(t=>isResearch(get(t.project))).flatMap(t=>t.steps||[]).filter(s=>s.done).length,study:Math.floor(study/min/15)*5,journal:writing*5,move:activeDays*10,streak:c.streak.bonus,weekly:c.wins*20+c.seals.length*80,quests:quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+personal.reduce((n,q)=>n+q.count*q.reward,0)};
+ const tal=talentState(streams,talentMetrics(c,personal)),xp=base+tal.bonus;
  const level=journeyLevel(xp,c.daysActive),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
  const styles=classic?new Set([startingStyle]):wardrobe(),style=classic?startingStyle:equippedStyle(styles);
  const styleSpent=[...styles].reduce((n,k)=>n+styleOffer(k).cost,0);
@@ -1413,7 +1567,7 @@ function questValue(q){
  case 'activity':return new Set(all('healthlog').filter(e=>e.value>0&&valid(e.day)).map(e=>e.day)).size;
  case 'walk':return sum(all('healthlog').filter(e=>e.exercise==='step'&&valid(e.day)),'value');
  case 'writing':return new Set(all('note').filter(e=>valid(e.day)).map(e=>e.day)).size;
- case 'python':case 'languages':case 'rest':return Math.floor(duration(logs.filter(l=>l.cat===q.metric||q.metric==='rest'&&l.cat==='watch'),at(start),at(shift(end,1)))/min);
+ case 'python':case 'languages':case 'rest':return Math.floor(duration(logs.filter(l=>q.metric==='python'?focusOf(l)==='programming':q.metric==='languages'?['languages','english','french'].includes(focusOf(l)):['rest','watch'].includes(l.cat)),at(start),at(shift(end,1)))/min);
  default:return +q.pos||0;
  }
 }
@@ -1677,7 +1831,7 @@ function journeyLevel(xp,days=Infinity){
  const byXP=1+Math.floor((Math.sqrt(b*b+2*step*xp)-b)/step);
  return classic?byXP:Math.min(byXP,1+Math.floor(days/daysPerLevel));
 }
-const talentPoints=level=>Math.min(talentTree.length*3*talentMax,Math.floor((level-1)/levelsPerPoint));
+const talentPoints=level=>Math.min(talentNodes.length*talentMax,Math.floor((level-1)/levelsPerPoint));
 function levelProgress(h,compact=false){
  const lo=threshold(h.level),hi=threshold(h.level+1),x=Math.max(0,hi-h.xp);
  const byXP=Math.min(1,(h.xp-lo)/(hi-lo)),left=Math.max(0,h.level*daysPerLevel-h.chronicle.daysActive);
@@ -1731,7 +1885,7 @@ function chronicle(){
  for(const day of new Set(all('healthlog').filter(e=>e.value>0).map(e=>e.day)))score(day,3,1);
  for(const day of new Set(all('note').map(e=>e.day)))score(day,6,1);
  for(const [idx,keys] of [[4,['python']],[5,['languages']],[7,['rest','watch']]]){
-  for(const seg of Engine.merge(logs.filter(l=>keys.includes(l.cat)))){
+  for(const seg of Engine.merge(logs.filter(l=>idx===4?focusOf(l)==='programming':idx===5?['languages','english','french'].includes(focusOf(l)):keys.includes(l.cat)))){
    for(let d=date(seg.start),n=0;at(d)<seg.end&&n<3660;d=shift(d,1),n++)
     score(d,idx,(Math.min(seg.end,at(shift(d,1)))-Math.max(seg.start,at(d)))/min);
   }
@@ -1942,7 +2096,7 @@ function drawElf(v){
  root.style?.setProperty('--rig',"url('"+src+"')");
  const layer=(key,x,y,w,h,angle=0,flip=false,extra='')=>{
   const o=selectedGear(v,key);
-  return o?`<span class="part layer-${key} ${extra}" style="left:${x/5.333333}%;top:${y/8}%;width:${w/5.333333}%;height:${h/8}%;transform:rotate(${angle}deg) scaleX(${flip?-1:1})">${jewel(o)}</span>`:'';
+  return o?`<span class="part layer-${key} ${extra}" style="left:${x/5.333333}%;top:${y/8}%;width:${w/5.333333}%;height:${h/8}%;transform:rotate(${angle}deg) scaleX(${flip?-1:1})">${jewel(o)}${key==='head'?jewel(o):''}</span>`:'';
  };
  const j=v.weapon,staff=[4,10,12,13].includes(j);
  let weapon='';
@@ -1958,16 +2112,17 @@ function drawElf(v){
  const boots=rim('boots'),silver=boots==='moonRim';
  const leftBoot=layer('boots',silver?135:129,584,silver?92:100,204,1,false,boots);
  const rightBoot=layer('boots',silver?279:272,589,silver?92:100,211,-1,true,boots);
- return `<div class="doll zoom-${zoom}" aria-hidden="true">
+ const companion=selectedGear(v,'friend');
+ const guardian=companion&&!zoom?`<span class="part layer-friend companion guardian beast${v.friend}" aria-hidden="true">${jewel(companion)}</span>`:'';
+ return `${guardian}<div class="doll zoom-${zoom}${guardian?' withGuardian':''}" aria-hidden="true">
  ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf${leftBoot?' fittedFeet':''}"></span>
  ${j===0?'<span class="quillGrip"></span>':''}
  ${leftBoot}${rightBoot}
- ${layer('chest',202,106,136,208)}${layer('belt',219,239,102,61,0,false,rim('belt'))}
- ${layer('shoulders',164,119,78,72,-6)}${layer('shoulders',302,121,71,69,8,true)}
- ${layer('arms',111,217,46,79,100)}${layer('arms',351,258,45,103,-19)}
- ${layer('head',226,16,76,26,-12)}${layer('charm',241,122,61,83)}
- ${layer('ring',388,388,14,10,19,false,'enchanted')}
- ${layer('friend',354,560,209,204,0,false,'companion')}
+ ${layer('chest',202,106,136,208,0,false,rim('chest'))}${layer('belt',214,229,112,65,0,false,rim('belt'))}
+ ${layer('shoulders',164,119,78,72,-6,false,rim('shoulders'))}${layer('shoulders',302,121,71,69,8,true,rim('shoulders'))}
+ ${layer('arms',111,217,46,79,100,false,rim('arms'))}${layer('arms',351,258,45,103,-19,false,rim('arms'))}
+ ${layer('head',246,16,76,22,-4,false,rim('head'))}${layer('charm',241,122,61,83)}
+ ${layer('ring',391.5,389,10.5,9,16,false,'enchanted')}
  </div>`;
 }
 function roomScene(h,v){
@@ -2008,13 +2163,13 @@ function characterPage(h){
  if(fitting&&v===next)resetFit();
  const b=bonuses(next),t=h.talents;
  const meter=(key,n,m)=>`<div class="line"><small>${T(key)}</small><span>${Math.min(n,m)} / ${m}</span></div>${bar(n,m)}`;
- const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${sprite(24+i)}${T(['Знания|Knowledge','Слово|Word','Порядок|Order'][i])}<small>${t.branch[id]} / 9</small></button>`).join('');
+ const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${sprite(24+i)}${T(['Наука|Research','Слово и код|Word & code','Порядок|Order'][i])}<small>${t.branch[id]} / ${nodesOf(talentTree[i]).length*talentMax}</small></button>`).join('');
  return `<div class="fittingRoom">${roomScene(h,next)}
  <aside class="panels">
  ${fitting?fittingPanel(v,next):''}
  <section class="parchment progressPanel"><h2>${T('До уровня |To level ')}${h.level+1}</h2>
  ${meter('Опыт|Experience',h.xp-threshold(h.level),threshold(h.level+1)-threshold(h.level))}
- ${meter('Дни активности|Active days',Math.max(0,h.chronicle.daysActive-(h.level-1)*daysPerLevel),daysPerLevel)}</section>
+ ${meter('Дни активности|Active days',Math.max(0,h.chronicle.daysActive-(h.level-1)*daysPerLevel),daysPerLevel)}${powerBars(today)}</section>
  <section class="parchment"><h2>${T('Характеристики|Attributes')}</h2>
  <table class="numbersGear"><thead><tr><th></th><th>${T('База|Base')}</th><th>${T('Вещи|Gear')}</th><th>${T('Всего|Total')}</th></tr></thead><tbody>
  ${h.stats.map((s,i)=>`<tr><th>${sprite([24,30,27,25,31][i])}${T(statDefs[i][1])}</th><td>${s.points}</td><td class="plus">+${b[i]}</td><td>${s.points+b[i]}</td></tr>`).join('')}</tbody></table>
@@ -2037,21 +2192,37 @@ function armory(h){
  ${own?btn('fit',v[o.slot]===o.j?'Надето|Equipped':'Примерить|Try on',o.key):`<small>${T('Уровень |Level ')}${o.level}${gate?T(' или | or ')+statName(gate[0])+' '+gate[1]:''}</small><button data-a="buy" data-id="${o.key}" ${cost>h.gold?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}</article>`;
  }).join('')}</div>${btn('sub','Мой персонаж|My character','character','treeLink')}</section>`;
 }
+let focusTalent='';
 function talentPage(h){
  const t=h.talents,spent=t.spent+t.points;
+ const nodeTile=node=>{
+  const {key,title,icon,goals,what,parent}=node,rank=t.ranks[key],goal=goals[Math.min(rank,2)],value=t.metrics[key]||0;
+  const locked=!rank&&parent&&!t.ranks[parent],can=canStudy(t,node),full=rank===3;
+  const info=T(what)+' · '+value+' / '+goal;
+  return `<button type="button" class="runeNode ${rank?'learnt':''} ${can?'available':''} ${locked?'dormant':''}" data-a="inspectTalent" data-id="${key}" title="${esc(info)}" aria-pressed="${focusTalent===key}">
+  <span class="runeArt">${sprite(icon)}<b>${rank}/3</b></span><strong>${T(title)}</strong>
+  <small>${full?T('Максимум|Max'):value+' / '+goal}</small>${bar(value,goal)}</button>`;
+ };
+ const detail=node=>{
+  const {key,title,what,parent,stream,goals}=node,rank=t.ranks[key],value=t.metrics[key]||0,goal=goals[rank],can=canStudy(t,node);
+  const requires=!rank&&parent&&!t.ranks[parent]?T('Сначала изучите «|First learn “')+T(talentNodes.find(n=>n.key===parent).title)+T('»|”'):'';
+  const need=[requires,value<goal?T('Осталось · |Remaining · ')+(goal-value):'',t.points?'':T('Нужно одно очко|Needs one point')].filter(Boolean).join(' · ');
+  return `<section class="studyInfo"><b>${T(title)} · ${rank}/3</b><small>${T(what)} · ${value}${goal?' / '+goal:''}</small>
+  <small>${T('Бонус|Bonus')} +${t.gains[key]} XP · ${stream?T('+10% за ранг|+10% per rank'):T('Ранги дают 5, 15 и 30 XP|Ranks give 5, 15 and 30 XP')}</small>
+  ${rank===3?T('Максимум|Max'):can?btn('talent','Изучить за 1 очко|Learn for 1 point',key,'gold small'):'<small>'+need+'</small>'}</section>`;
+ };
  const branches=talentTree.map((b,i)=>`<section class="parchment branch" style="--shine:${['#75c6ff','#de92ff','#ffd383'][i]}">
- ${sprite(24+i)}<h2>${T(b.name)}</h2><b>${t.branch[b.id]} / 9</b>
- ${b.skills.map(([key,name,stream,what],j)=>{
- const rank=t.ranks[key],need=j*2,open=t.branch[b.id]>=need,can=open&&rank<talentMax&&t.points>0;
- const gain=Math.floor(t.streams[stream]*talentRate*rank);
- return `<div class="twig ${open?'':'dormant'}"><details><summary title="${T(what)}">${sprite([31,28,27,25,29,30,26,24,20][i*3+j])}<strong>${T(name)}</strong><span>${'●'.repeat(rank)+'○'.repeat(3)}</span></summary>
- <small>${T(what)} · +${rank*10}% · +${gain} XP</small></details>
- ${can?btn('talent','Изучить|Learn',key,'small'):`<small>${!open?T('Нужно очков в школе · |School points required · ')+need:rank===3?T('Максимум|Max'):T('Нужно 1 очко|Needs 1 point')}</small>`}</div>`;
+ ${sprite(24+i)}<h2>${T(b.name)}</h2><b>${t.branch[b.id]} / ${nodesOf(b).length*3}</b>
+ ${b.paths.map(({label,nodes})=>{
+  const picked=nodes.find(node=>node.key===focusTalent);
+  return `<div class="runePath ${t.ranks[nodes[0].key]?'lit':''}"><h3>${T(label)}</h3>
+   ${nodeTile(nodes[0])}<div class="fork">${nodes.slice(1).map(nodeTile).join('')}</div>
+   ${picked?detail(picked):''}</div>`;
  }).join('')}</section>`).join('');
  return `<div class="treePage"><section class="parchment"><div class="line"><h1>${T('Древо талантов|Talent tree')}</h1>${btn('sub','Персонаж|Character','character')}</div>
  <b>${T('Свободные очки · |Available points · ')}${t.points}　✦　+${t.bonus} XP</b>
- <p>${T('Каждые три повышения уровня дают одно очко. Каждый ранг добавляет 10% к опыту своей сферы. Нажмите на талант, чтобы увидеть его вклад.|One point every three level-ups. Each rank adds 10% XP in its area. Tap a talent to see its contribution.')}</p>
- ${spent<27?T('Следующее очко на уровне |Next point at level ')+(1+levelsPerPoint*(spent+1)):''} ${t.spent?btn('talentReset','Сбросить таланты|Reset talents','','small'):''}</section>
+ <p>${T('Нажмите на значок, чтобы увидеть условие и изучить талант. Первый ранг верхнего таланта открывает две специализации. Одно очко даётся за три повышения уровня.|Select an icon to see its requirements and learn the talent. The first rank in a path opens two specialisations. Earn one point every three level-ups.')}</p>
+ ${spent<talentNodes.length*3?T('Следующее очко на уровне |Next point at level ')+(1+levelsPerPoint*(spent+1)):''} ${t.spent?btn('talentReset','Сбросить таланты|Reset talents','','small'):''}</section>
  <div class="branches">${branches}</div></div>`;
 }
 
@@ -2126,13 +2297,14 @@ function action(a,k,el){
   if(all('quest').some(q=>q.recovery===k&&(!q.due||q.due>=today))){sub='journey';break}
   change({id:id(),kind:'quest',recovery:k,title:T('Вернуть форму · |Back in shape · ')+T(x[1]),metric:'manual',cadence:'week',target:2,reward:20,repeat:true,begin:today,due:'',pos:0,posKey:periodKey('week'),log:[],relic:''});
   toast(T('Квест добавлен на вкладке «Путь»|Quest added on the Journey tab'));return}
+ case 'inspectTalent':{
+  focusTalent=focusTalent===k?'':k;render();
+  if(focusTalent)root.querySelector('.studyInfo')?.scrollIntoView?.({block:'nearest'});
+  return}
  case 'talent':{
   if(classic)return;
   const h=heroData(),t=h.talents;
-  const idx=talentTree.map(b=>b.skills.findIndex(x=>x[0]===k)).findIndex(j=>j>=0);
-  if(idx<0)return;
-  const b=talentTree[idx],j=b.skills.findIndex(x=>x[0]===k);
-  if(t.points<1||t.ranks[k]>=talentMax||t.branch[b.id]<j*2)return;
+  if(!canStudy(t,talentNodes.find(node=>node.key===k)))return;
   change({...get('talents'),id:'talents',kind:'talents',ranks:{...t.ranks,[k]:t.ranks[k]+1}});
   toast(T('Талант изучен|Talent learned'));return}
  case 'talentReset':if(get('talents')&&confirm(T('Сбросить таланты? Уровень и золото пересчитаются. Останутся только очки по новой шкале, часть рангов может стать недоступна. Покупки сохранятся.|Reset talents? Level and gold will be recalculated. Only points earned under the new rules remain, so some ranks may be unavailable. Purchases are kept.')))change({...get('talents'),id:'talents',kind:'talents',ranks:{}});return;
@@ -2222,7 +2394,7 @@ function action(a,k,el){
   const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
   change(...updateTask(withSteps(r,steps)));return}
  case 'done':{const t=completeTask(r);if(t)change(...updateTask(t));return}
- case 'status':if(r.status!=='doing'&&running&&!confirm(T('Заменить текущий таймер?|Replace current timer?')))return;change(...updateTask({...r,status:r.status==='doing'?'open':'doing'}));return;
+ case 'status':if(r.status!=='doing'&&running&&!confirm(T('Заменить рабочий таймер?|Replace current work timer?')))return;change(...updateTask({...r,status:r.status==='doing'?'open':'doing'}));return;
  case 'slot':{
  const n=+el.dataset.length;show('Блок работы|Work block',item(r.title,dur(n*min))+`<div class="actions">${btn('status',r.status==='doing'?'Пауза|Pause':'В работу|Start task',k)}<button data-a="credit" data-id="${k}" data-length="${n}" class="primary">${T('Зачесть блок|Complete block')}</button>${edit(r)}</div>`);return}
  case 'credit':{const spent=Number(r.spent||0)+Number(el.dataset.length);modal.close();change(...updateTask({...r,spent,credited:today,status:spent>=r.estimate&&!r.steps?.some(s=>!s.done)?'done':'open'}));return}
@@ -2232,10 +2404,10 @@ function action(a,k,el){
  case 'day':cal=k;break;
  case 'range':range=k;break;
  case 'sleepEntry':{const end=Math.floor(Date.now()/min)*min;openForm({kind:'log',cat:'sleep',title:T(catBase.sleep),start:end-8*3600000,end});return}
- case 'run':if(k==='sleep')return;if(running&&!confirm(T('Остановить текущий таймер?|Stop current timer?')))return;change(...start(k,label(r)));return;
- case 'stop':change(...stopRows());return;
+ case 'run':if(k==='sleep'||!categories.some(c=>c.id===k&&!c.archived)||timers.some(t=>t.cat===k))return;change(...start(k,label(r)));return;
+ case 'stop':{const t=k?timers.find(x=>x.id===k):timers.length===1?timers[0]:null;if(t)change(...stopRows(t));return}
  case 'archive':if(!r.archived&&r.kind==='category'&&!confirm(T('Убрать категорию? История сохранится. Для работы остановится автоучёт.|Remove category? History stays. Removing Work stops automatic tracking.')))return;
- modal.close();change(...(running?.cat===k?stopRows():[]),{...r,archived:!r.archived,disabledAt:Date.now()});return;
+ modal.close();change(...timers.filter(t=>t.cat===k).flatMap(t=>stopRows(t)),{...r,archived:!r.archived,disabledAt:Date.now()});return;
  case 'increase':change({id:'h_'+k+'_'+today,kind:'healthlog',day:today,exercise:k,value:+(amount(r)+r.step).toFixed(2)});return;
  case 'healthlog':{const d=fitDate||today;openForm({kind:'healthlog',exercise:k,value:amount(r,d),day:d,notes:get('h_'+k+'_'+d)?.notes});return}
  case 'advance':change({...r,pos:Math.min(r.total,r.pos+1)});return;
@@ -2319,7 +2491,7 @@ function receive(data,state,ids=[]){
  if(first){
   const key=location.hash.slice(1);
   const folder=key.match(/^journal-folder=([\w-]{5,200})$/);
-  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';sub=page==='quests'&&!classic&&new URLSearchParams(location.search).get('view')==='character'?'character':'';cal=date();render();
+  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';const viewKey=new URLSearchParams(location.search).get('view');sub=page==='quests'&&!classic&&['character','talents'].includes(viewKey)?viewKey:'';cal=date();render();
   if(folder){
    location.hash='journal';
    openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs'),folder:'https://drive.google.com/drive/folders/'+folder[1]});

@@ -435,7 +435,7 @@ main:has(.chapter) .bar i{background:linear-gradient(90deg,var(--pine),#ceaa68)}
 .well .numbers :is(b,strong){font:normal clamp(21px,2.4vw,31px)/1.3 var(--serif);color:var(--accent)}
 .well .plot{border-radius:16px;background:var(--wash);padding:10px 3px}
 .well .plot path:not([fill=none]){stroke-width:.7}
-.well .plot .lastWeight{filter:drop-shadow(0 1px 4px #dca34066)}
+
 .slopeKey{display:flex;flex-wrap:wrap;justify-content:center;gap:7px 22px;margin-top:8px}
 .slopeKey small:not(:last-child)::before{content:"";display:inline-block;width:25px;border-top:1.5px solid #bf7084;vertical-align:middle;margin-right:6px}
 .slopeKey small:nth-child(2)::before{border-top-style:dashed}
@@ -473,7 +473,7 @@ html:not(.still) main .card:nth-child(odd)>.heading h2::after{animation-delay:-4
 .driveBox [hidden]{display:none}
 
 /* Dayline 6 · moonlit fitting room */
-.fittingRoom,.treePage,.favorites,.bazaar{--gilt:#f5d894;--muted:#c0ccdf;--ink:#fff5e0;--paper:#0e1b31;--edge:#917847;--accent:var(--gilt);--soft:#26344c;--tint:#1d3451;color:var(--ink);font-variant-numeric:tabular-nums}
+.fittingRoom,.treePage,.favorites,.bazaar,.libraryHall{--gilt:#f5d894;--muted:#c0ccdf;--ink:#fff5e0;--paper:#0e1b31;--edge:#917847;--accent:var(--gilt);--soft:#26344c;--tint:#1d3451;color:var(--ink);font-variant-numeric:tabular-nums}
 main:has(.fittingRoom,.treePage,.bazaar){max-width:1190px;padding-top:14px}
 main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bottom:12px}
 [data-section=quests] main:has(.fittingRoom,.treePage,.bazaar) .tabs button.selected{background:#152844;color:#ffe098;border-color:#c49c50}
@@ -531,7 +531,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .needElf{position:absolute;left:19%;right:19%;top:30%;z-index:4;padding:15px;background:#081429eb;border-radius:13px}
 .needElf input{background:#152642;color:#ffeab5;padding:6px}
 .socket{--shine:#c0a472;position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;max-height:100%;background:radial-gradient(ellipse at 50% 70%,#1e3952,#050d1c 77%);border-radius:14px;border:1px solid var(--shine);box-shadow:inset 0 0 0 3px #0007,inset 0 0 0 4px #ffda951c,0 3px 9px #0004;overflow:hidden;padding:0;container-type:inline-size}
-.socket .piece,.schools .piece,.branch>.piece,.twig .piece{width:min(85%,calc(85% * var(--aspect,1)));height:auto;aspect-ratio:var(--aspect,1);min-width:0}
+.socket .piece,.schools .piece,.branch>.piece{width:min(85%,calc(85% * var(--aspect,1)));height:auto;aspect-ratio:var(--aspect,1);min-width:0}
 .socket .piece{position:absolute;left:50%;top:50%;translate:-50% -50%}
 .rack .socket{max-height:19%;width:auto;height:auto;flex:1}
 .socket.q1{--shine:#6ba7fd}.socket.q2{--shine:#cd99fc}.socket.q3{--shine:#ffb745}
@@ -580,16 +580,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .treePage .parchment{background:#061226dc;text-align:center}
 .treePage p{margin:10px auto}
 .branches{margin-top:16px}
-.branch>.piece,.twig .piece{margin:0 auto 10px;width:92px;box-shadow:0 0 25px color-mix(in srgb,var(--shine) 28%,transparent);border-radius:50%}
-.twig{position:relative;margin:35px auto 0}
-.twig:before{content:"";height:31px;position:absolute;left:50%;top:-33px;width:1px;background:var(--shine);box-shadow:0 0 6px var(--shine)}
-.twig:after{content:"";position:absolute;top:-21px;left:calc(50% - 3px);width:7px;height:7px;transform:rotate(45deg);background:var(--shine)}
-.twig .piece{width:61px;padding:0;border:1px solid var(--shine);background-color:#0a1a2e}
-.twig summary{display:block;cursor:pointer;list-style:none;color:var(--ink)}
-.twig summary::-webkit-details-marker{display:none}
-.twig summary strong{font:19px Georgia,serif}
-.twig summary span{display:block;color:var(--shine);letter-spacing:5px}
-.twig.dormant .piece{opacity:.58}
+.branch>.piece{margin:0 auto 10px;width:58px;box-shadow:0 0 25px color-mix(in srgb,var(--shine) 28%,transparent);border-radius:50%}
 @media(max-width:890px){
  .fittingRoom{grid-template-columns:1fr}
  .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -597,7 +588,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  .gallery{height:clamp(435px,99vw,670px)}
  .rack .socket{width:100%;height:auto;flex:none}
  .branches{grid-template-columns:1fr}
- .branch>.piece{width:76px}
+
 }
 @media(max-width:680px){
  .panels{display:flex}.fittingRoom{gap:9px;scroll-margin-top:84px}
@@ -614,3 +605,80 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  .zoomKeys button,.bagFoot button{font-size:11px;padding:6px 9px}
  .numbersGear{font-size:14px}
 }
+/* 6.1 · The wardrobe keeps full sprites. Only the worn layers follow the body. */
+/* Foreshorten the far temple around the centre stone. */
+.layer-head .piece{position:absolute;inset:0;transform-origin:50% 50%;clip-path:polygon(0 0,51% 0,51% 100%,0 100%);transform:skewY(-7deg)}
+.layer-head .piece+.piece{clip-path:polygon(50% 0,100% 0,100% 100%,50% 100%);transform:scaleX(.53) skewY(8deg)}
+.layer-head.moonRim .piece{clip-path:polygon(0 30%,21% 47%,34% 39%,42% 31%,48% 18%,51% 18%,51% 100%,0 100%)}
+.layer-head.moonRim .piece+.piece{clip-path:polygon(50% 18%,54% 18%,62% 35%,75% 47%,91% 42%,100% 29%,100% 100%,50% 100%)}
+.layer-chest .piece{clip-path:polygon(0 0,30% 0,32% 5%,39% 9%,43% 17%,50% 22%,56% 17%,60% 9%,68% 5%,70% 0,100% 0,100% 100%,0 100%)}
+.layer-chest.moonRim .piece{clip-path:polygon(0 0,32% 0,33% 4%,41% 7%,50% 15%,59% 7%,67% 4%,68% 0,100% 0,100% 100%,0 100%)}
+.layer-shoulders.sunRim .piece{clip-path:polygon(0 0,100% 0,100% 61%,88% 59%,74% 56%,64% 55%,56% 58%,51% 64%,58% 100%,0 100%)}
+.layer-shoulders.moonRim .piece{clip-path:polygon(0 0,100% 0,100% 48%,91% 48%,81% 46%,72% 44%,62% 46%,55% 48%,51% 54%,53% 100%,0 100%)}
+.layer-arms .piece{clip-path:polygon(0 0,100% 0,100% 88%,87% 89%,72% 91%,51% 96%,30% 91%,15% 89%,0 89%)}
+.layer-arms.moonRim .piece{clip-path:polygon(0 0,100% 0,100% 87%,86% 88%,70% 91%,50% 96%,28% 91%,0 87%)}
+.layer-ring .piece{clip-path:polygon(4% 0,96% 0,95% 58%,78% 57%,56% 65%,42% 65%,23% 57%,5% 60%)}
+.part.layer-ring:after{width:46%;height:62%;left:28%;top:4%}
+.part.guardian{z-index:1;bottom:9%;height:min(76%,74cqw);aspect-ratio:1;left:39%;pointer-events:none;filter:drop-shadow(0 6px 6px #041226b8)}
+.part.beast0{height:min(85%,81cqw);bottom:6%;left:34%}
+.doll.withGuardian:not(.zoom-head,.zoom-ring,.zoom-boots){height:min(64%,60cqw);left:36%;bottom:7.5%}
+@container(max-width:550px){
+ .part.guardian{left:29%}
+ .part.beast0{left:21%}
+ .doll.withGuardian:not(.zoom-head,.zoom-ring,.zoom-boots){left:34%;bottom:9%}
+}
+.well .plot .lastWeight{fill:#fff6a5;stroke:#ab680d;filter:drop-shadow(0 0 3px #ffb600) drop-shadow(0 0 6px #ffae00);animation:starGold 2.45s ease-in-out infinite}
+.starAura{pointer-events:none;opacity:.8}
+.starAura path,.starAura circle{animation:starlight 2.45s ease-in-out infinite}
+@keyframes starGold{50%{fill:#fff;filter:drop-shadow(0 0 5px #ffef64) drop-shadow(0 0 11px #ff9700)}}
+@keyframes starlight{0%,100%{opacity:.42;transform:scale(.7)}50%{opacity:1;transform:scale(1.13)}}
+.powers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;font-size:13px;margin:12px 0}
+.powers .line{flex-wrap:wrap;gap:4px;margin:0}
+.powers .bar{margin:5px 0 0;background:#7e9ca434;height:7px}
+.powers .bar i{background:linear-gradient(90deg,#15866a,#55d9a8)}
+.powers>div+div .bar i{background:linear-gradient(90deg,#b46523,#ffd075)}
+.progressPanel .powers{font-size:12px;margin-bottom:0}
+.progressPanel .powers strong{display:block;width:100%}
+.progressPanel .powers b{font-weight:400;color:var(--gilt)}
+/* Talent paths */
+.branches{align-items:start}
+.treePage .branch{min-width:0;background:linear-gradient(160deg,color-mix(in srgb,var(--shine) 15%,#071021),#061327eb 20%,#071329e8)}
+
+.runePath{margin-top:18px;border-top:1px solid #e8c5854f;--thread:#8291a3}
+.runePath.lit{--thread:var(--shine)}
+.runePath h3{margin:14px 0;color:var(--shine);font:20px/1.1 Georgia,serif}
+.branch button.runeNode{background:transparent;border:0;border-radius:12px;color:#f8eaca;display:flex;align-items:center;flex-direction:column;min-width:0;gap:5px;margin:0 auto;padding:5px 2px;width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.15;font-size:14px}
+.branch .runePath>.runeNode{width:68%}
+.branch button.runeNode:hover,.branch button.runeNode[aria-pressed=true]{background:#d7eaff14;transform:none;box-shadow:0 0 0 1px var(--shine)}
+.runeNode .bar{width:74%;height:3px;margin:0;background:#233750}
+.runeNode .bar i{background:var(--shine)}
+.runeArt{position:relative;display:grid;place-items:center;width:54px;height:54px;border:1px solid #b2bad3;border-radius:12px;background:radial-gradient(#294e74,#070e1f);box-shadow:0 3px 8px #0007}
+.runeArt .piece{width:min(90%,90% * var(--aspect));height:auto;aspect-ratio:var(--aspect)}
+.runeArt b{position:absolute;bottom:-4px;right:-7px;background:#061328;border-radius:6px;border:1px solid #987d46;padding:1px 3px;font-size:11px}
+.runeNode strong{margin-top:4px}
+.learnt .runeArt,.available .runeArt{border-color:var(--shine);box-shadow:0 0 13px color-mix(in srgb,var(--shine) 60%,transparent)}
+.available .runeArt:before{content:'✦';position:absolute;right:-7px;top:-10px;color:#fff4b1;text-shadow:0 0 8px #ffb542;font-size:19px}
+.dormant .runeArt{filter:grayscale(.95);opacity:.74}
+.fork{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:relative;padding-top:27px}
+.fork:before,.fork:after{content:"";position:absolute;pointer-events:none}
+.fork:before{top:0;height:14px;border-left:1px solid var(--thread);left:50%}
+.fork:after{inset:13px 25% auto;height:14px;border:1px solid var(--thread);border-bottom:0;border-radius:7px 7px 0 0}
+.studyInfo{background:#030d1eab;padding:13px;display:grid;gap:8px;justify-items:center;border:1px solid var(--thread);border-radius:11px;margin-top:12px}
+.studyInfo small,.branch small{color:#c6d6ef}
+@media(min-width:891px) and (max-width:1120px){.treePage{padding:10px}.treePage .branch{padding:10px}.branch button.runeNode{font-size:12px}}
+/* Book bindings */
+.libraryHall .line,.legendBooks{display:flex;flex-wrap:wrap;gap:12px}
+.libraryHall .tabs button{background:#0b172a;color:#ecdebd;border-color:#857342}
+.libraryHall .tabs button[aria-pressed=true]{border-color:#ffdc94;box-shadow:inset 0 0 14px #f4c77833}
+.libraryHall .tabs i{display:inline-block;width:12px;height:12px;border:1px solid #fff9;border-radius:50%;margin-right:6px}
+.legendBooks{color:#f5d894;font:15px Georgia,serif;margin:16px 0}
+.shelf.rareBooks{align-items:end;gap:22px 4px;padding:17px 12px 14px;background:linear-gradient(#030c1ec4,#121d2cbf),url(assets/gallery.webp) center/cover;border-radius:12px;overflow:hidden}
+.rareBooks button.bound{position:relative;flex:none;width:45px;height:calc(236px - var(--rise));color:#fff3ce;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:7px;border-radius:6px 6px 3px 3px;border:1px solid #eac57c8c;border-block:4px double #d2b369;background:linear-gradient(90deg,#0009,#fff1 23%,transparent 55%,#0007),var(--cloth);padding:7px 0;box-shadow:inset 0 0 0 3px #100a162e,0 1px 4px #010416}
+.bound:after{content:'';position:absolute;top:calc(100% + 5px);height:9px;left:-100vw;width:200vw;background:linear-gradient(#c9a161,#624128 35%,#251218 100%);pointer-events:none}
+.rareBooks button.bound:hover,.rareBooks button.bound:focus-visible{transform:translateY(-4px);border-color:#ffe8a6;box-shadow:0 0 12px #fedc9077}
+.bound:hover:after,.bound:focus-visible:after{margin-top:4px}
+.bound b{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:16px/1.25 Georgia,serif;min-height:0}
+.bound span,.bound small{color:#ffdc8c;padding:1px 0;line-height:1.1}
+.bound span{font-size:23px}
+.bound small{font-size:10px;border-top:1px solid #e6c36980;letter-spacing:1px;padding:5px 5px 1px}
+@media(prefers-reduced-motion:reduce){.starAura *,.well .plot .lastWeight{animation:none}}
