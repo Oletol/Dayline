@@ -1947,16 +1947,22 @@ function drawElf(v){
  const j=v.weapon,staff=[4,10,12,13].includes(j);
  let weapon='';
  if(staff)weapon='<span class="shaft"></span>'+layer('weapon',43,32,94,152,0,false,'enchanted');
- else if(j===0)weapon=layer('weapon',66,48,85,200);
+ else if(j===0)weapon=layer('weapon',47.3,25,103,198,0,false,'heldQuill');
  else if(j===2)weapon=layer('weapon',24,76,151,332,0,true);
  else if(j===6)weapon=layer('weapon',14,14,152,742);
  else if(j===8)weapon=layer('weapon',-20,55,218,237);
  else if([1,3,5,11].includes(j))weapon=layer('weapon',33,j===1?195:170,113,j===1?266:380)+(j===5?layer('weapon',277,239,94,320,26,true):'');
  else if(j>=0)weapon=layer('weapon',12,20,155,262);
+ // Body coordinates use an 800-unit height. The feet have different angles and depths.
+ const rim=k=>selectedGear(v,k)?.art===armor[k][2]?'moonRim':'sunRim';
+ const boots=rim('boots'),silver=boots==='moonRim';
+ const leftBoot=layer('boots',silver?135:129,584,silver?92:100,204,1,false,boots);
+ const rightBoot=layer('boots',silver?279:272,589,silver?92:100,211,-1,true,boots);
  return `<div class="doll zoom-${zoom}" aria-hidden="true">
- ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf"></span>
- ${layer('boots',144,589,88,207,6)}${layer('boots',270,591,86,206,-6,true)}
- ${layer('chest',202,106,136,208)}${layer('belt',218,242,104,61)}
+ ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf${leftBoot?' fittedFeet':''}"></span>
+ ${j===0?'<span class="quillGrip"></span>':''}
+ ${leftBoot}${rightBoot}
+ ${layer('chest',202,106,136,208)}${layer('belt',219,239,102,61,0,false,rim('belt'))}
  ${layer('shoulders',164,119,78,72,-6)}${layer('shoulders',302,121,71,69,8,true)}
  ${layer('arms',111,217,46,79,100)}${layer('arms',351,258,45,103,-19)}
  ${layer('head',226,16,76,26,-12)}${layer('charm',241,122,61,83)}

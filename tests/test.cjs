@@ -799,7 +799,29 @@ test('All 83 items have valid images, selectable after earning their level. All 
 });
 test('Character upload is private, with no attempt to use the pose sheet as a fallback',()=>{
  const x=game();x.ctxLoc.protocol='https:';x.action('sub','character');
- assert.match(x.content(),/id="characterFile"/);assert.doesNotMatch(x.content(),/class="baseElf"/);
+ assert.match(x.content(),/id="characterFile"/);assert.doesNotMatch(x.content(),/class="baseElf(?: fittedFeet)?"/);
  x.change({id:'characterPortrait',kind:'portrait',picture:'data:image/webp;base64,AAAA'});
- assert.match(x.content(),/class="baseElf"/);assert.doesNotMatch(x.content(),/id="characterFile"/);
+ assert.match(x.content(),/class="baseElf(?: fittedFeet)?"/);assert.doesNotMatch(x.content(),/id="characterFile"/);
+});
+
+test('Fitting uses front rims and a single pair of boots for every material. Unequipping restores the original artwork.',()=>{
+ const x=game();x.action('sub','character');
+ const bought=[1,2,3].flatMap(i=>['boots:'+i,'belt:'+i]);
+ for(const j of [0,1,2,3]){
+  x.change({id:'wallet',kind:'wallet',bought},{id:'gear',kind:'gear',boots:j,belt:j,weapon:0});
+  const rim=[1,2].includes(j)?'moonRim':'sunRim',html=x.content();
+  assert.equal(html.split('class="part layer-boots '+rim+'"').length,3);
+  assert.ok(html.includes('class="part layer-belt '+rim+'"'));
+  assert.match(html,/class="baseElf fittedFeet"/);
+  x.action('fit','boots:'+j);assert.doesNotMatch(x.content(),/layer-boots|fittedFeet/);
+  assert.match(x.content(),/class="baseElf"/);x.action('cancelFit');
+  assert.match(x.content(),/class="baseElf fittedFeet"/);
+ }
+});
+test('Only the quill gets a connector. Grip and feather follow preview, cancel and removal together.',()=>{
+ const x=game();x.action('sub','character');
+ const check=visible=>{for(const key of ['heldQuill','quillGrip'])assert.equal(x.content().includes(key),visible)};
+ check(false);x.action('fit','weapon:0');check(true);x.action('cancelFit');check(false);
+ x.action('fit','weapon:0');x.action('keepFit');check(true);
+ x.action('fit','weapon:0');x.action('keepFit');check(false);
 });
