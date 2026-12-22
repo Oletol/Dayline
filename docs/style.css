@@ -619,14 +619,6 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .layer-arms.moonRim .piece{clip-path:polygon(0 0,100% 0,100% 87%,86% 88%,70% 91%,50% 96%,28% 91%,0 87%)}
 .layer-ring .piece{clip-path:polygon(4% 0,96% 0,95% 58%,78% 57%,56% 65%,42% 65%,23% 57%,5% 60%)}
 .part.layer-ring:after{width:46%;height:62%;left:28%;top:4%}
-.part.guardian{z-index:1;bottom:9%;height:min(76%,74cqw);aspect-ratio:1;left:39%;pointer-events:none;filter:drop-shadow(0 6px 6px #041226b8)}
-.part.beast0{height:min(85%,81cqw);bottom:6%;left:34%}
-.doll.withGuardian:not(.zoom-head,.zoom-ring,.zoom-boots){height:min(64%,60cqw);left:36%;bottom:7.5%}
-@container(max-width:550px){
- .part.guardian{left:29%}
- .part.beast0{left:21%}
- .doll.withGuardian:not(.zoom-head,.zoom-ring,.zoom-boots){left:34%;bottom:9%}
-}
 .well .plot .lastWeight{fill:#fff6a5;stroke:#ab680d;filter:drop-shadow(0 0 3px #ffb600) drop-shadow(0 0 6px #ffae00);animation:starGold 2.45s ease-in-out infinite}
 .starAura{pointer-events:none;opacity:.8}
 .starAura path,.starAura circle{animation:starlight 2.45s ease-in-out infinite}
@@ -682,3 +674,36 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .bound span{font-size:23px}
 .bound small{font-size:10px;border-top:1px solid #e6c36980;letter-spacing:1px;padding:5px 5px 1px}
 @media(prefers-reduced-motion:reduce){.starAura *,.well .plot .lastWeight{animation:none}}
+
+/* 6.2 · wardrobe and stable */
+.bagFoot,.stable>.line{flex-wrap:wrap}
+.bag>small{display:block;text-align:center;margin:7px auto;max-width:52ch}
+.compare small{display:block}
+@media(max-width:890px){.panels .compare .tabs{display:none}}
+@media(min-width:891px){.bagFoot:has([data-a="keepFit"]){display:none}}
+.bag .owned .socket{min-width:0}
+.socket.vacant{filter:grayscale(1);opacity:.90;border-style:dashed;background:#0b1528f0}
+.socket.vacant .piece{opacity:.64;width:68%}
+.socket.vacant:hover,.socket.vacant:focus-visible{opacity:1}
+.market .unowned .socket,.styleCell.unowned .portrait,.steedCard.unowned .meadow,.runeNode:not(.learnt) .runeArt,.treasury .relicIcon.locked,.relicIcon.locked,.equipmentOption:disabled,.gear button:disabled .portrait{filter:grayscale(1);opacity:.72}
+.unowned .socket:before{display:none}
+.shaft.walkingStick{top:15.5%;height:81%;left:15.6%;width:2.35%;background:linear-gradient(90deg,#28160e,#6b4026 25%,#ae7f4e 48%,#744527 70%,#311d14);box-shadow:0 1px 3px #000b;border-radius:48% 45% 3px 3px}
+.walkingStick:before{content:'';position:absolute;inset:1.6% -12% auto;height:1.2%;background:linear-gradient(90deg,#5b391c,#c69c58,#55351e);border-radius:3px}
+.piece.steed{background-image:url(assets/mounts.webp)}
+.piece.pet{background-image:url(assets/pets.webp)}
+.part.familiar{filter:drop-shadow(0 3px 2px #071426ad)}
+.part.familiar .piece{height:auto;aspect-ratio:var(--aspect);position:absolute;bottom:0}
+.mountGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px auto}
+.steedCard{display:flex;flex-direction:column;align-items:center;gap:10px;overflow:hidden;padding:0 0 19px;background:linear-gradient(#0f2239,#081325);text-align:center;border-radius:17px;border:1px solid #92744a80}
+.steedCard.saddled{border-color:#f6cb74;box-shadow:0 0 19px #e7ae4c40}
+.steedCard .bar{width:80%;height:4px;margin:0}
+.steedCard small{padding:0 12px;color:#c5d2e3}
+.steedCard button{margin-top:auto;max-width:95%}
+.steedCard h2{margin-bottom:0}
+.meadow{position:relative;width:100%;aspect-ratio:1.12;background:linear-gradient(#05102a52,#00112526 65%,#0b192c),url(assets/glade.webp) center/cover}
+.meadow:before{content:"";position:absolute;inset:85% 13% 3%;background:radial-gradient(ellipse,#06112ed6,transparent 70%)}
+.meadow .steed{position:absolute;height:91%;width:auto;aspect-ratio:var(--aspect);bottom:4%;left:50%;transform:translateX(-50%);filter:drop-shadow(0 3px 4px #010613a6)}
+.trail{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:15px 0;padding:13px 15px;border-block:1px solid #c8a56263;color:#ffe8b7}
+.stable p{font-size:14px;line-height:1.6;color:var(--muted)}
+@media(max-width:850px){.mountGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:560px){.mountGrid{grid-template-columns:1fr}.trail{font-size:14px}.bagFoot{gap:5px}.bagHead b{font-size:16px}}

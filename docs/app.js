@@ -84,7 +84,7 @@ function start(cat,title,task='',project=''){
  // Keep the 6.0 work key unless an older non-work timer occupies it.
  const key=previous?.id||(cat==='work'&&!get('active')?'active':'active_'+cat);
  const stamp=Date.now();
- return [...stopRows(previous||null,stamp),{id:key,kind:'timer',start:stamp,cat,title,task,project}];
+ return [...stopRows(previous||null,stamp),{id:key,kind:'timer',start:stamp,cat,title,task,project,...rideStamp(cat,stamp)}];
 }
 function stopButton(l){
  return btn('stop','Стоп|Stop',l.id,'small','',T('Остановить · |Stop · ')+(l.title||label(find(l.cat))).replaceAll('|',' '));
@@ -353,7 +353,8 @@ function timePage(){
   const meta=c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
   const activeTimer=timers.find(l=>l.cat===c.id);
   const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+edit(c);
-  return row(item(label(c),meta),actions);
+  const mount=c.id==='road'&&!classic?(activeTimer?findMount(activeTimer.ride):get('gear')?.mountSince?activeMount(heroData()):null):null;
+  return row(item(label(c),mount?meta+' · '+T(mount.name):meta),actions);
  }).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
  (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
@@ -678,6 +679,7 @@ function openForm(r){
  if(k==='prefs'&&o.from>=o.to)return warn('Проверьте рабочие часы.|Check working hours.');
  if(k==='log'||k==='event'){
   o.start=+new Date(o.start);o.end=+new Date(o.end);
+  if(k==='log')tagTrip(o,r);
   if(!(o.end>o.start)||k==='log'&&o.end>Date.now())return warn('Конец должен быть позже начала. Журнал принимает только прошедшее время.|End must follow start. Logs can only be in the past.');
  }
  if(k==='category'){
@@ -1391,7 +1393,7 @@ function heroData(){
  const c=chronicle(),earned=quests.filter(([,s,n,g])=>n>=g),base=done.length*10+parts.length*5+read*30+activeDays*10+Math.floor(study/min/15)*5+writing*5+quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+c.bonus+personal.reduce((n,q)=>n+q.count*q.reward,0);
  // Talent bonuses depend only on activity streams, never on level, so XP stays well defined.
  const streams={tasks:done.length*10+parts.length*5,books:read*30,science:science*10+5*tasks.filter(t=>isResearch(get(t.project))).flatMap(t=>t.steps||[]).filter(s=>s.done).length,study:Math.floor(study/min/15)*5,journal:writing*5,move:activeDays*10,streak:c.streak.bonus,weekly:c.wins*20+c.seals.length*80,quests:quests.reduce((n,[,,v,g])=>n+rewardCount(v,g,true)*25,0)+personal.reduce((n,q)=>n+q.count*q.reward,0)};
- const tal=talentState(streams,talentMetrics(c,personal)),xp=base+tal.bonus;
+ const tal=talentState(streams,talentMetrics(c,personal)),travel=travelStats(),xp=base+tal.bonus+travel.xp;
  const level=journeyLevel(xp,c.daysActive),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
  const styles=classic?new Set([startingStyle]):wardrobe(),style=classic?startingStyle:equippedStyle(styles);
  const styleSpent=[...styles].reduce((n,k)=>n+styleOffer(k).cost,0);
@@ -1402,11 +1404,12 @@ function heroData(){
   return {id:sid,points,level,from:statNeed(level),to:statNeed(level+1),week:c.stats.week[i],prev:c.stats.prev[i],last,tired:points>0&&idle!==null&&idle>=14};
  });
  const open=classic?[]:[...bought,...Object.entries(statGates).filter(([,[sid,l]])=>stats[statDefs.findIndex(d=>d[0]===sid)].level>=l).map(([key])=>key)];
+ if(!classic)for(const j of mounts)if(travel.minutes>=rideGoals[j]*60&&!open.includes('friend:'+j))open.push('friend:'+j);
  const choice=gear.look15??oldLooks[gear.look];
  const look=!classic?styleOffer(style).i:Number.isInteger(choice)&&choice>=0&&choice<=max&&(gear.lookTier??choice)===max?choice:max;
  const collection=relics.map((_,i)=>relicState(i,c,personal));
  const talisman=Number.isInteger(gear.talisman)&&collection[gear.talisman]?.earned?gear.talisman:-1;
- return {quests,xp,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
+ return {quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
 }
 function validSheet(key){const r=get(key);return r?.kind==='portrait'&&typeof r.picture==='string'&&r.picture.startsWith('data:image/jpeg;base64,')?r:null}
 // An outfit is a full illustration. Its price and ownership are independent of its matching colourway.
@@ -1449,7 +1452,7 @@ function outfitShop(h){
   const caption=owned?T('В гардеробе|Owned'):locked||short?'✦ '+o.cost:T('Ур. |Lv ')+o.level;
   const action=owned?equipped?chip('✓ '+T('Надето|Equipped'),'ok'):btn('wearStyle','Надеть|Equip',o.key,'small'):
    locked?chip(T('С уровня |From level ')+o.level):short?chip(T('Не хватает ✦ |Short ✦ ')+short):btn('buyStyle',T('Купить · ✦ |Buy · ✦ ')+o.cost,o.key,'gold small');
-  return '<div class="styleCell'+(equipped?' worn':'')+'">'+portrait(i,hair)+'<strong>'+esc(T(name))+'</strong><small>'+caption+'</small><div>'+action+'</div></div>';
+  return '<div class="styleCell'+(owned?'':' unowned')+(equipped?' worn':'')+'">'+portrait(i,hair)+'<strong>'+esc(T(name))+'</strong><small>'+caption+'</small><div>'+action+'</div></div>';
  });
  return card(title('Лавка образов|Outfit shop',chip('✦ '+h.gold+T(' золота| gold')))+
   '<div class="line styleIntro">'+item(T('Сейчас надето|Wearing'),worn.name)+chip(own.size+' / 30')+'</div>'+
@@ -1620,8 +1623,9 @@ function statsPage(h){
 }
 function questPage(){
  const h=heroData(),hasPic=hasPortrait(),tab=sub||'journey';
- const top=(['character','talents','gear'].includes(tab)&&!classic?'':seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add')))+
- tabs({journey:'Путь|Journey',...(classic?{}:{character:'Персонаж|Character'}),skills:'Навыки и печати|Skills and seals',...(classic?{}:{stats:'Характеристики|Attributes',talents:'Таланты|Talents'}),relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ const top=(['character','talents','gear','mounts'].includes(tab)&&!classic?'':seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add')))+
+ tabs({journey:'Путь|Journey',...(classic?{}:{character:'Персонаж|Character',mounts:'Конюшня|Mounts'}),skills:'Навыки и печати|Skills and seals',...(classic?{}:{stats:'Характеристики|Attributes',talents:'Таланты|Talents'}),relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ if(tab==='mounts'&&!classic)return top+stablePage(h);
  if(tab==='character'&&!classic)return top+characterPage(h);
  if(tab==='gear'&&!classic)return top+armory(h);
  if(tab==='relics')return top+treasure(h);
@@ -1948,11 +1952,11 @@ function chronicle(){
 const gearMap={
  weapon:['Перо|Quill','Кинжал|Dagger','Лук|Bow','Меч|Sword','Посох|Staff','Клинки|Blades','Копьё зари|Dawn spear','Серп луны|Moonsickle','Арбалет|Crossbow','Молот рун|Rune hammer','Звёздный жезл|Star wand','Клинок дракона|Dragonblade'],
  charm:['Луна|Moon','Звезда|Star','Кристалл|Crystal','Ключ|Key','Комета|Comet','Корона|Crown','Золотой лист|Golden leaf','Кольцо прилива|Tide ring','Лотос|Lotus','Око небес|Sky eye','Янтарное солнце|Amber sun','Вечное пламя|Eternal flame'],
- friend:['Дракон|Dragon','Сова|Owl','Лиса|Fox','Волк|Wolf','Ворон|Raven','Единорог|Unicorn','Рысь|Lynx','Олень|Stag','Орёл|Eagle','Пантера|Panther','Пегас|Pegasus','Феникс|Phoenix'],
+ friend:['Дракон|Dragon','Совёнок|Owlet','Лисёнок|Fox kit','Волк|Wolf','Воронёнок|Raven chick','Единорог|Unicorn','Рысёнок|Lynx kitten','Олень|Stag','Орлёнок|Eaglet','Пантера|Panther','Пегас|Pegasus','Фениксёнок|Baby phoenix'],
  scene:['Лес|Forest','Ночь|Night','Рассвет|Dawn','Север|North','Сумерки|Dusk','Золото|Gold','Водопад|Waterfall','Обсерватория|Observatory','Архив|Archives','Поляна|Glade','Аврора|Aurora','Вечный рассвет|Eternal dawn']};
 const marks={weapon:['🪶','🗡️','🏹','⚔️','🪄','⚔','➳','☾','➶','⚒','⚚','🗡'],charm:['☽','✦','💎','🗝️','☄','♛','🍂','💍','🪷','🧿','☀','🔥'],friend:['🐉','🦉','🦊','🐺','🐦‍⬛','🦄','🐾','🦌','🦅','🐈‍⬛','🪽','🐦‍🔥']};
 const slots={weapon:'Оружие|Weapon',charm:'Амулет|Amulet',friend:'Спутник|Companion',scene:'Фон и рамка|Backdrop and frame'};
-// Four starting items, then 44 unlocks. Keep every previously unlocked item available.
+// Original thresholds for classic mode and previously priced items.
 function artifactLevel(slot,index){
  if(index===0)return 1;
  if(!Number.isInteger(index)||index<1||index>11||!Number.isInteger(slot)||slot<0||slot>3)return Infinity;
@@ -1964,8 +1968,74 @@ const armor={
  arms:['Наручи|Bracers',2,11,4],boots:['Сапоги|Boots',6,15,4],cape:['Плащ|Cloak',4,13,2],
  belt:['Пояс|Belt',3,12,1],ring:['Кольцо|Ring',7,7,3]
 };
-const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.chest[0],arms:armor.arms[0],boots:armor.boots[0],charm:slots.charm,cape:armor.cape[0],belt:armor.belt[0],ring:armor.ring[0],weapon:slots.weapon,friend:slots.friend,scene:'Место|Location'};
+const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.chest[0],arms:armor.arms[0],boots:armor.boots[0],charm:slots.charm,cape:armor.cape[0],belt:armor.belt[0],ring:armor.ring[0],weapon:slots.weapon,friend:'Питомцы|Pets',scene:'Место|Location'};
 const places=['glade','stars','vale','glade','study','glade','vale','stars','study','glade','stars','vale','gallery'];
+// Keep 6.1 wallet keys. Mounts are selected independently of the paper doll and outfits.
+const mounts=[0,3,5,7,9,10],pets=[1,2,4,6,8,11];
+const isMount=o=>o?.slot==='friend'&&mounts.includes(o.j);
+const isPet=o=>o?.slot==='friend'&&pets.includes(o.j);
+const rideGoals={0:120,3:8,5:40,7:20,9:60,10:90};
+const findMount=j=>Number.isInteger(j)&&mounts.includes(j)?catalog.get('friend:'+j):null;
+function activeMount(h){
+ const o=findMount(get('gear')?.mount);
+ return !classic&&o&&owns(h,o.key)?o:null;
+}
+function rideStamp(cat,start){
+ if(classic||cat!=='road'||!get('gear')?.mountSince||start<get('gear').mountSince)return {};
+ const o=activeMount(heroData());
+ return o?{ride:o.j,rideSince:get('gear').mountSince}:{};
+}
+function tagTrip(o,r){
+ if(o.cat!=='road'){delete o.ride;delete o.rideSince;return}
+ // An old trip stays unmounted even when its notes are edited.
+ if(!r.id||r.cat!=='road')Object.assign(o,rideStamp(o.cat,o.start));
+}
+function travelStats(){
+ const trips=records.filter(l=>l.cat==='road'&&l.end>l.start&&l.end<=now);
+ const minutes=Math.floor(duration(trips)/min);
+ if(classic)return {minutes,xp:0};
+ // Count real time once even if two intervals overlap. Split by local calendar day.
+ const days=new Map();
+ const spans=trips.filter(l=>findMount(l.ride)&&l.rideSince>0).map(l=>({start:Math.max(l.start,l.rideSince),end:l.end}));
+ for(const s of Engine.merge(spans)){
+  for(let d=date(s.start),i=0;at(d)<s.end&&i<3660;i++,d=shift(d,1)){
+   const ms=Math.min(s.end,at(shift(d,1)))-Math.max(s.start,at(d));
+   days.set(d,(days.get(d)||0)+ms);
+  }
+ }
+ const xp=[...days.values()].reduce((v,ms)=>v+Math.min(12,2*Math.floor(ms/(30*min))),0);
+ return {minutes,xp};
+}
+function creatureArt(o){
+ const ride=isMount(o),i=(ride?mounts:pets).indexOf(o.j);
+ // The transparent gutter is slightly above the midline in both sheets.
+ const split=ride?489:472,top=i<3?0:split,height=i<3?split:1024-split;
+ return `<i class="piece creature ${ride?'steed':'pet'}" aria-hidden="true" style="--aspect:${512/height};background-size:300% ${102400/height}%;background-position:${i%3*50}% ${top?100:0}%"></i>`;
+}
+function stablePage(h){
+ const current=activeMount(h),travel=h.travel;
+ const list=mounts.map(findMount).sort((a,b)=>rideGoals[a.j]-rideGoals[b.j]);
+ const have=list.filter(o=>owns(h,o.key)).length;
+ const cards=list.map(o=>{
+  const own=owns(h,o.key),selected=current===o,gate=statGates[o.key],cost=itemPrice(o.key);
+  const target=rideGoals[o.j]*60;
+  const requirements=[T('Уровень |Level ')+o.level,gate?statName(gate[0])+' '+gate[1]:'',rideGoals[o.j]+T(' ч в дороге| h of travel')].filter(Boolean).join(T(' или | or '));
+  return `<article class="steedCard ${own?'acquired':'unowned'} ${selected?'saddled':''}">
+   <div class="meadow">${jewel(o)}</div><h2>${T(o.name)}</h2>
+   ${own?`<small>${selected?T('В пути с вами|Your travel companion'):h.bought.includes(o.key)?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
+   ${btn('ride',selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
+   `<small>${requirements}</small>${bar(travel.minutes,target)}
+   <button data-a="buy" data-id="${o.key}" ${h.gold<cost?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}
+  </article>`;
+ }).join('');
+ return `<section class="parchment bazaar stable"><div class="line"><h2>${T('Эльфийская конюшня|Elven stables')} · ${have}/6</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
+ <div class="trail"><strong>${current?T(current.name):T('Пешком|On foot')}</strong>
+ <span>${T('В дороге|Travel')} · ${dur(travel.minutes*min)}</span><span>+${travel.xp} XP</span></div>
+ <p>${T('Выберите спутника до начала поездки. За каждые 30 минут с ним в категории «Дорога» вы получите 2 XP, до 12 XP в день. Учитываются завершённые таймеры и записи вручную. Прошлые поездки помогают открыть животных.|Choose a mount before your trip. Every 30 minutes riding in Travel earns 2 XP, up to 12 XP a day. Stopped timers and manual entries count. Previous travel helps unlock mounts.')}</p>
+ <div class="mountGrid">${cards}</div><div class="bagFoot">${btn('sub','Персонаж|Character','character')}${go('time',nav.time)}</div></section>`;
+}
+
+
 const inventoryList=[];
 function register(slot,j,name,level,art,stat,shift=0){
  const rank=level>=45?3:level>=20?2:level>=5?1:0;
@@ -1975,16 +2045,18 @@ function register(slot,j,name,level,art,stat,shift=0){
 for(const [i,[k,names]] of Object.entries(gearMap).entries()){
  names.forEach((name,j)=>{
   const art={friend:[16,17,18,32,33,34,35,36,37,38,39,19],weapon:[40,41,23,42,22,42,43,44,45,46,21,47],charm:seq(12).map(n=>48+n)}[k]?.[j];
-  register(k,j,name,artifactLevel(i,j),art,[0,2,3,-1][i],k==='scene'?[0,0,0,65,30,295,150,55,0,315,275,250][j]:j===5&&k==='weapon'?75:0);
+  const level=j===0?{weapon:2,charm:6,friend:56,scene:1}[k]:artifactLevel(i,j);
+  register(k,j,name,level,art,[0,2,3,-1][i],k==='scene'?[0,0,0,65,30,295,150,55,0,315,275,250][j]:j===5&&k==='weapon'?75:0);
  });
 }
-register('weapon',12,'Посох леса|Forest staff',1,20,2);
+register('weapon',12,'Посох леса|Forest staff',7,20,2);
 register('weapon',13,'Лунный посох|Moonstaff',24,21,0,12);
 register('scene',12,'Лунная библиотека|Moonlit library',1,null,-1);
+const firstArmor={head:4,shoulders:6,chest:7,arms:5,boots:3,cape:8,belt:4,ring:9};
 for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
  ['Лес|Woodland','Лунный свет|Moonlight','Аметист|Amethyst','Пламя|Ember'].forEach((set,j)=>{
   const name=[0,1].map(n=>label.split('|')[n]+' · '+set.split('|')[n]).join('|');
-  register(k,j,name,[1,5+i*2,24+i*3,50+i*3][j],j===1||j===2?silver:gold,(stat+(j===2?2:0))%5,k==='ring'?[0,120,190,-72][j]:[0,0,55,-38][j]);
+  register(k,j,name,[firstArmor[k],5+i*2,24+i*3,50+i*3][j],j===1||j===2?silver:gold,(stat+(j===2?2:0))%5,k==='ring'?[0,120,190,-72][j]:[0,0,55,-38][j]);
  });
 }
 const catalog=new Map(inventoryList.map(o=>[o.key,o]));
@@ -1993,9 +2065,10 @@ const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
 const rigSlots=Object.keys(gearSlots);
 function loadout(h,saved=get('gear')||{}){
  return Object.fromEntries(rigSlots.map(k=>{
-  const j=saved[k],start=!classic&&['weapon','scene'].includes(k)?12:0;
-  if(classic)return [k,Number.isInteger(j)&&j>=0&&j<12&&owns(h,k+':'+j)?j:0];
-  return [k,Number.isInteger(j)&&((j===-1&&k!=='scene')||owns(h,k+':'+j))?j:start];
+  const j=saved[k],start=k==='scene'?12:-1;
+  if(classic)return [k,Number.isInteger(j)&&j>=0&&j<12&&h.level>=artifactLevel(Object.keys(slots).indexOf(k),j)?j:0];
+  const o=Number.isInteger(j)?catalog.get(k+':'+j):null;
+  return [k,o&&!isMount(o)&&owns(h,o.key)?j:start];
  }));
 }
 const selectedGear=(v,k)=>catalog.get(k+':'+v[k]);
@@ -2003,30 +2076,31 @@ const bonuses=v=>statDefs.map((_,i)=>rigSlots.reduce((s,k)=>s+(selectedGear(v,k)
 const savedSets=()=>{const sets=get('gear')?.sets;return Array.isArray(sets)?sets.filter(s=>typeof s?.name==='string'&&s.items&&typeof s.items==='object'):[]};
 let fitting=null,zoom='',shopSlot='head';
 function resetFit(){fitting=null;zoom=''}
+const changedSlots=(v,next)=>rigSlots.filter(s=>next[s]!==v[s]);
 function fitState(h,v){
  if(!fitting)return v;
- const {key,remove,items}=fitting,o=catalog.get(key);
- if(items)return loadout(h,items);
- if(!o||!owns(h,key)||remove&&o.slot==='scene')return v;
- return {...v,[o.slot]:remove?-1:o.j};
+ // Draft contains slot changes only. Always re-check the latest ownership.
+ return loadout(h,{...v,...fitting.patch});
 }
 function wear(values){resetFit();change({...get('gear'),kind:'gear',id:'gear',...values})}
 function fitAction(a,k){
  const h=heroData(),v=loadout(h),o=catalog.get(k),sets=savedSets();
  if(classic)return;
  if(a==='fit'){
-  if(!o||!owns(h,k))return;
-  fitting={key:k,remove:v[o.slot]===o.j&&o.slot!=='scene'};zoom='';sub='character';
+  if(!o||isMount(o)||!owns(h,k))return;
+  const next=fitState(h,v),remove=next[o.slot]===o.j&&o.slot!=='scene';
+  const patch={...fitting?.patch,[o.slot]:remove?-1:o.j};
+  if(patch[o.slot]===v[o.slot])delete patch[o.slot];
+  fitting=Object.keys(patch).length?{patch,key:k,remove}:null;
+  zoom='';sub='character';
+ }else if(a==='baseFit'){
+  const basic=loadout(h,{scene:v.scene});
+  fitting={patch:basic,name:T('Базовый комплект|Basic outfit')};zoom='';
  }else if(a==='keepFit'){
   if(!fitting)return;
-  if(fitting.items){
-   const next=fitState(h,v);
-   if(!rigSlots.every(s=>next[s]===fitting.items[s]))return toast('Часть набора недоступна|Some items are unavailable');
-   return wear(next);
-  }
-  const item=catalog.get(fitting.key);
-  if(!item||!owns(h,item.key)||fitting.remove&&v[item.slot]!==item.j)return;
-  return wear({[item.slot]:fitState(h,v)[item.slot]});
+  const next=fitState(h,v);
+  if(!Object.entries(fitting.patch).every(([slot,j])=>next[slot]===j))return toast('Часть набора недоступна|Some items are unavailable');
+  return wear(fitting.patch);
  }else if(a==='saveSet'){
   const name=$('#setName').value.trim().slice(0,40);
   if(!name||fitting)return;
@@ -2036,13 +2110,17 @@ function fitAction(a,k){
  }else if(a==='loadSet'||a==='dropSet'){
   const set=sets.find(s=>s.name===k);if(!set)return;
   if(a==='dropSet'){if(confirm(T('Удалить комплект?|Delete saved set?')))wear({sets:sets.filter(s=>s!==set)});return}
-  fitting={items:set.items,name:set.name};zoom='';
+  // A 6.1 set may contain a riding animal. Keep the stable selection separate.
+  const patch=Object.fromEntries(rigSlots.map(slot=>[slot,set.items[slot]??(slot==='scene'?12:-1)]));
+  if(findMount(patch.friend))patch.friend=-1;
+  fitting={patch,name:set.name};zoom='';
  }else if(a==='zoomFit')zoom=zoom?'':(k==='ring'?'ring':k==='boots'?'boots':'head');
  else if(a==='shopSlot'&&Object.hasOwn(gearSlots,k))shopSlot=k;
  else if(a==='cancelFit')resetFit();
  render();
- if(a==='fit'||a==='loadSet'||a==='zoomFit')$('.fittingRoom')?.scrollIntoView?.({block:'start'});
+ if(a==='fit'||a==='loadSet'||a==='zoomFit'||a==='baseFit')$('.fittingRoom')?.scrollIntoView?.({block:'start'});
 }
+
 
 // Sprite windows are inset per object to keep neighbouring artwork out of the frame.
 const cropBoxes=[
@@ -2059,7 +2137,7 @@ function sprite(n,deg=0){
  return `<i class="piece" aria-hidden="true" style="--aspect:${w/h};background-image:url(assets/${file}.webp);background-size:${46000/w}% ${46000/h}%;background-position:${x*100/(460-w)}% ${y*100/(460-h)}%;filter:hue-rotate(${deg}deg)"></i>`;
 }
 const sceneStyle=o=>`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
-const jewel=o=>o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
+const jewel=o=>o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
 const tier=o=>T(['Обычный|Common','Редкий|Rare','Эпический|Epic','Легендарный|Legendary'][o.rank]);
 const effects=o=>o.bonus.map((v,i)=>v?'+'+v+' '+T(statDefs[i][1]):'').filter(Boolean).join(' · ');
 function slotButton(o,worn=false){
@@ -2099,7 +2177,7 @@ function drawElf(v){
   return o?`<span class="part layer-${key} ${extra}" style="left:${x/5.333333}%;top:${y/8}%;width:${w/5.333333}%;height:${h/8}%;transform:rotate(${angle}deg) scaleX(${flip?-1:1})">${jewel(o)}${key==='head'?jewel(o):''}</span>`:'';
  };
  const j=v.weapon,staff=[4,10,12,13].includes(j);
- let weapon='';
+ let weapon=j===-1?'<span class="shaft walkingStick"></span>':'';
  if(staff)weapon='<span class="shaft"></span>'+layer('weapon',43,32,94,152,0,false,'enchanted');
  else if(j===0)weapon=layer('weapon',47.3,25,103,198,0,false,'heldQuill');
  else if(j===2)weapon=layer('weapon',24,76,151,332,0,true);
@@ -2113,8 +2191,7 @@ function drawElf(v){
  const leftBoot=layer('boots',silver?135:129,584,silver?92:100,204,1,false,boots);
  const rightBoot=layer('boots',silver?279:272,589,silver?92:100,211,-1,true,boots);
  const companion=selectedGear(v,'friend');
- const guardian=companion&&!zoom?`<span class="part layer-friend companion guardian beast${v.friend}" aria-hidden="true">${jewel(companion)}</span>`:'';
- return `${guardian}<div class="doll zoom-${zoom}${guardian?' withGuardian':''}" aria-hidden="true">
+ return `<div class="doll zoom-${zoom}" aria-hidden="true">
  ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf${leftBoot?' fittedFeet':''}"></span>
  ${j===0?'<span class="quillGrip"></span>':''}
  ${leftBoot}${rightBoot}
@@ -2123,17 +2200,17 @@ function drawElf(v){
  ${layer('arms',111,217,46,79,100,false,rim('arms'))}${layer('arms',351,258,45,103,-19,false,rim('arms'))}
  ${layer('head',246,16,76,22,-4,false,rim('head'))}${layer('charm',241,122,61,83)}
  ${layer('ring',391.5,389,10.5,9,16,false,'enchanted')}
+ ${isPet(companion)&&!zoom?layer('friend',340,612,168,168,0,false,'companion familiar'):''}
  </div>`;
 }
 function roomScene(h,v){
  const column=(a,b)=>rigSlots.slice(a,b).map(k=>{
   const o=selectedGear(v,k);
-  return o?slotButton(o):`<button class="socket vacant" title="${T(gearSlots[k])}" data-a="pickSlot" data-id="${k}">${T(gearSlots[k])}</button>`;
+  const tip=T(gearSlots[k])+(fitting&&Object.hasOwn(fitting.patch,k)?T(' · вернуть| · undo removal'):T(' · свободно| · empty'));
+  return o?slotButton(o):`<button class="socket vacant" title="${tip}" aria-label="${tip}" data-a="pickSlot" data-id="${k}">${jewel(catalog.get(k+':0'))}</button>`;
  }).join('');
- const base=loadout(h),items=inventoryList.filter(o=>owns(h,o.key));
- const focused=catalog.get(fitting?.key),owned=focused?items.filter(o=>o.slot===focused.slot):items;
- const money=T(' золота| gold');
- const count=focused?owned.length+' / '+items.length:items.length;
+ const owned=inventoryList.filter(o=>!isMount(o)&&owns(h,o.key));
+ const money=T(' золота| gold'),count=owned.length;
  return `<div class="parchment stage">
  <div class="gallery"><div class="landscape" style="${sceneStyle(selectedGear(v,'scene'))}"></div>
  <div class="embers">${seq(15).map(i=>`<i style="left:${(i*41+8)%91+4}%;top:${(i*17+10)%80+8}%;animation-delay:-${i*.39}s"></i>`).join('')}</div>
@@ -2143,24 +2220,29 @@ function roomScene(h,v){
  <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','Рука|Hand','Сапоги|Boots'][i],k)).join('')}</div>
  </div>
  <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
- ${focused?`<div class="line"><small>${T(gearSlots[focused.slot])}</small>${btn('cancelFit','Все предметы|All items','','small')}</div>`:''}
- <div class="owned">${owned.map(o=>slotButton(o,base[o.slot]===o.j)).join('')}</div>
- <div class="bagFoot">${btn('sub','Лавка снаряжения|Equipment shop','gear','small')}${btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
+ <small>${T('Нажмите на надетую вещь, чтобы снять её. Примерьте несколько вещей и сохраните выбор.|Tap equipped gear to remove it. Try several changes and save them together.')}</small>
+ <div class="owned">${owned.map(o=>slotButton(o,v[o.slot]===o.j)).join('')}</div>
+ <div class="bagFoot">${fitting?'':btn('baseFit','Базовый комплект|Basic outfit','','small')}${fitting?'':btn('pickSlot','Питомцы|Pets','friend','small')}${fitting?fitButtons(loadout(h),v):btn('sub','Лавка снаряжения|Equipment shop','gear','small')+btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
 }
 
+function fitButtons(v,next){
+ const invalid=Object.entries(fitting.patch).some(([slot,j])=>next[slot]!==j);
+ return (invalid?T('Часть набора недоступна|Some items are unavailable'):changedSlots(v,next).length?btn('keepFit','Сохранить|Apply changes','','gold'):'')+btn('cancelFit','Отмена|Cancel');
+}
 function fittingPanel(v,next){
- const o=catalog.get(fitting.key),minus=fitting.remove;
- const before=bonuses(v),delta=bonuses(next).map((n,i)=>n-before[i]);
- const title=minus?'Снять предмет?|Remove item?':'Примерка|Equipment preview';
+ const changes=changedSlots(v,next),before=bonuses(v),delta=bonuses(next).map((n,i)=>n-before[i]);
+ const summary=changes.map(k=>{
+  const to=selectedGear(next,k),from=selectedGear(v,k);
+  return '<small>'+(to?'+ ':'− ')+esc(T((to||from).name))+'</small>';
+ }).join('');
  return `<section class="parchment compare" aria-live="polite">
- <div class="line"><div>${o?`<span class="socket q${o.rank}">${jewel(o)}</span>`:''}</div>
- <div class="grow"><small>${T(title)}${o?' · '+tier(o):''}</small><h2>${o?T(o.name):esc(fitting.name)}</h2>
- ${delta.some(Boolean)?delta.map((d,i)=>d?`<span class="${d>0?'plus':'minus'}">${T(statDefs[i][1])} ${d>0?'+':''}${d} </span>`:'').join(''):'<small>'+T('Характеристики без изменений|No attribute changes')+'</small>'}</div></div>
- <div class="tabs">${btn('keepFit',minus?'Снять|Remove':'Надеть|Equip','','gold')}${btn('cancelFit','Отмена|Cancel')}</div></section>`;
+ <h2>${fitting.name?esc(fitting.name):T('Примерка|Equipment preview')}</h2>
+ ${summary||'<small>'+T('Без изменений|No changes')+'</small>'}
+ ${delta.map((d,i)=>d?`<span class="${d>0?'plus':'minus'}">${T(statDefs[i][1])} ${d>0?'+':''}${d} </span>`:'').join('')}
+ <div class="tabs">${fitButtons(v,next)}</div></section>`;
 }
 function characterPage(h){
  const v=loadout(h),next=fitState(h,v);
- if(fitting&&v===next)resetFit();
  const b=bonuses(next),t=h.talents;
  const meter=(key,n,m)=>`<div class="line"><small>${T(key)}</small><span>${Math.min(n,m)} / ${m}</span></div>${bar(n,m)}`;
  const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${sprite(24+i)}${T(['Наука|Research','Слово и код|Word & code','Порядок|Order'][i])}<small>${t.branch[id]} / ${nodesOf(talentTree[i]).length*talentMax}</small></button>`).join('');
@@ -2185,9 +2267,9 @@ function armory(h){
  return `<section class="parchment bazaar"><div class="line"><h2>${T('Лавка снаряжения|Equipment shop')}</h2><b>✦ ${h.gold}</b></div>
  <p>${T('Предмет можно заработать или купить заранее. Уровень героини и уровни характеристик учитываются отдельно.|Earn gear or buy it early. Hero levels and attribute levels are counted separately.')}</p>
  ${tabs(gearSlots,shopSlot,'shopSlot')}
- <div class="market">${inventoryList.filter(o=>o.slot===shopSlot).map(o=>{
+ <div class="market">${inventoryList.filter(o=>o.slot===shopSlot&&!isMount(o)).map(o=>{
  const own=owns(h,o.key),gate=statGates[o.key],cost=itemPrice(o.key);
- return `<article><span class="socket q${o.rank}">${jewel(o)}</span><strong>${T(o.name)}</strong>
+ return `<article class="${own?'acquired':'unowned'}"><span class="socket q${o.rank}">${jewel(o)}</span><strong>${T(o.name)}</strong>
  <small>${tier(o)} · ${effects(o)||T('Пейзаж|Scenery')}</small>
  ${own?btn('fit',v[o.slot]===o.j?'Надето|Equipped':'Примерить|Try on',o.key):`<small>${T('Уровень |Level ')}${o.level}${gate?T(' или | or ')+statName(gate[0])+' '+gate[1]:''}</small><button data-a="buy" data-id="${o.key}" ${cost>h.gold?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}</article>`;
  }).join('')}</div>${btn('sub','Мой персонаж|My character','character','treeLink')}</section>`;
@@ -2196,8 +2278,8 @@ let focusTalent='';
 function talentPage(h){
  const t=h.talents,spent=t.spent+t.points;
  const nodeTile=node=>{
-  const {key,title,icon,goals,what,parent}=node,rank=t.ranks[key],goal=goals[Math.min(rank,2)],value=t.metrics[key]||0;
-  const locked=!rank&&parent&&!t.ranks[parent],can=canStudy(t,node),full=rank===3;
+  const {key,title,icon,goals,what}=node,rank=t.ranks[key],goal=goals[Math.min(rank,2)],value=t.metrics[key]||0;
+  const locked=!rank,can=canStudy(t,node),full=rank===3;
   const info=T(what)+' · '+value+' / '+goal;
   return `<button type="button" class="runeNode ${rank?'learnt':''} ${can?'available':''} ${locked?'dormant':''}" data-a="inspectTalent" data-id="${key}" title="${esc(info)}" aria-pressed="${focusTalent===key}">
   <span class="runeArt">${sprite(icon)}<b>${rank}/3</b></span><strong>${T(title)}</strong>
@@ -2308,8 +2390,22 @@ function action(a,k,el){
   change({...get('talents'),id:'talents',kind:'talents',ranks:{...t.ranks,[k]:t.ranks[k]+1}});
   toast(T('Талант изучен|Talent learned'));return}
  case 'talentReset':if(get('talents')&&confirm(T('Сбросить таланты? Уровень и золото пересчитаются. Останутся только очки по новой шкале, часть рангов может стать недоступна. Покупки сохранятся.|Reset talents? Level and gold will be recalculated. Only points earned under the new rules remain, so some ranks may be unavailable. Purchases are kept.')))change({...get('talents'),id:'talents',kind:'talents',ranks:{}});return;
- case 'fit':case 'keepFit':case 'cancelFit':case 'saveSet':case 'loadSet':case 'dropSet':case 'zoomFit':case 'shopSlot':return fitAction(a,k);
- case 'pickSlot':if(Object.hasOwn(gearSlots,k)){resetFit();sub='gear';shopSlot=k}break;
+ case 'baseFit':case 'fit':case 'keepFit':case 'cancelFit':case 'saveSet':case 'loadSet':case 'dropSet':case 'zoomFit':case 'shopSlot':return fitAction(a,k);
+ case 'pickSlot':{
+  if(!Object.hasOwn(gearSlots,k))return;
+  if(fitting){
+   if(Object.hasOwn(fitting.patch,k)){
+    delete fitting.patch[k];fitting.key='';fitting.name='';
+    if(!Object.keys(fitting.patch).length)resetFit();
+   }else toast('Сохраните или отмените примерку перед переходом в лавку.|Apply or cancel your changes before visiting the shop.');
+   break;
+  }
+  resetFit();sub='gear';shopSlot=k;break}
+ case 'ride':{
+  const o=catalog.get(k),h=heroData();
+  if(classic||!isMount(o)||!owns(h,k))return;
+  const off=activeMount(h)===o;
+  return wear({mount:off?-1:o.j,mountSince:off?0:Date.now()})}
  case 'buy':{
   const h=heroData(),cost=itemPrice(k);
   if(classic||!cost||owns(h,k))return;
@@ -2319,7 +2415,11 @@ function action(a,k,el){
   toast(T('Куплено за |Bought for ')+cost+T(' золота| gold'));return}
  case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',talisman:h.talisman===+k?-1:+k});return}
  case 'equip':if(classic&&heroData().level>=unlockAt[+k])change({...get('gear'),kind:'gear',id:'gear',look15:+k,lookTier:Math.min(14,Math.floor((heroData().level-1)/5))});return;
- case 'artifact':{const j=+el.dataset.index;if(Object.hasOwn(slots,k)&&(heroData().level>=artifactLevel(Object.keys(slots).indexOf(k),j)||heroData().open.includes(k+':'+j)))change({...get('gear'),id:'gear',kind:'gear',[k]:j});return}
+ case 'artifact':{
+  const j=+el.dataset.index,key=k+':'+j,o=catalog.get(key),h=heroData();
+  if(!Object.hasOwn(slots,k)||!o||j>=12)return;
+  if(classic?h.level>=artifactLevel(Object.keys(slots).indexOf(k),j):!isMount(o)&&owns(h,key))wear({[k]:j});
+  return}
  case 'vault':sealedScreen();return;
  case 'lock':lock();return;
  case 'secretNew':editSecret(-1);return;
@@ -2491,7 +2591,7 @@ function receive(data,state,ids=[]){
  if(first){
   const key=location.hash.slice(1);
   const folder=key.match(/^journal-folder=([\w-]{5,200})$/);
-  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';const viewKey=new URLSearchParams(location.search).get('view');sub=page==='quests'&&!classic&&['character','talents'].includes(viewKey)?viewKey:'';cal=date();render();
+  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';const viewKey=new URLSearchParams(location.search).get('view');sub=page==='quests'&&!classic&&['character','talents','mounts','gear'].includes(viewKey)?viewKey:'';cal=date();render();
   if(folder){
    location.hash='journal';
    openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs'),folder:'https://drive.google.com/drive/folders/'+folder[1]});

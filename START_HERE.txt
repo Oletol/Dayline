@@ -1,8 +1,9 @@
-Dayline · Ex Libris 6.1
+Dayline · Ex Libris 6.2
 
-Планировщик уже настроен. Откройте https://oletol.github.io/Dayline/?view=character&v=6.1#quests
-Древо талантов · https://oletol.github.io/Dayline/?view=talents&v=6.1#quests
-Изменения версии 6.1 и возврат к 6.0.1 описаны в начале README.md.
+Планировщик уже настроен. Откройте https://oletol.github.io/Dayline/?view=character&v=6.2#quests
+Конюшня · https://oletol.github.io/Dayline/?view=mounts&v=6.2#quests
+Древо талантов · https://oletol.github.io/Dayline/?view=talents&v=6.2#quests
+Изменения версии 6.2 и возврат к 6.1 описаны в начале README.md.
 Для смены внешности откройте Quests, затем Outfits. Все три изображения из папки Private оставьте вне GitHub.
 Примерочная открывается в Quests · Character. Если появится запрос, выберите Private/Character.png в Chrome.
 Резервная версия 5.8 находится в Rollback. Инструкция по возврату есть в README.md.

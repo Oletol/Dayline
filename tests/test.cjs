@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={isMount,isPet,activeMount,tagTrip,travelStats,owns,talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -172,7 +172,7 @@ test('Private vault encrypts and reopens without exposing the sample credentials
  assert.ok(!JSON.stringify(doc).includes('DummySecret'));assert.equal((await vault.unlock(pass,doc)).items[0].key,'DummySecret');
  await assert.rejects(vault.unlock('other test phrase',doc));
 });
-test('Each slot starts unlocked and new equipment spans the journey through level 74',()=>{
+test('Classic slot progression spans the journey through level 74',()=>{
  const x=sandbox(),levels=new Set();
  for(let i=0;i<4;i++){
   assert.equal(x.artifactLevel(i,0),1);
@@ -754,11 +754,11 @@ test('Backup restores individual outfits and the selection even when the private
 test('The bag only offers owned gear. Shop purchase is permanent, with no free equip, duplicates or forged keys',()=>{
  const x=game();x.change(grant(2000));x.action('sub','character');
  const owned=()=>[...x.content().split('class="owned">')[1].split('</div>')[0].matchAll(/data-id="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(owned().length,14);
+ assert.deepEqual(owned(),['scene:0','scene:12']);
  assert.doesNotMatch(x.content(),/data-a="buy"|data-id="head:1"/);
  x.action('fit','head:1');x.action('keepFit');assert.equal(x.get('gear'),undefined);
  x.action('sub','gear');assert.match(x.content(),/data-a="buy" data-id="head:1"/);
- for(const key of ['head:01','__proto__:1','head:0','head:1','head:1'])x.action('buy',key);
+ for(const key of ['head:01','__proto__:1','head:-1','head:1','head:1'])x.action('buy',key);
  assert.equal(x.heroData().spent,150);assert.equal(x.get('wallet').bought.length,1);
  x.action('sub','character');assert.ok(owned().includes('head:1'));
  x.action('fit','head:1');assert.match(x.content(),/Equipment preview/);assert.equal(x.get('gear'),undefined);
@@ -769,6 +769,8 @@ test('The bag only offers owned gear. Shop purchase is permanent, with no free e
 test('Zoom works without a preview. Each equipped layer can be removed and re-equipped without changing XP or the portrait',()=>{
  const x=game();x.action('sub','character');x.action('zoomFit','ring');assert.match(x.content(),/zoom-ring/);
  x.action('zoomFit','');assert.doesNotMatch(x.content(),/zoom-ring/);
+ const outfit={id:'gear',kind:'gear',head:0,shoulders:0,chest:0,arms:0,boots:0,charm:0,cape:0,belt:0,ring:0,weapon:0,friend:1};
+ x.change(grant(5000),...visits(63),outfit);
  const xp=x.heroData().xp;
  for(const slot of ['head','shoulders','chest','arms','boots','charm','cape','belt','ring','weapon','friend']){
   const key=slot+':'+x.loadout(x.heroData())[slot],re=new RegExp('class="part layer-'+slot+' ');
@@ -780,7 +782,7 @@ test('Zoom works without a preview. Each equipped layer can be removed and re-eq
  assert.equal(x.heroData().xp,xp);assert.equal(x.get('portrait'),undefined);
 });
 test('Saved sets restore gear only on confirmation and cannot restore an unowned item',()=>{
- const x=game();x.action('sub','character');const name='Library <night>';
+ const x=game();x.change(grant(5000),...visits(63),{id:'gear',kind:'gear',belt:0,ring:0});x.action('sub','character');const name='Library <night>';
  x.stub.value=name;x.action('saveSet');
  assert.match(x.content(),/Library &lt;night&gt;/);assert.equal(x.get('gear').sets.length,1);
  x.action('fit','belt:0');x.action('keepFit');
@@ -795,6 +797,7 @@ test('All 83 items have valid images, selectable after earning their level. All 
  assert.equal(x.inventoryList.length,83);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,83);
  assert.equal(new Set(x.inventoryList.filter(v=>v.slot==='charm').map(v=>v.art)).size,12);
  for(const o of x.inventoryList){
+  if(x.isMount(o)){x.action('ride',o.key);assert.equal(x.activeMount(x.heroData()).j,o.j);continue}
   x.action('fit',o.key);assert.doesNotMatch(x.content(),/assets\/undefined|NaN%/);x.action('keepFit');
   if(x.get('gear')[o.slot]===-1){x.action('fit',o.key);x.action('keepFit')}
   assert.equal(x.loadout(x.heroData())[o.slot],o.j);
@@ -809,7 +812,7 @@ test('Character upload is private, with no attempt to use the pose sheet as a fa
 
 test('Fitting uses front rims and a single pair of boots for every material. Unequipping restores the original artwork.',()=>{
  const x=game();x.action('sub','character');
- const bought=[1,2,3].flatMap(i=>['boots:'+i,'belt:'+i]);
+ const bought=[0,1,2,3].flatMap(i=>['boots:'+i,'belt:'+i]);
  for(const j of [0,1,2,3]){
   x.change({id:'wallet',kind:'wallet',bought},{id:'gear',kind:'gear',boots:j,belt:j,weapon:0});
   const rim=[1,2].includes(j)?'moonRim':'sunRim',html=x.content();
@@ -823,6 +826,7 @@ test('Fitting uses front rims and a single pair of boots for every material. Une
 });
 test('Only the quill gets a connector. Grip and feather follow preview, cancel and removal together.',()=>{
  const x=game();x.action('sub','character');
+ x.change(grant(1000),...visits(7));
  const check=visible=>{for(const key of ['heldQuill','quillGrip'])assert.equal(x.content().includes(key),visible)};
  check(false);x.action('fit','weapon:0');check(true);x.action('cancelFit');check(false);
  x.action('fit','weapon:0');x.action('keepFit');check(true);
@@ -909,12 +913,63 @@ test('Daily drink meters respond to servings and removal. Latest weight has a lu
  x.change({kind:'weight',id:'last',kg:60,day:d});x.action('filter','weight');
  assert.match(x.content(),/class="starAura"/);assert.match(x.content(),/class="lastWeight"/);
 });
-test('Guardians render behind the model and worn geometry leaves the inventory sprites intact',()=>{
- const x=game();
- for(let friend=0;friend<12;friend++){
-  const h=x.drawElf({friend,head:0,shoulders:0,arms:0,chest:0,belt:0,ring:0});
-  assert.ok(h.indexOf('guardian beast'+friend)>=0&&h.indexOf('guardian beast'+friend)<h.indexOf('class="doll'));
-  assert.match(h,/withGuardian/);assert.match(h,/layer-shoulders sunRim/);assert.match(h,/layer-arms sunRim/);
+test('Starting clothes are neutral. Unlocks do not auto-equip. Old free items do not bypass gates',()=>{
+ const x=game();x.go('quests');x.action('sub','character');
+ const empty=()=>{const v=x.loadout(x.heroData());for(const [k,j] of Object.entries(v))assert.equal(j,k==='scene'?12:-1)};
+ empty();assert.match(x.content(),/walkingStick/);assert.doesNotMatch(x.content(),/part layer-|withGuardian/);
+ x.change(...visits(7),grant(1000),{kind:'gear',id:'gear',head:0,arms:0,friend:0,weapon:12});empty();
+ assert.equal(x.heroData().level,2);assert.equal(x.activeMount(x.heroData()),null);
+ assert.ok(!x.owns(x.heroData(),'friend:0'));
+ x.change({kind:'gear',id:'gear'},grant(200000),...visits(560));empty();
+ x.action('sub','mounts');assert.match(x.content(),/Elven stables/);assert.equal(x.activeMount(x.heroData()),null);
+});
+test('Multiple removals and additions stay together until save, cancel discards, reset keeps purchases',()=>{
+ const x=game();x.change({id:'gear',kind:'gear',head:0,belt:0,boots:0,scene:12},{id:'wallet',kind:'wallet',bought:['head:0','belt:0','boots:0','ring:0']});
+ x.action('sub','character');const preview=()=>{x.action('fit','head:0');x.action('fit','belt:0');x.action('fit','ring:0')};
+ preview();assert.doesNotMatch(x.content(),/layer-head|layer-belt/);assert.match(x.content(),/layer-ring/);assert.equal(x.get('gear').head,0);
+ x.action('cancelFit');assert.match(x.content(),/layer-head/);assert.match(x.content(),/layer-belt/);
+ preview();x.action('keepFit');x.action('sub','journey');x.action('sub','character');
+ const v=x.loadout(x.heroData());assert.equal(v.head,-1);assert.equal(v.belt,-1);assert.equal(v.ring,0);assert.equal(v.boots,0);
+ x.action('baseFit');x.action('keepFit');assert.doesNotMatch(x.content(),/part layer-/);assert.equal(x.heroData().bought.length,4);
+});
+test('Six mounts never enter the doll or bag. Six pets have their own artwork and leave hero size unchanged',()=>{
+ const x=game();x.action('sub','mounts');assert.equal(x.content().match(/steedCard unowned/g).length,6);
+ x.action('ride','friend:0');assert.equal(x.activeMount(x.heroData()),null);
+ x.action('sub','gear');x.action('shopSlot','friend');assert.equal(x.content().match(/article class="unowned"/g).length,6);
+ x.change(grant(200000),...visits(560));x.action('sub','character');assert.doesNotMatch(x.content(),/creature steed/);
+ for(const o of x.inventoryList.filter(o=>o.slot==='friend')){
+  const h=x.drawElf({friend:o.j});
+  assert.doesNotMatch(h,/guardian|withGuardian|creature steed/);
+  assert.equal(h.includes('layer-friend'),x.isPet(o));
  }
- assert.doesNotMatch(x.drawElf({friend:-1}),/guardian beast/);
+ x.action('ride','friend:5');x.action('fit','friend:1');x.action('keepFit');
+ assert.equal(x.activeMount(x.heroData()).j,5);assert.equal(x.get('gear').friend,1);
+ x.action('fit','friend:5');x.action('keepFit');assert.equal(x.get('gear').friend,1);
+});
+test('Previous wallet prices and outfits survive mount split. Old mount sets leave the stable unchanged',()=>{
+ const x=game();x.change({id:'wallet',kind:'wallet',bought:['friend:5','weapon:3']},
+ {id:'gear',kind:'gear',friend:5,sets:[{name:'Old',items:{friend:5,weapon:3,scene:0}}]});
+ assert.equal(x.heroData().spent,30*(x.artifactLevel(2,5)+x.artifactLevel(0,3)));
+ x.action('sub','mounts');x.action('ride','friend:5');x.action('sub','character');
+ x.action('loadSet','Old');x.action('keepFit');assert.equal(x.get('gear').weapon,3);assert.equal(x.get('gear').mount,5);
+ assert.equal(x.loadout(x.heroData()).friend,-1);
+});
+test('Travel earns access without retroactive XP. Rides are bound at timer start and counted once per day',()=>{
+ const x=game(),end=at(shift(date(),-1),'16:00'),hour=60*min;
+ const past={kind:'log',id:'past',cat:'road',start:end-8*hour,end,title:'Travel'};
+ x.change(past);assert.equal(x.owns(x.heroData(),'friend:3'),true);assert.equal(x.heroData().travel.xp,0);
+ x.action('ride','friend:3');x.action('run','road');assert.equal(x.get('active_road').ride,3);
+ x.action('ride','friend:3');x.action('stop','active_road');assert.equal(x.all('log').at(-1).ride,3);
+ x.change({id:'gear',kind:'gear',mount:3,mountSince:end-6*hour});
+ const old={...past};x.tagTrip(old,past);assert.equal(old.ride,undefined);
+ const trip={...past,start:end-hour,id:'trip'};x.tagTrip(trip,{});assert.equal(trip.ride,3);
+ const xp=x.heroData().xp;x.change(trip,{...trip,id:'overlap'});assert.equal(x.heroData().xp,xp+4);
+ x.change({...trip,start:end-5*hour});assert.equal(x.heroData().travel.xp,12);
+ x.action('ride','friend:3');assert.equal(x.heroData().travel.xp,12);assert.equal(x.activeMount(x.heroData()),null);
+ trip.cat='reading';x.tagTrip(trip,old);assert.equal(trip.ride,undefined);
+});
+test('A purchased dragon costs gold once and remains eligible independently of level',()=>{
+ const x=game();x.change(grant(4000));x.action('buy','friend:0');x.action('buy','friend:0');
+ assert.equal(x.heroData().spent,1680);x.action('ride','friend:0');x.change(grant(0));
+ assert.equal(x.activeMount(x.heroData()).j,0);assert.doesNotMatch(x.drawElf({friend:0}),/layer-friend/);
 });
