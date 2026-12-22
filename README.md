@@ -1,5 +1,11 @@
 # Dayline · Ex Libris
 
+## Dayline 6.2.1 · 22 декабря 2026
+
+[Персонаж](https://oletol.github.io/Dayline/?view=character&v=6.2.1#quests) · [Резервная версия 6.2](https://github.com/Oletol/Dayline/tree/backup/dayline-6.2)
+
+Исправлен хват лука. Кнопка «В руке» (Grip) увеличивает предмет в ладони. «Кольцо» (Ring) показывает другую кисть. Чтобы вернуться к обычному виду, нажмите «Во весь рост». Уже выбранный лук отображается по-новому после обновления страницы. Переодевать героиню и заново покупать лук не нужно.
+
 ## Dayline 6.2 · 22 декабря 2026
 
 [Персонаж](https://oletol.github.io/Dayline/?view=character&v=6.2#quests) · [Конюшня](https://oletol.github.io/Dayline/?view=mounts&v=6.2#quests) · [Лавка снаряжения](https://oletol.github.io/Dayline/?view=gear&v=6.2#quests)

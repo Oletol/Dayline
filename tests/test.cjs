@@ -973,3 +973,21 @@ test('A purchased dragon costs gold once and remains eligible independently of l
  assert.equal(x.heroData().spent,1680);x.action('ride','friend:0');x.change(grant(0));
  assert.equal(x.activeMount(x.heroData()).j,0);assert.doesNotMatch(x.drawElf({friend:0}),/layer-friend/);
 });
+test('The reflected bow grip sits in the fist, with the string clear and the arm on top',()=>{
+ const x=game();x.action('sub','character');
+ x.change({id:'wallet',kind:'wallet',bought:['weapon:2','arms:0']});
+ x.action('fit','weapon:2');x.action('fit','arms:0');x.action('keepFit');
+ x.action('zoomFit','grip');
+ const html=x.content();
+ assert.match(html,/zoom-grip/);
+ const match=html.match(/heldBow" style="left:([-\d.]+)%;top:([-\d.]+)%;width:([\d.]+)%;height:([\d.]+)%;transform:rotate\(([\d.]+)deg\) scaleX\(-1\)/);
+ assert.ok(match);
+ const [left,top,w,h,angle]=match.slice(1).map(Number);
+ const sx=w*16/3/78,sy=h*8/112,cx=(left+w/2)*16/3,cy=(top+h/2)*8;
+ assert.ok(Math.abs(sx-sy)<.001);assert.equal(angle,30);
+ assert.ok(Math.abs(cx+14.75*sx-89.5)<1 && Math.abs(cy-10*sy-241)<1);
+ assert.ok(cx-7*sx<65);
+ assert.ok(html.indexOf('heldBow')<html.indexOf('class="baseElf')&&html.indexOf('class="baseElf')<html.indexOf('layer-arms'));
+ x.action('zoomFit','');x.action('fit','weapon:2');x.action('keepFit');
+ assert.match(x.content(),/walkingStick/);assert.doesNotMatch(x.content(),/heldBow/);
+});

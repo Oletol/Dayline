@@ -2114,7 +2114,7 @@ function fitAction(a,k){
   const patch=Object.fromEntries(rigSlots.map(slot=>[slot,set.items[slot]??(slot==='scene'?12:-1)]));
   if(findMount(patch.friend))patch.friend=-1;
   fitting={patch,name:set.name};zoom='';
- }else if(a==='zoomFit')zoom=zoom?'':(k==='ring'?'ring':k==='boots'?'boots':'head');
+ }else if(a==='zoomFit')zoom=zoom?'':(['ring','boots','grip'].includes(k)?k:'head');
  else if(a==='shopSlot'&&Object.hasOwn(gearSlots,k))shopSlot=k;
  else if(a==='cancelFit')resetFit();
  render();
@@ -2180,7 +2180,12 @@ function drawElf(v){
  let weapon=j===-1?'<span class="shaft walkingStick"></span>':'';
  if(staff)weapon='<span class="shaft"></span>'+layer('weapon',43,32,94,152,0,false,'enchanted');
  else if(j===0)weapon=layer('weapon',47.3,25,103,198,0,false,'heldQuill');
- else if(j===2)weapon=layer('weapon',24,76,151,332,0,true);
+ else if(j===2){
+  // Rotated 78×112 atlas crop. Its leather grip is (+14.75,−10)
+  // from centre after reflection and rotation. The palm is (89.5,241).
+  const s=2.64;
+  weapon=layer('weapon',89.5-(39+14.75)*s,241-(56-10)*s,78*s,112*s,30,true,'heldBow');
+ }
  else if(j===6)weapon=layer('weapon',14,14,152,742);
  else if(j===8)weapon=layer('weapon',-20,55,218,237);
  else if([1,3,5,11].includes(j))weapon=layer('weapon',33,j===1?195:170,113,j===1?266:380)+(j===5?layer('weapon',277,239,94,320,26,true):'');
@@ -2217,7 +2222,7 @@ function roomScene(h,v){
  <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T('Эльфийка-учёная|Elven Scholar')}</div>
  ${drawElf(v)}
  <div class="rack leftRack">${column(0,5)}</div><div class="rack rightRack">${column(5,10)}</div>
- <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','Рука|Hand','Сапоги|Boots'][i],k)).join('')}</div>
+ <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip','Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
  </div>
  <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
  <small>${T('Нажмите на надетую вещь, чтобы снять её. Примерьте несколько вещей и сохраните выбор.|Tap equipped gear to remove it. Try several changes and save them together.')}</small>

@@ -525,7 +525,8 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .part.layer-ring:after{width:63%;height:100%;left:19%;top:-12%}
 .companion .piece{animation:breathe 5s ease-in-out infinite;transform-origin:55% 100%}
 @keyframes breathe{50%{transform:scale(1.018,1.04) rotate(-1deg)}}
-.zoom-head,.zoom-ring,.zoom-boots{height:min(240%,194cqw);bottom:auto;top:17%}
+.zoom-head,.zoom-ring,.zoom-boots,.zoom-grip{height:min(240%,194cqw);bottom:auto;top:17%}
+.zoom-grip{height:min(226%,220cqw);top:51%;transform:translate(-16.78%,-30.125%)}
 .zoom-ring{height:min(360%,338cqw);top:51%;transform:translate(-73%,-50%)}
 .zoom-boots{top:88%;transform:translate(-50%,-100%)}
 .needElf{position:absolute;left:19%;right:19%;top:30%;z-index:4;padding:15px;background:#081429eb;border-radius:13px}
@@ -593,7 +594,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 @media(max-width:680px){
  .panels{display:flex}.fittingRoom{gap:9px;scroll-margin-top:84px}
  .gallery{height:115vw;max-height:620px;min-height:360px}
- .doll:not(.zoom-head,.zoom-ring,.zoom-boots){height:80%}
+ .doll:not(.zoom-head,.zoom-ring,.zoom-boots,.zoom-grip){height:80%}
  .characterName{font-size:13px}
  .rack{width:14%}.leftRack{left:2%}.rightRack{right:2%}
  .bagHead b{font-size:18px}.bagHead span{font-size:12px}
@@ -603,6 +604,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  .compare{order:-1}.market{grid-template-columns:repeat(2,minmax(0,1fr))}
  .needElf input{font-size:11px}.needElf{padding:8px}
  .zoomKeys button,.bagFoot button{font-size:11px;padding:6px 9px}
+ .zoomKeys button{padding-inline:clamp(4px,1.8vw,9px)}
  .numbersGear{font-size:14px}
 }
 /* 6.1 · The wardrobe keeps full sprites. Only the worn layers follow the body. */
