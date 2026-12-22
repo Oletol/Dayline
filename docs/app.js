@@ -1408,6 +1408,9 @@ function heroData(){
  const choice=gear.look15??oldLooks[gear.look];
  const look=!classic?styleOffer(style).i:Number.isInteger(choice)&&choice>=0&&choice<=max&&(gear.lookTier??choice)===max?choice:max;
  const collection=relics.map((_,i)=>relicState(i,c,personal));
+ if(!classic)tomes.forEach(({relic},j)=>{
+  if(collection[relic].earned&&!open.includes('tome:'+j))open.push('tome:'+j);
+ });
  const talisman=Number.isInteger(gear.talisman)&&collection[gear.talisman]?.earned?gear.talisman:-1;
  return {quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
 }
@@ -1968,7 +1971,9 @@ const armor={
  arms:['Наручи|Bracers',2,11,4],boots:['Сапоги|Boots',6,15,4],cape:['Плащ|Cloak',4,13,2],
  belt:['Пояс|Belt',3,12,1],ring:['Кольцо|Ring',7,7,3]
 };
-const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.chest[0],arms:armor.arms[0],boots:armor.boots[0],charm:slots.charm,cape:armor.cape[0],belt:armor.belt[0],ring:armor.ring[0],weapon:slots.weapon,friend:'Питомцы|Pets',scene:'Место|Location'};
+const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.chest[0],arms:armor.arms[0],boots:armor.boots[0],charm:slots.charm,cape:armor.cape[0],belt:armor.belt[0],ring:armor.ring[0],weapon:slots.weapon,friend:'Питомцы|Pets',scene:'Место|Location',tome:'Книги|Books'};
+// Each closed book has a full cover in the shop and a spine facing out in the hand.
+const tomes=[{relic:6,level:12,stat:2},{relic:18,level:18,stat:4}];
 const places=['glade','stars','vale','glade','study','glade','vale','stars','study','glade','stars','vale','gallery'];
 // Keep 6.1 wallet keys. Mounts are selected independently of the paper doll and outfits.
 const mounts=[0,3,5,7,9,10],pets=[1,2,4,6,8,11];
@@ -2059,6 +2064,7 @@ for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
   register(k,j,name,[firstArmor[k],5+i*2,24+i*3,50+i*3][j],j===1||j===2?silver:gold,(stat+(j===2?2:0))%5,k==='ring'?[0,120,190,-72][j]:[0,0,55,-38][j]);
  });
 }
+tomes.forEach(({relic,level,stat},j)=>register('tome',j,relics[relic],level,relic,stat));
 const catalog=new Map(inventoryList.map(o=>[o.key,o]));
 const owns=(h,key)=>catalog.has(key)&&(catalog.get(key).level<=h.level||h.open.includes(key));
 const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
@@ -2137,7 +2143,7 @@ function sprite(n,deg=0){
  return `<i class="piece" aria-hidden="true" style="--aspect:${w/h};background-image:url(assets/${file}.webp);background-size:${46000/w}% ${46000/h}%;background-position:${x*100/(460-w)}% ${y*100/(460-h)}%;filter:hue-rotate(${deg}deg)"></i>`;
 }
 const sceneStyle=o=>`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
-const jewel=o=>o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
+const jewel=o=>o.slot==='tome'?`<i class="piece bookCover gem${o.art}" aria-hidden="true"></i>`:o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
 const tier=o=>T(['Обычный|Common','Редкий|Rare','Эпический|Epic','Легендарный|Legendary'][o.rank]);
 const effects=o=>o.bonus.map((v,i)=>v?'+'+v+' '+T(statDefs[i][1]):'').filter(Boolean).join(' · ');
 function slotButton(o,worn=false){
@@ -2195,7 +2201,9 @@ function drawElf(v){
  const boots=rim('boots'),silver=boots==='moonRim';
  const leftBoot=layer('boots',silver?135:129,584,silver?92:100,204,1,false,boots);
  const rightBoot=layer('boots',silver?279:272,589,silver?92:100,211,-1,true,boots);
- const companion=selectedGear(v,'friend');
+ const companion=selectedGear(v,'friend'),book=selectedGear(v,'tome');
+ // Keep the thumb behind the spine and re-draw only the fingers above it.
+ const held=book?layer('tome',370.5,378,27,110,7,false,'spine'+book.j)+'<span class="overBook"></span>':'';
  return `<div class="doll zoom-${zoom}" aria-hidden="true">
  ${layer('cape',62,123,405,627)}${weapon}<span class="baseElf${leftBoot?' fittedFeet':''}"></span>
  ${j===0?'<span class="quillGrip"></span>':''}
@@ -2204,6 +2212,7 @@ function drawElf(v){
  ${layer('shoulders',164,119,78,72,-6,false,rim('shoulders'))}${layer('shoulders',302,121,71,69,8,true,rim('shoulders'))}
  ${layer('arms',111,217,46,79,100,false,rim('arms'))}${layer('arms',351,258,45,103,-19,false,rim('arms'))}
  ${layer('head',246,16,76,22,-4,false,rim('head'))}${layer('charm',241,122,61,83)}
+ ${held}
  ${layer('ring',391.5,389,10.5,9,16,false,'enchanted')}
  ${isPet(companion)&&!zoom?layer('friend',340,612,168,168,0,false,'companion familiar'):''}
  </div>`;
@@ -2222,12 +2231,12 @@ function roomScene(h,v){
  <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T('Эльфийка-учёная|Elven Scholar')}</div>
  ${drawElf(v)}
  <div class="rack leftRack">${column(0,5)}</div><div class="rack rightRack">${column(5,10)}</div>
- <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip','Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
+ <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip',selectedGear(v,'tome')?'Книга|Book':'Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
  </div>
  <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
  <small>${T('Нажмите на надетую вещь, чтобы снять её. Примерьте несколько вещей и сохраните выбор.|Tap equipped gear to remove it. Try several changes and save them together.')}</small>
  <div class="owned">${owned.map(o=>slotButton(o,v[o.slot]===o.j)).join('')}</div>
- <div class="bagFoot">${fitting?'':btn('baseFit','Базовый комплект|Basic outfit','','small')}${fitting?'':btn('pickSlot','Питомцы|Pets','friend','small')}${fitting?fitButtons(loadout(h),v):btn('sub','Лавка снаряжения|Equipment shop','gear','small')+btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
+ <div class="bagFoot">${fitting?'':btn('baseFit','Базовый комплект|Basic outfit','','small')}${fitting?'':btn('pickSlot','Книги|Books','tome','small')}${fitting?'':btn('pickSlot','Питомцы|Pets','friend','small')}${fitting?fitButtons(loadout(h),v):btn('sub','Лавка снаряжения|Equipment shop','gear','small')+btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
 }
 
 function fitButtons(v,next){
@@ -2272,10 +2281,13 @@ function armory(h){
  return `<section class="parchment bazaar"><div class="line"><h2>${T('Лавка снаряжения|Equipment shop')}</h2><b>✦ ${h.gold}</b></div>
  <p>${T('Предмет можно заработать или купить заранее. Уровень героини и уровни характеристик учитываются отдельно.|Earn gear or buy it early. Hero levels and attribute levels are counted separately.')}</p>
  ${tabs(gearSlots,shopSlot,'shopSlot')}
+ ${shopSlot==='tome'?'<p>'+T('Героиня держит закрытую книгу в руке с кольцом. Оружие остаётся в другой руке. Книги, полученные в сокровищнице, уже доступны бесплатно. Покупка открывает только предмет экипировки.|Your character carries a closed book in her ring hand and keeps her weapon in the other. Books earned in the treasury are already available for free. Buying a book unlocks the equipment only.')+'</p>':''}
  <div class="market">${inventoryList.filter(o=>o.slot===shopSlot&&!isMount(o)).map(o=>{
  const own=owns(h,o.key),gate=statGates[o.key],cost=itemPrice(o.key);
+ const reward=o.slot==='tome'&&h.collection[o.art];
  return `<article class="${own?'acquired':'unowned'}"><span class="socket q${o.rank}">${jewel(o)}</span><strong>${T(o.name)}</strong>
  <small>${tier(o)} · ${effects(o)||T('Пейзаж|Scenery')}</small>
+ ${reward&&!own?'<small>'+T(o.j===0?'Дни чтения|Reading days':'Дни с записями в дневнике|Journal days')+' · '+reward.n+' / '+reward.target+T(' или| or')+'</small>':''}
  ${own?btn('fit',v[o.slot]===o.j?'Надето|Equipped':'Примерить|Try on',o.key):`<small>${T('Уровень |Level ')}${o.level}${gate?T(' или | or ')+statName(gate[0])+' '+gate[1]:''}</small><button data-a="buy" data-id="${o.key}" ${cost>h.gold?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}</article>`;
  }).join('')}</div>${btn('sub','Мой персонаж|My character','character','treeLink')}</section>`;
 }

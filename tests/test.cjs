@@ -792,9 +792,9 @@ test('Saved sets restore gear only on confirmation and cannot restore an unowned
  x.action('loadSet',name);x.action('keepFit');assert.equal(x.get('gear').ring,0);
  x.action('cancelFit');x.action('dropSet',name);assert.equal(x.get('gear').sets.length,0);
 });
-test('All 83 items have valid images, selectable after earning their level. All twelve pendants have separate artwork',()=>{
+test('All 85 items have valid images, selectable after earning their level. All twelve pendants have separate artwork',()=>{
  const x=game();x.action('sub','character');x.change(grant(200000),...visits(560));
- assert.equal(x.inventoryList.length,83);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,83);
+ assert.equal(x.inventoryList.length,85);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,85);
  assert.equal(new Set(x.inventoryList.filter(v=>v.slot==='charm').map(v=>v.art)).size,12);
  for(const o of x.inventoryList){
   if(x.isMount(o)){x.action('ride',o.key);assert.equal(x.activeMount(x.heroData()).j,o.j);continue}
@@ -990,4 +990,24 @@ test('The reflected bow grip sits in the fist, with the string clear and the arm
  assert.ok(html.indexOf('heldBow')<html.indexOf('class="baseElf')&&html.indexOf('class="baseElf')<html.indexOf('layer-arms'));
  x.action('zoomFit','');x.action('fit','weapon:2');x.action('keepFit');
  assert.match(x.content(),/walkingStick/);assert.doesNotMatch(x.content(),/heldBow/);
+});
+test('The book sits under the fingers and ring, alongside the bow. Treasury rewards unlock it independently',()=>{
+ const x=game();x.action('sub','character');x.action('pickSlot','tome');
+ assert.match(x.content(),/Reading days/);assert.match(x.content(),/Journal days/);
+ x.action('fit','tome:0');x.action('keepFit');assert.equal(x.loadout(x.heroData()).tome,-1);
+ x.change({id:'wallet',kind:'wallet',bought:['weapon:2','ring:0']},{...grant(1),relic:'6'});
+ assert.equal(x.owns(x.heroData(),'tome:0'),true);assert.equal(x.loadout(x.heroData()).tome,-1);
+ x.action('fit','weapon:2');x.action('fit','ring:0');x.action('fit','tome:0');x.action('keepFit');
+ const html=x.content();assert.match(html,/heldBow/);assert.match(html,/bookCover gem6/);assert.match(html,/layer-tome spine0/);
+ assert.ok(html.indexOf('class="baseElf')<html.indexOf('layer-tome')&&html.indexOf('layer-tome')<html.indexOf('overBook')&&html.indexOf('overBook')<html.indexOf('layer-ring'));
+ x.stub.value='Archive';x.action('saveSet');x.action('fit','tome:0');x.action('keepFit');
+ assert.equal(x.get('gear').weapon,2);assert.equal(x.get('gear').ring,0);assert.equal(x.get('gear').tome,-1);
+ x.action('loadSet','Archive');x.action('keepFit');assert.equal(x.get('gear').tome,0);
+ x.action('baseFit');x.action('keepFit');assert.doesNotMatch(x.content(),/overBook|heldBow/);
+});
+test('Buying an offhand volume does not grant a treasury achievement, old gear has no automatic book',()=>{
+ const x=game();x.change(grant(1500),{kind:'gear',id:'gear',weapon:0});x.action('sub','character');
+ x.action('buy','tome:1');x.action('buy','tome:1');assert.equal(x.heroData().spent,540);
+ assert.equal(x.heroData().collection[18].earned,false);assert.equal(x.loadout(x.heroData()).tome,-1);
+ x.action('fit','tome:1');x.action('keepFit');assert.equal(x.get('gear').tome,1);assert.match(x.content(),/bookCover gem18/);assert.match(x.content(),/layer-tome spine1/);
 });

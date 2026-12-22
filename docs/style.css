@@ -526,8 +526,15 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .companion .piece{animation:breathe 5s ease-in-out infinite;transform-origin:55% 100%}
 @keyframes breathe{50%{transform:scale(1.018,1.04) rotate(-1deg)}}
 .zoom-head,.zoom-ring,.zoom-boots,.zoom-grip{height:min(240%,194cqw);bottom:auto;top:17%}
+/* One spine behind the fingers. Ring and fingers share the original rig. */
+.piece.bookCover{background:var(--jewel) center/contain no-repeat}
+/* 1254 square atlas, two 224px-wide windows centered on x=355, 899. */
+.layer-tome .bookCover{background-image:url(assets/spines.webp);background-size:559.82143% 100%;background-position:23.59223% 0}
+.layer-tome.spine1 .bookCover{background-position:76.40777% 0}
+.overBook{position:absolute;inset:0;background:var(--rig) center/100% 100% no-repeat;clip-path:polygon(72.45% 45.4%,77.4% 44%,80% 54%,72.15% 54%,70.6% 52.3%,71.7% 51.45%,72.4% 50.85%,72.5% 50%,72.7% 47.8%)}
 .zoom-grip{height:min(226%,220cqw);top:51%;transform:translate(-16.78%,-30.125%)}
 .zoom-ring{height:min(360%,338cqw);top:51%;transform:translate(-73%,-50%)}
+.zoom-ring:has(.overBook){height:min(320%,274cqw);transform:translate(-72%,-53%)}
 .zoom-boots{top:88%;transform:translate(-50%,-100%)}
 .needElf{position:absolute;left:19%;right:19%;top:30%;z-index:4;padding:15px;background:#081429eb;border-radius:13px}
 .needElf input{background:#152642;color:#ffeab5;padding:6px}
