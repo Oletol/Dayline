@@ -40,7 +40,7 @@ function toggles(){return btn('language',en()?'RU':'EN','','clear')+btn('theme',
 const label=r=>r?.id==='python'&&(!r.title||r.title==='Python'||r.title==='Programming'||r.title==='Программирование')?T(catBase.python):r?.id==='work'&&(!r.title||r.title==='Work')?T(nav.work):r?.title||T(r?.label||'');
 const defaults={step:['Шаги|Steps','steps',6000,500],plank:['Планка|Plank','sec',60,20],stretch:['Растяжка|Stretching','minutes',10,5]};
 const units={steps:'шагов|steps',sec:'сек|sec',minutes:'мин|min',reps:'раз|reps',km:'км|km'};
-const catBase={work:'Работа|Work',reading:'Чтение|Reading',listening:'Аудиокниги|Audiobooks',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
+const catBase={work:'Работа|Work',science:nav.science,reading:'Чтение|Reading',listening:'Аудиокниги|Audiobooks',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
 const statuses={open:'В плане|Planned',doing:'В работе|In progress',done:'Готово|Done'};
 const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
 // The UI and time reports are derived from the same immutable calendar snapshot.
@@ -51,15 +51,17 @@ function calc(){
  activities=[...Object.entries(defaults).map(([id,[label,unit,target,step]])=>get(id)||{id,label,unit,target,step,kind:'exercise'}),...all('exercise').filter(x=>!defaults[x.id])];
  icloud=all('icloud').flatMap(x=>x.events);
  
- agenda=[...all('event'),...icloud].map(e=>({...e,work:get('ex_'+e.id)?.work??e.work})).sort((a,b)=>a.start-b.start);
+ agenda=[...all('event'),...icloud].map(e=>{const override=get('ex_'+e.id),science=override?.science??!!e.science;return {...e,science,work:!science&&(override?.work??e.work)}}).sort((a,b)=>a.start-b.start);
  todo=plan(tasks,agenda,preferences,now);
- records=all('log');
- timers=all('timer').filter(t=>t.start>0&&!t.end);
+ // Reclassify linked historical sessions in memory. Stored logs remain intact.
+ records=all('log').map(byProject);
+ timers=all('timer').map(byProject).filter(t=>t.start>0&&!t.end);
  running=timers.find(t=>t.cat==='work');
- const hidden=get('work')?.archived;
- const cutoff=hidden?get('work').disabledAt:Infinity;
- const auto=agenda.filter(e=>e.work&&!e.allDay&&e.start<=now&&preferences.auto!==false&&e.start<cutoff)
- .map(e=>({...e,cat:'work',end:Math.min(e.end,cutoff),source:'calendar'}));
+ const auto=agenda.filter(e=>(e.work||e.science)&&!e.allDay&&e.start<=now&&preferences.auto!==false)
+ .map(e=>{
+  const cat=e.science?'science':'work',c=get(cat),cutoff=c?.archived?c.disabledAt:Infinity;
+  return {...e,cat,end:Math.min(e.end,cutoff),source:'calendar'};
+ }).filter(e=>e.end>e.start);
  logs=[...records,...auto,...timers].map(e=>({...e,end:Math.min(e.end||now,now)})).filter(e=>e.end>=e.start);
 }
 const find=id=>get(id)||activities.find(e=>e.id===id)||categories.find(e=>e.id===id)||agenda.find(e=>e.id===id);
@@ -80,7 +82,7 @@ function stopRows(timer=running,end=Date.now()){
 }
 function start(cat,title,task='',project=''){
  const previous=timers.find(t=>t.cat===cat);
- if(previous&&cat!=='work')return [];
+ if(previous&&!['work','science'].includes(cat))return [];
  // Keep the 6.0 work key unless an older non-work timer occupies it.
  const key=previous?.id||(cat==='work'&&!get('active')?'active':'active_'+cat);
  const stamp=Date.now();
@@ -89,13 +91,27 @@ function start(cat,title,task='',project=''){
 function stopButton(l){
  return btn('stop','Стоп|Stop',l.id,'small','',T('Остановить · |Stop · ')+(l.title||label(find(l.cat))).replaceAll('|',' '));
 }
+function taskCat(t){return isResearch(get(t.project))?'science':'work'}
+function byProject(l){
+ if(l.cat!=='work')return l;
+ const project=l.project||get(l.task)?.project;
+ return isResearch(get(project))?{...l,project,cat:'science'}:l;
+}
+function stopTask(id){return timers.filter(t=>t.task===id).flatMap(t=>stopRows(t))}
+function allowTaskStart(t){
+ const cat=taskCat(t);
+ return preferences.taskAuto===false||get(cat)?.archived||!timers.some(l=>l.cat===cat&&l.task!==t.id)||
+ confirm(T('Заменить текущий таймер в категории «|Replace the current timer in “')+T(catBase[cat])+T('»?|”?'));
+}
 function updateTask(t){
  t={...t,completedDay:t.status==='done'?(get(t.id)?.status==='done'?t.completedDay||date():date()):''};
+ const cat=taskCat(t),active=timers.find(l=>l.task===t.id);
  let changes=[];
- if(t.status==='doing'&&running?.task!==t.id&&!get('work')?.archived&&preferences.taskAuto!==false){
-  changes=start('work',t.title,t.id,t.project||'');
- }else if(running?.task===t.id){
-  changes=t.status==='doing'?[{...running,title:t.title,project:t.project||''}]:stopRows();
+ if(active&&t.status==='doing'&&active.cat===cat){
+  changes=[{...active,title:t.title,project:t.project||''}];
+ }else{
+  if(active)changes=stopRows(active);
+  if(t.status==='doing'&&!get(cat)?.archived&&preferences.taskAuto!==false)changes.push(...start(cat,t.title,t.id,t.project||''));
  }
  return [...changes,t];
 }
@@ -201,7 +217,7 @@ function taskRow(t){
 function dayItems(d){return onDay([...agenda,...todo.blocks],d).sort((a,b)=>a.start-b.start)}
 function eventRow(e){
  const active=e.start<=now&&now<e.end&&!e.allDay;
- return row(`<div class="event"><time>${e.allDay?T('Весь день|All day'):hm(e.start)+' – '+hm(e.end)}</time><button class="text" data-a="${e.kind==='slot'?'slot':'edit'}" data-id="${e.id}" data-length="${e.len||0}">${esc(e.title)}</button></div>`,chip(e.kind==='slot'?T('Задача|Task'):e.work?(e.kind==='apple'?'iCloud · '+T(nav.work):T(nav.work)):e.kind==='apple'?'iCloud':T('Личное|Personal'),active?'ok':''),active?'active':'');
+ return row(`<div class="event"><time>${e.allDay?T('Весь день|All day'):hm(e.start)+' – '+hm(e.end)}</time><button class="text" data-a="${e.kind==='slot'?'slot':'edit'}" data-id="${e.id}" data-length="${e.len||0}">${esc(e.title)}</button></div>`,chip(e.kind==='slot'?(get(e.id)&&taskCat(get(e.id))==='science'?T(nav.science):T('Задача|Task')):e.science?T(nav.science):e.work?(e.kind==='apple'?'iCloud · '+T(nav.work):T(nav.work)):e.kind==='apple'?'iCloud':T('Личное|Personal'),active?'ok':''),active?'active':'');
 }
 function dial(items){
  const a=at(today),len=at(shift(today,1))-a,angle=t=>360*(t-a)/len+180;
@@ -218,11 +234,12 @@ function dashboard(){
  const welcome=T(hour<6?'Доброй ночи|Good night':hour<12?'Доброе утро|Good morning':hour<18?'Добрый день|Good afternoon':'Добрый вечер|Good evening');
  const act=activities.find(r=>!r.archived),book=books.find(b=>['reading','listening'].includes(b.status)),film=films.find(f=>f.status==='watching');
  const tile=(k,s,v,x,m)=>`<button data-a="go" data-id="${k}" class="tile">${icon(k)}<span>${T(nav[k])}</span><b>${esc(s)}</b><small>${esc(v)}</small>${bar(x,m)}</button>`;
- const live=[...timers,...agenda.filter(e=>e.work&&!e.allDay&&e.start<=now&&now<e.end&&logs.some(l=>l.id===e.id))];
- return live.map(l=>`<div class="line tracking"><div><b>● ${esc(l.title||T(nav.work))}</b> · <span data-tick="${l.start}"></span></div>${l.kind==='timer'?stopButton(l):go('work',nav.work,'small')}</div>`).join('')+`<div class="hero ${night?'night':''}">${starscape()}<div class="greeting"><div class="eyebrow"><i></i>${dstr(today,{weekday:'long',day:'numeric',month:'long'})}</div><h1>${welcome}${preferences.name?',<br><em>'+esc(preferences.name)+'</em>':''}</h1>
+ const scienceToday=duration(logs.filter(isScienceTime),at(today),now);
+ const live=[...timers,...agenda.filter(e=>(e.work||e.science)&&!e.allDay&&e.start<=now&&now<e.end&&logs.some(l=>l.id===e.id))];
+ return live.map(l=>`<div class="line tracking"><div><b>● ${esc(l.title||T(nav.work))}</b> · <span data-tick="${l.start}"></span></div>${l.kind==='timer'?stopButton(l):l.science?go('science',nav.science,'small'):go('work',nav.work,'small')}</div>`).join('')+`<div class="hero ${night?'night':''}">${starscape()}<div class="greeting"><div class="eyebrow"><i></i>${dstr(today,{weekday:'long',day:'numeric',month:'long'})}</div><h1>${welcome}${preferences.name?',<br><em>'+esc(preferences.name)+'</em>':''}</h1>
  <div class="actions">${btn('new','Новая задача|New task','task','light','add')}${btn('sky',T({auto:'Авто|Auto',day:'День|Day',night:'Ночь|Night'}[sky]),'','glass',night?'moon':'sun','Сменить небо|Change sky')}</div></div>${dial(items)}</div>
  <div class="tiles">${tile('work',dur(workHours()),live?.cat&&live.cat!=='work'?T('Личный таймер|Personal timer'):live?.title||T('За сегодня|Today'),workHours(),8*36e5)}
- ${tile('science',projects.length+' '+T('· проекты|· projects'),projects[0]?.title||T('Диссертация и статьи|Thesis and papers'),projects.filter(p=>p.stage==='published').length,projects.length)}
+ ${tile('science',dur(scienceToday),projects.length+' '+T('· проекты|· projects'),scienceToday,areaGoal(get('limits')||{},'science')*min/7)}
  ${tile('health',act?amount(act)+' '+T(units[act.unit]):'0',label(act),act?amount(act):0,act?.target)}
  ${tile('library',book?.title||T('Мои книги|My books'),book?mediaMeta(book):T('Добавить книгу|Add book'),bookPercent(book)??book?.pos,bookPercent(book)==null?book?.total:100)}
  ${tile('cinema',film?.title||T('Моя коллекция|My collection'),film?mediaMeta(film):T('Добавить фильм|Add film'),film?.pos,film?.total)}</div>`+
@@ -277,46 +294,44 @@ function timeReport(){
  const [first,last]=bounds(anchor||today,period);
  const from=period==='all'?Math.min(now,...logs.map(l=>l.start)):at(first);
  const to=period==='all'?now:Math.min(now,at(shift(last,1)));
- const portions=allocate(logs,from,to),total=[...portions.values()].reduce((a,b)=>a+b,0);
+ const heading=period==='all'?T(periods.all):period==='day'?dstr(first,{day:'numeric',month:'long',year:'numeric'}):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const bins=new Map();
+ function bucket(day){
+  const k=day.slice(0,period==='year'?7:period==='all'?4:10);
+  if(!bins.has(k))bins.set(k,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?k:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),work:0,science:0,life:0,sleep:0});
+  return bins.get(k);
+ }
+ if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
+ // The chart and the summary use exactly the same shares of concurrent time.
+ const research=new Set(categories.filter(c=>categoryArea(c)==='science').map(c=>c.id));
+ const portions=allocate(logs,from,to,(cat,t,end,count)=>{
+  const which=research.has(cat)?'science':['work','sleep'].includes(cat)?cat:'life';
+  while(t<end){
+   const d=date(t),next=Math.min(end,period==='all'?at((+d.slice(0,4)+1)+'-01-01'):at(shift(d,1)));
+   if(!(next>t))break;
+   bucket(d)[which]+=(next-t)/3600000/count;
+   t=next;
+  }
+ });
+ const total=[...portions.values()].reduce((a,b)=>a+b,0);
  const parts=[...portions].filter(([,n])=>n>0).map(([id,value],i)=>{
   const j=categories.findIndex(c=>c.id===id);
   return {id,value,name:label(find(id))||T('Прочее|Other'),color:colorWheel[j]||'hsl('+(j<0?i:j)*137%360+',45%,48%)'};
  }).sort((a,b)=>sleepLast(a,b)||b.value-a.value);
- const work=portions.get('work')||0,sleep=portions.get('sleep')||0,life=Math.max(0,total-work-sleep);
- const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
- const bins=new Map();
- function bucket(day){
-  const k=day.slice(0,period==='year'?7:period==='all'?4:10);
-  if(!bins.has(k))bins.set(k,{label:period==='year'?dstr(day,{month:'short'}):period==='all'?k:period==='week'?dstr(day,{weekday:'short'}):String(+day.slice(-2)),work:0,life:0,sleep:0});
-  return bins.get(k);
- }
- if(period!=='all')for(let d=first;d<=last;d=shift(d,1))bucket(d);
- // Split disjoint intervals at calendar boundaries for the chart.
- for(const [which,spans] of [['allTime',logs],['total',logs.filter(l=>l.cat!=='sleep')],['work',logs.filter(l=>l.cat==='work')]]){
-  for(const s of Engine.merge(spans,from,to)){
-   let t=s.start;
-   while(t<s.end){
-    const d=date(t),b=bucket(d),next=Math.min(s.end,period==='all'?at((+d.slice(0,4)+1)+'-01-01'):at(shift(d,1)));
-    if(!(next>t))break;
-    const h=(next-t)/3600000;
-    if(which==='work'){b.work+=h;b.life-=h}else if(which==='allTime')b.sleep+=h;else{b.life+=h;b.sleep-=h}
-    t=next;
-   }
-  }
- }
- const series=[...bins].sort(([a],[b])=>a.localeCompare(b)).map(([,b])=>({...b,work:+b.work.toFixed(2),life:+Math.max(0,b.life).toFixed(2),sleep:+Math.max(0,b.sleep).toFixed(2)}));
- return {parts,first,heading,total,life,work,sleep,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],['Личное|Personal',dur(life)],['Сон|Sleep',dur(sleep)]]};
+ const work=portions.get('work')||0,science=[...research].reduce((n,k)=>n+(portions.get(k)||0),0),sleep=portions.get('sleep')||0,life=Math.max(0,total-work-science-sleep);
+ const series=[...bins].sort(([a],[b])=>a.localeCompare(b)).map(([,b])=>({...b,work:+b.work.toFixed(2),science:+b.science.toFixed(2),life:+Math.max(0,b.life).toFixed(2),sleep:+Math.max(0,b.sleep).toFixed(2)}));
+ return {parts,first,heading,total,life,work,science,sleep,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],[nav.science,dur(science)],['Личное|Personal',dur(life)],['Сон|Sleep',dur(sleep)]]};
 }
 function timeStats(){
  const r=timeReport(),d=anchor||today;
  const years=[...new Set([d,today,...logs.flatMap(l=>[date(l.start),date(l.end)]),...seq(8).map(i=>String(+today.slice(0,4)-i))].map(s=>s.slice(0,4)))].sort().reverse();
- const pick=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries(years.map(y=>[y,y]))):input('statsDate',period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ const pick=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries(years.map(y=>[y,y]))):input('statsDate',period==='day'?'Дата|Date':period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
  let offset=0;
  const slices=r.parts.map(p=>{const start=offset;offset+=100*p.value/r.total;return p.color+' '+start+'% '+offset+'%'}).join(',');
  const pie=r.total?`<div class="timePie"><div class="wheel" role="img" aria-label="${esc(T('Распределение времени|Time by category'))}" style="background:conic-gradient(${slices})"><div><small>${T('Всего|Total')}</small><strong>${dur(r.total)}</strong></div></div><div>${r.parts.map(p=>row('<i class="swatch" style="background:'+p.color+'"></i>'+esc(p.name),dur(p.value)+chip(pct(p.value,r.total)+'%'))).join('')}</div></div>`:empty('За выбранный период время не записано.|No time tracked in this period.');
- return card('<div class="line page">'+tabs(periods,period,'period')+pick+'</div>')+
+ return card('<div class="line page">'+tabs(periods,period,'period')+(period==='day'&&anchor&&anchor!==today?btn('reportToday',nav.today,'','small'):'')+pick+'</div>')+
  '<div class="report"><div class="banner line"><div><small>DAYLINE &nbsp; / &nbsp; '+T('ВРЕМЯ|TIME')+'</small><h2>'+T('Статистика · |Statistics · ')+esc(r.heading)+'</h2></div>'+btn('timePNG','Карточка итогов (PNG)|Summary (PNG)','','gold')+'</div><div class="reportBody"><div class="numbers timeNums">'+r.kpis.map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+v+'</b></div>').join('')+'</div>'+
- title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['life','Личное|Personal','#278766'],['sleep',catBase.sleep,'#8174c7']])+'</div><p>'+T('Учитывается только записанное время. При пересечениях сначала учитывается работа, затем другие занятия и в последнюю очередь сон. Сон не входит в личное время и баланс.|Only tracked time counts. Overlaps prioritize work, then other activities, then sleep. Sleep is excluded from personal time and balance.')+'</p></div></div>';
+ title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['science',nav.science,areaColors.science],['life','Личное|Personal','#278766'],['sleep',catBase.sleep,'#8174c7']])+'</div><p>'+T('Учитывается только записанное время. При пересечениях сначала учитывается работа, затем другие занятия и в последнюю очередь сон. Сон не входит в личное время и баланс.|Only tracked time counts. Overlaps prioritize work, then other activities, then sleep. Sleep is excluded from personal time and balance.')+'</p></div></div>';
 }
 async function timePNG(){
  const r=timeReport(),canvas=document.createElement('canvas'),filename='Dayline-Time-'+period+'-'+(period==='all'?'all':r.first)+'.png';
@@ -328,7 +343,7 @@ async function timePNG(){
  c.fillStyle='#ffde88';c.beginPath();
  for(let i=0;i<8;i++){const a=i*Math.PI/4,b=i%2?4:19;c.lineTo(78+b*Math.cos(a),53+b*Math.sin(a))}c.closePath();c.fill();
  write('DAYLINE     /     '+T('ВРЕМЯ|TIME'),112,62,28,'#ffde88','Arial');write(T('Итоги · |Recap · ')+r.heading,64,137,56,'white');
- r.kpis.forEach(([k,v],i)=>{const a=60+335*i;paint(a,232,311,150,'#efede7');write(T(k),a+22,278,25,'#405472','Arial',265);write(v,a+22,345,40,'#142944','Georgia',268)});
+ r.kpis.forEach(([k,v],i)=>{const a=60+267*i;paint(a,232,248,150,'#efede7');write(T(k),a+18,278,24,'#405472','Arial',210);write(v,a+18,345,37,'#142944','Georgia',212)});
  let angle=-Math.PI/2;
  function sector(end,color){c.beginPath();c.moveTo(330,691);c.arc(330,691,237,angle,end);c.closePath();c.fillStyle=color;c.fill();angle=end}
  if(!r.total)sector(angle+Math.PI*2,'#eee9df');
@@ -350,7 +365,7 @@ function timePage(){
  return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
  pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(work?'':'<small>'+T('Запускайте разные категории одновременно. У каждого таймера своя кнопка остановки.|Run different categories together. Each timer has its own stop button.')+'</small>')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
  (work?go('settings','Правила учёта|Tracking rules'):categories.map(c=>{
-  const meta=c.id==='work'?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
+  const meta=['work','science'].includes(c.id)?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
   const activeTimer=timers.find(l=>l.cat===c.id);
   const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+edit(c);
   const mount=c.id==='road'&&!classic?(activeTimer?findMount(activeTimer.ride):get('gear')?.mountSince?activeMount(heroData()):null):null;
@@ -367,9 +382,17 @@ const amount=(r,d=today)=>get('h_'+r.id+'_'+d)?.value||0;
 function titlePlain(s,r=''){return `<div class="line heading"><h2>${esc(s)}</h2>${r}</div>`}
 const stages={draft:'Пишу|Drafting',sent:'Отправлена|Submitted',review:'На рецензии|In review',revision:'Доработка|Revision',published:'Опубликовано|Published',defended:'Защищена|Defended'};
 const types={thesis:'Диссертация|Thesis',paper:'Статья|Paper'};
+function isScienceTime(l){return categoryArea(categories.find(c=>c.id===l.cat)||{})==='science'}
 function sciencePage(){
+ const live=timers.find(t=>t.cat==='science');
+ const from=at(bounds(today,range)[0]);
+ const time=duration(logs.filter(isScienceTime),from,now);
+ const controls=live?stopButton(live):get('science')?.archived?btn('archive','Вернуть таймер|Restore timer','science'):btn('run','Начать|Start','science','gold','play');
+ const summary=card(title('Научный фокус|Research focus',controls)+tabs({day:periods.day,week:periods.week,month:periods.month},range,'range')+
+ row(item(T(nav.science),live?.title||T('Статьи и диссертация · отдельно от работы|Papers and theses · separate from work')), '<strong>'+dur(time)+'</strong>'));
+
  const list=projects.filter(r=>!filter||filter==='all'||r.type===filter);
- return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',btn('new','Исследование|Research project','project','gold','add'))+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
+ return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',btn('new','Исследование|Research project','project','gold','add'))+summary+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
  `<div class="pair">${list.map(r=>{
  const linked=tasks.filter(t=>t.project===r.id),done=linked.filter(t=>t.status==='done').length;
  return card(chip(T(types[r.type]))+chip(T(stages[r.stage]),'ok')+titlePlain(r.title,edit(r))+
@@ -431,41 +454,111 @@ function readingSessions(){
   return {...p,converted:true,fromPercent:from,[key]:Math.max(0,atPercent(total,p.percent)-atPercent(total,from))};
  });
 }
-function percentField(r,session=false){
- const current=bookPercent(r);
- return input('percent','Текущая позиция, % · необязательно|Current position, % · optional',session?'':r.percent??'','number','min="0" max="100" step="0.01" placeholder="'+(current??'0–100')+'"')+
- '<small>'+T('Укажите процент с устройства. Если известен объём, Dayline пересчитает позицию и запишет только прибавку. Например, 10% от 500 страниц – 50 страниц.|Enter the percentage shown by your device. With a known length, Dayline calculates the position and logs only the increase. For example, 10% of 500 pages is 50 pages.')+
- (session?' '+T('Если вы указали страницы или минуты вручную, в статистику войдут они.|Manual pages or minutes override the estimate for this session.'):'')+'</small><strong id="percentPreview" aria-live="polite"></strong>';
+function durationFields(prefix,n){
+ return pair(input(prefix+'Hours','Часы|Hours',n?Math.floor(n/60):'','number','min="0" max="16666" step="1" placeholder="0"'),
+ input(prefix+'Minutes','Минуты|Minutes',n?n%60:'','number','min="0" max="59" step="1" placeholder="00"'));
+}
+function bookFields(b,session=false){
+ const audio=b.format==='audio',mixed=b.format==='both',key=bookUnit(b).key;
+ const mode=b.percent!=null?'percent':key;
+ const group=(id,html)=>'<div data-position="'+id+'">'+html+'</div>';
+ return '<section class="bookPosition">'+(session?'':group('textLength',bookAmount('total','Всего страниц|Total pages',audio?0:b.total))+
+ group('audioLength','<strong>'+T('Длительность аудиокниги|Audiobook length')+'</strong>'+durationFields('length',audio?b.total:mixed?b.audioTotal:0)))+
+ (b.id?'<small>'+T('Сохранено · |Saved · ')+esc(mediaMeta(b))+'</small>':'')+
+ select('positionMode','Где вы остановились?|Current position',mode,{pages:'Страница|Page',minutes:'Время с начала аудиокниги|Elapsed audio time',percent:'Процент|Percentage'})+
+ group('pages',bookAmount('pageAt','Текущая страница|Current page'))+
+ group('minutes',durationFields('position'))+
+ group('percent',input('percent','Текущая позиция, %|Current position, %','','number','min="0" max="100" step="0.01" placeholder="42.5"'))+
+ '<small>'+T('Введите показание с устройства. В статистику попадёт только разница с прошлой отметкой.|Enter the position on your device. Only the change since your last entry counts.')+'</small><strong id="percentPreview" aria-live="polite"></strong></section>';
+}
+const asMinutes=(v,key)=>(v[key+'Hours']||0)*60+(v[key+'Minutes']||0);
+function withLength(b,v){
+ if(!('format' in v))return {...b};
+ const format=v.format,status=v.status;
+ return {...b,format,status,total:format==='audio'?asMinutes(v,'length'):v.total||0,audioTotal:format==='both'?asMinutes(v,'length'):0};
+}
+const positionInputs=['positionMode','positionHours','positionMinutes','pageAt','lengthHours','lengthMinutes'];
+function positionChange(old,book,v,session){
+ const mode=v.positionMode,percent=mode==='percent';
+ const raw=mode==='pages'?v.pageAt:percent?v.percent:
+  [v.positionHours,v.positionMinutes].some(Number.isFinite)?asMinutes(v,'position'):NaN;
+ const complete=!session&&['finished','heard'].includes(book.status);
+ const before=bookUnit(old),previous=bookPercent(old),saved=bookPosition(old);
+ const b={...book};
+ if(b.format==='audio'&&['reading','finished'].includes(b.status))b.status=complete?'heard':'listening';
+ if(b.format!=='both'&&b.format!=='audio'&&['listening','heard'].includes(b.status))b.status=complete?'finished':'reading';
+ if(b.format==='both'&&Number.isFinite(raw)&&!percent&&!complete)b.status=mode==='minutes'?'listening':'reading';
+ const {key,total}=bookUnit(b),switched=key!==before.key;
+ const start=switched||old.percent!=null?atPercent(total,previous||0):saved;
+ const value=complete&&(total||previous!=null||percent&&Number.isFinite(raw))?100:raw;
+ const byPercent=percent||complete&&value===100&&!!(total||previous!=null);
+ if(!Number.isFinite(value)){
+  if(session)return {error:'Укажите текущую позицию.|Enter your current position.'};
+  if(switched&&saved&&previous==null)return {error:'Сначала укажите объём исходного формата.|Set the original length before switching formats.'};
+  if(switched&&previous!=null)b.percent=previous;
+  b.pos=start;
+  if(total&&start>total)return {error:'Объём меньше сохранённой позиции.|Length is below the saved position.'};
+  return {book:b};
+ }
+ const pos=byPercent?atPercent(total,value):value;
+ if(value<0||byPercent&&value>100||total&&pos>total)return {error:'Проверьте позицию и общий объём книги.|Check the position and book length.'};
+ if((switched&&saved&&previous==null)||(byPercent&&saved&&!total&&previous==null)||(!byPercent&&previous>0&&(switched||old.percent!=null)&&!total)){
+  return {error:'Для смены единиц укажите объём книги в карточке.|Set the book length before switching units.'};
+ }
+ const from=switched||old.percent!=null?previous||0:total?saved*100/total:0;
+ const diff=pos-start;
+ if(byPercent?value<from&&(old.percent!=null||!total||diff!==0):diff<0)return {error:'Позиция меньше сохранённой. Если последняя отметка ошибочна, удалите её в истории чтения.|Earlier position. Delete the last entry in Reading history to correct it.'};
+ const same=byPercent?value===from||total&&diff===0&&old.percent==null&&saved>0:!diff;
+ if(same&&session)return {error:'Эта позиция уже учтена.|This position is already recorded.'};
+ b.pos=pos;
+ if(byPercent){b.percent=value;b.furthest=value}
+ else{delete b.percent;delete b.furthest}
+ if(!complete&&b.status==='planned'&&value>0)b.status=key==='minutes'?'listening':'reading';
+ if(same||complete&&['finished','heard'].includes(old.status)&&!Number.isFinite(raw))return {book:b};
+ const day=complete?b.finished||today:session?v.day:today;
+ if(!day||day>today||all('progress').some(p=>p.book===b.id&&p.day>day))return {error:'Выберите дату от последней отметки до сегодняшнего дня.|Choose a date between your last entry and today.'};
+ const p={kind:'progress',book:b.id,day,unitKey:key,pages:0,minutes:0,[key]:Math.max(0,diff),
+  previousPosition:{status:old.status||'planned',pos:saved,percent:old.percent??null,furthest:old.furthest??null,began:old.began||'',finished:old.finished||''}};
+ if(byPercent)Object.assign(p,{converted:true,fromPercent:from,percent:value});
+ if(!complete)b.began=b.began||day;
+ return {book:b,entry:p};
 }
 function bindBookPreview(form,r){
  const session=r.kind==='progress',b=session?get(r.book):r;
  if(b?.kind!=='book'||!form.elements?.namedItem)return;
  const el=k=>form.elements.namedItem(k);
  const preview=()=>{
-  const current=session?b:{...b,format:el('format').value,status:el('status').value,total:el('total').valueAsNumber,audioTotal:el('audioTotal').valueAsNumber};
-  const {total,unit}=bookUnit(current),percent=el('percent').valueAsNumber;
+  const format=el('format')?.value||b.format||'paper',mode=el('positionMode');
+  for(const opt of mode.options){
+   opt.hidden=opt.disabled=opt.value==='pages'&&format==='audio'||opt.value==='minutes'&&!['both','audio'].includes(format);
+  }
+  if(!mode.value||mode.selectedOptions[0]?.disabled)mode.value=format==='audio'?'minutes':'pages';
+  for(const group of form.querySelectorAll('[data-position]')){
+   const id=group.dataset.position;
+   group.hidden=id==='textLength'?format==='audio':id==='audioLength'?!['audio','both'].includes(format):mode.value!==id;
+   for(const input of group.querySelectorAll('input'))input.disabled=group.hidden;
+  }
+  const v={};
+  for(const name of [...positionInputs,'percent','format','status','total','day','finished']){
+   const x=el(name);
+   if(x&&!x.disabled)v[name]=x.type==='number'?x.valueAsNumber:x.value;
+  }
   const output=form.querySelector('#percentPreview');
   output.textContent='';
-  if(!Number.isFinite(percent)||percent<0||percent>100)return;
-  if(!total){output.textContent=T('Пока сохранится только процент. Добавьте объём в карточке книги для пересчёта.|Only the percentage is available. Add the length in the book details to convert it.');return}
-  const pos=atPercent(total,percent);
-  output.textContent=percent+'% · '+pos+' / '+total+' '+unit;
-  if(session&&!el('pages').valueAsNumber&&!el('minutes').valueAsNumber){
-   const log=asPercentSession(b,{percent});
-   output.textContent+=' · '+T('за сеанс +|session +')+log[log.unitKey]+' '+unit;
-  }
+  if(![v.percent,v.pageAt,v.positionHours,v.positionMinutes].some(Number.isFinite)&&!['finished','heard'].includes(v.status))return;
+  const {error,entry:p}=positionChange(b,withLength({...b,finished:v.finished},v),v,session);
+  if(error){output.textContent=T(error);return}
+  if(!p)return;
+  output.textContent=T('В статистику · +|To record · +')+(p.pages?p.pages+T(' стр.| pp.'):p.minutes?dur(p.minutes*min):
+   +(p.percent-p.fromPercent).toFixed(2)+T(' п. п. · для пересчёта укажите объём| pp · add length to convert'));
  };
- form.addEventListener('input',e=>{
-  if(!session&&e.target.name==='pos')el('percent').value='';
-  preview();
- });
- preview();
+ form.addEventListener('input',preview);form.addEventListener('change',preview);preview();
 }
 function mediaMeta(r){
  const percent=bookPercent(r);
  if(r.kind==='book'){
   const {total,unit}=bookUnit(r),pos=bookPosition(r);
-  return [percent==null?'':percent+'%',!total&&percent!=null?'':pos+' / '+(total||'…')+' '+unit].filter(Boolean).join(' · ');
+  return [percent==null?'':percent+'%',!total&&percent!=null?'':bookUnit(r).key==='minutes'?dur(pos*min)+' / '+(total?dur(total*min):'…'):pos+' / '+(total||'…')+' '+unit].filter(Boolean).join(' · ');
  }
  return [r.type==='series'?T('Сезон |Season ')+r.season:'',r.pos+' / '+(r.total||'…')+' '+measure(r)].filter(Boolean).join(' · ');
 }
@@ -492,12 +585,13 @@ function direction(b){
  if(/учеб|пособи|методик|textbook|educat|didacti/.test(s))return 'study';
  return 'other';
 }
-const timerFocus={auto:'Автоматически|Automatic',languages:'Языки|Languages',english:tongues.en,french:tongues.fr,programming:'Программирование|Programming',work:nav.work,rest:'Отдых|Rest',none:'Без специализации|No specialisation'};
+const timerFocus={auto:'Автоматически|Automatic',languages:'Языки|Languages',english:tongues.en,french:tongues.fr,programming:'Программирование|Programming',work:nav.work,science:nav.science,rest:'Отдых|Rest',none:'Без специализации|No specialisation'};
 function focusOf(l){
  if(l.cat==='sleep')return 'none';
- if(l.cat==='work')return 'work';
+ if(l.cat==='science'||l.cat==='work')return byProject(l).cat;
  const c=categories.find(c=>c.id===l.cat);
  if(!c)return 'none';
+ if(legacyResearch(c))return 'science';
  if(c.talentArea!=='auto'&&Object.hasOwn(timerFocus,c.talentArea))return c.talentArea;
  const name=(c.title||'').trim();
  if(c.id==='python'||/^(python|programming|coding|программирование|javascript|java|c\+\+|sql)$/i.test(name))return 'programming';
@@ -505,7 +599,7 @@ function focusOf(l){
  if(lang==='en'||lang==='fr')return lang==='en'?'english':'french';
  if(c.id==='languages'||/язык|languages?/i.test(name))return 'languages';
  const area=categoryArea(c);
- return ['work','rest'].includes(area)?area:'none';
+ return ['work','science','rest'].includes(area)?area:'none';
 }
 const bindings={en:['#812c45','#552035','#942c38','#6e2130','#682038'],ru:['#24634c','#154537','#317660','#185634','#255044'],fr:['#295991','#18385d','#386dbc','#23487d','#323e76'],other:['#633c70','#40294e','#7c4c89','#503869','#584060']};
 function libraryShelf(){
@@ -538,7 +632,7 @@ function mediaPage(){
  (all('quote').filter(q=>[q.title,q.notes,get(q.book)?.title,get(q.book)?.author].join(' ').toLowerCase().includes(search.toLowerCase())).map(q=>row(`<blockquote>${esc(q.title)}</blockquote>`+item(get(q.book)?.title||'',q.notes),edit(q))).join('')||empty('Цитат пока нет|No quotes yet')));
  if(b&&sub==='shelf')return top+libraryShelf();
  if(sub==='stats')return top+statistics();
- return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(bookPercent(r)??r.pos,bookPercent(r)==null?r.total:100)}<div class="actions">${btn('bump',r.percent!=null?'+ 1%':r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress','Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
+ return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(bookPercent(r)??r.pos,bookPercent(r)==null?r.total:100)}<div class="actions">${b?'':btn('bump',r.percent!=null?'+ 1%':r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress',b?'Указать позицию|Update position':'Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
  ${card(title('Цель на год|Yearly goal',btn('go','','settings','quiet','settings','Изменить|Edit'))+`<h2>${finished.length} / ${target}</h2>`+bar(finished.length,target))}</div>`+
  `<div class="line page">${searchBar()}${btn('list',listMode?'Карточки|Cards':'Список|List')}</div>`+tabs({all:'Все|All',...(b?{}:movies),...states},filter||'all','filter')+
  `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,r.tags].filter(Boolean).join(' · '))}</small>${b?'<small>'+esc(mediaMeta(r))+'</small>'+bar(bookPercent(r)??0,100):''}<div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
@@ -574,12 +668,12 @@ function fields(r){
  switch(k){
  case 'quest':return questFields(r,t,due);
  case 'prefs':return input('name','Как к вам обращаться?|Display name',r.name,'text','maxlength="30"')+pair(input('from','Начало дня|Start of day',r.from||'09:00','time','required'),input('to','Конец дня|End of day',r.to||'18:00','time','required'))+
- check('rest','Не планировать по воскресеньям|Keep Sundays free',r.rest)+check('auto','Учитывать события в разделе «Работа»|Count calendar work events',r.auto!==false)+check('taskAuto','Запускать рабочий таймер для статуса «В работе»|Start Work for tasks in progress',r.taskAuto!==false)+pair(num('bookTarget','Книг за год|Books per year',r.bookTarget||24,1),num('filmTarget','Фильмов и сериалов|Films and series',r.filmTarget||24,1));
+ check('rest','Не планировать по воскресеньям|Keep Sundays free',r.rest)+check('auto','Учитывать события работы и науки|Track work and research events',r.auto!==false)+check('taskAuto','Запускать «Науку» для статей и диссертации, «Работу» для остальных задач|Start Research for papers and theses, Work for other tasks',r.taskAuto!==false)+pair(num('bookTarget','Книг за год|Books per year',r.bookTarget||24,1),num('filmTarget','Фильмов и сериалов|Films and series',r.filmTarget||24,1));
  case 'task':return t+pair(select('status','Статус|Status',r.status,statuses),select('project','Проект или исследование|Project or research',r.project,options(all('project'),true),false))+area('checklist','Подзадачи · по одной на строке|Subtasks · one per line',(r.steps||[]).map(s=>s.title).join('\n'))+pair(input('begin','Начать|Start',r.begin||today,'date','required'),due)+pair(input('estimate','Оценка, мин · необязательно|Estimate in minutes · optional',r.estimate||'','number','min="1" max="1000000" step="1" placeholder="–"'),input('chunk','Максимум в день, мин|Daily limit in minutes',r.chunk||'','number','min="1" step="1" placeholder="–"'))+'<small>'+T('Без оценки задача появится в списке на дату начала без назначения времени. Фактическое время можно внести после выполнения.|Leave the estimate blank to list this task on its start date without a time slot. Log actual time afterwards.')+'</small>'+pair(num('buffer','Запас полных дней|Full buffer days',r.buffer??1,0,180),num('spent','Уже сделано, мин|Completed minutes',r.spent||0))+check('star','Важная задача|Priority',r.star)+notes;
  case 'event': case 'log':{
  const a=r.start||(k==='log'?Date.now()-60*min:at(page==='calendar'?cal:today,hm(Date.now()))),b=r.end||a+60*min;
  const stamp=v=>date(v)+'T'+hm(v);
- return t+(r.cat==='sleep'?'<small>'+T('Укажите даты и время засыпания и пробуждения. Можно выбрать разные даты.|Enter the dates and times of falling asleep and waking up. Dates may differ.')+'</small>':'')+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?check('work','Рабочее событие|Work event',r.work):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
+ return t+(r.cat==='sleep'?'<small>'+T('Укажите даты и время засыпания и пробуждения. Можно выбрать разные даты.|Enter the dates and times of falling asleep and waking up. Dates may differ.')+'</small>':'')+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?select('eventFocus','Учёт времени|Time tracking',r.science?'science':r.work?'work':'none',{none:'Не учитывать|Do not track',work:nav.work,science:nav.science}):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
  case 'project':return projectFields(r,t,due);
  case 'goal':return t+due+area('checklist','Подзадачи · по одной на строке. Если они есть, прогресс считается автоматически.|One subtask per line. A checklist replaces numeric progress.',(r.steps||[]).map(s=>s.title).join('\n'))+pair(num('pos','Готово|Done',r.pos),num('total','Цель|Target',r.total||10,1))+notes;
  case 'note':return t+pair(day,select('mood','Настроение|Mood',r.mood,moods))+journalFields(r)+notes;
@@ -597,6 +691,7 @@ function fields(r){
  case 'drink':return day+num('ml',T(drinks[r.type]||'Объём|Amount')+T(' · мл| · ml'),r.ml||250,1,5000);
  case 'fitGoal':return day+num('target','Новая цель|New goal',r.target,0.1,100000,.1);
  case 'category':
+  if(r.id==='science')return empty('Статьи и диссертация учитываются отдельно от работы.|Papers and theses are tracked separately from work.');
   if(r.id==='work')return empty('Работа всегда входит в одноимённую сферу. Название зависит от языка интерфейса.|Work is always in the Work area. Its name follows the interface language.');
   return t+select('talentArea','Направление для талантов|Talent focus',r.talentArea||'auto',timerFocus)+select('balanceGroup','Сфера баланса|Balance area',r.id?categoryArea(r):'',{'':'Выберите сферу…|Choose an area…',...areaChoices},true,true)+
    '<small>'+T('Сфера и направление применяются и к прошлым записям этого таймера.|The area and talent focus also apply to past entries for this timer.')+'</small>';
@@ -606,14 +701,14 @@ function fields(r){
  const b=k==='book';
  return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
  pair(b?input('series','Серия книг|Book series',r.series):'<div id="seasonFields" '+(r.type==='series'?'':'hidden')+'>'+num('season','Сезон|Season',r.season||1,1)+'</div>',input('tags','Теги|Tags',r.tags))+
- input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?select('direction','Направление книги|Book category',r.direction||'auto',bookDirections):'')+(b?bookAmount('audioTotal','Для смешанного формата · всего минут аудио|Mixed format · audio length in minutes',r.audioTotal||0):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+pair((b?bookAmount:num)('pos',b?'Страниц или минут|Pages or minutes':'Последняя серия / минута|Last episode or minute',r.pos),(b?bookAmount:num)('total',b?'Объём, стр. или мин|Total pages or minutes':'Всего серий / минут|Total episodes or minutes',r.total))+(b?percentField(r):'')+
+ input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?select('direction','Направление книги|Book category',r.direction||'auto',bookDirections):'')+(b?bookFields(r):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+(b?'':pair(num('pos','Последняя серия / минута|Last episode or minute',r.pos),num('total','Всего серий / минут|Total episodes or minutes',r.total)))+
  pair(input('began','Начало|Started',r.began,'date'),input('finished','Завершено|Completed',r.finished,'date'))+
  `<label>${T('Моя оценка|My rating')}<div class="actions">${stars(r.rating||0)}<input type="range" min="0" max="5" step=".5" value="${r.rating||0}" name="rating"><output>${r.rating||0}</output></div></label>`+
  area('review','Мой отзыв · по желанию|Review · optional',r.review)+linkField+
  `<label>${T('Обложка или постер|Cover or poster')}<input type="file" accept="image/jpeg,image/png,image/webp" id="cover"></label>`+
  (r.cover?check('clearCover','Убрать обложку|Remove cover',false):'')}
  case 'quote':return select('book','Книга|Book',r.book,options(books),false)+area('title','Цитата|Quote',r.title)+input('notes','Страница или глава|Page or chapter',r.notes);
- case 'progress':return day+(get(r.book)?.kind==='book'?pair(bookAmount('pages','Прочитано страниц|Pages read'),bookAmount('minutes','Прослушано минут|Minutes listened'))+percentField(get(r.book),true):get(r.book)?.type==='series'?pair(num('pages','Просмотрено серий|Episodes watched',1,1),num('minutes','Минут за сеанс · 0 для расчёта по длине серии|Session minutes · 0 to use episode length',0))+ '<small>'+T('Длина серии, мин · |Episode length, min · ')+(get(r.book)?.episodeMinutes||'–')+'</small>':num('pages','Просмотрено минут|Minutes watched',10,1));
+ case 'progress':return day+(get(r.book)?.kind==='book'?bookFields(get(r.book),true):get(r.book)?.type==='series'?pair(num('pages','Просмотрено серий|Episodes watched',1,1),num('minutes','Минут за сеанс · 0 для расчёта по длине серии|Session minutes · 0 to use episode length',0))+ '<small>'+T('Длина серии, мин · |Episode length, min · ')+(get(r.book)?.episodeMinutes||'–')+'</small>':num('pages','Просмотрено минут|Minutes watched',10,1));
  }
 }
 
@@ -634,12 +729,15 @@ function filmFields(type){
  }
 }
 function openForm(r){
- if(r.kind==='category'&&r.id==='work')r={...r,title:T(nav.work)};
+ if(r.kind==='log')r=byProject(r);
+ if(r.kind==='category'&&r.id&&legacyResearch(r))r={...r,balanceGroup:'science',talentArea:'science'};
+ if(r.kind==='category'&&['work','science'].includes(r.id))r={...r,title:T(nav[r.id])};
  if(r.kind==='book')r={...r,pos:bookPosition(r)};
  if(r.kind==='book'&&r.originalDates&&!r.finished&&['heard','finished'].includes(r.status))r={...r,...originalDates(r.originalDates)};
  if(r.kind==='apple'){
-  show('Apple Calendar',item(r.title,dstr(r.start)+' · '+hm(r.start)+' – '+hm(r.end))+'<p>'+T('Изменить время можно в Календаре Apple.|Edit the time in Apple Calendar.')+'</p>'+(r.allDay?'':btn('exception',r.work?'Исключить из работы|Exclude from Work':'Считать рабочим|Count in Work',r.id)));return
+  show('Apple Calendar',item(r.title,dstr(r.start)+' · '+hm(r.start)+' – '+hm(r.end))+'<p>'+T('Изменить время можно в Календаре Apple.|Edit the time in Apple Calendar.')+'</p>'+(r.allDay?'':btn('exception',r.work?'Исключить из работы|Exclude from Work':'Считать рабочим|Count in Work',r.id)+btn('scienceEvent',r.science?'Исключить из науки|Exclude from Research':'Отнести к науке|Count in Research',r.id)));return
  }
+ const savedBook=r.kind==='progress'?JSON.stringify(get(r.book)):null;
  const openedPeriod=periodKey(r.cadence),exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
  show(kinds[k]||({drivePrefs:'Google Drive',fitGoal:'Цель|Target'})[k],`<form id="edit">${fields(r)}<div class="line footer"><div>${exists&&!['prefs','healthlog','exercise','cups','limits','drivePrefs'].includes(k)?btn(k==='category'?'archive':'delete','Удалить|Delete',r.id,'danger'):''}</div><button class="primary">${T('Сохранить|Save')}</button></div><small role="alert"></small></form>`);
  const form=$('#edit');
@@ -654,11 +752,26 @@ function openForm(r){
  let o={...r,id:r.id||id(),updated:Date.now()},more=[];
  for(const el of form.elements)if(!el.disabled&&el.name&&(el.type!=='radio'||el.checked))o[el.name]=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?el.valueAsNumber:el.value.trim();
  if('title'in o&&!o.title&&o.id!=='work')return warn('Введите название или текст.|Enter a title or text.');
- if(['progress','book'].includes(k)){
+ const absolute=(k==='book'||k==='progress')&&!!o.positionMode;
+ if(k==='progress'&&savedBook!==JSON.stringify(get(r.book)))return warn('Позиция изменилась. Откройте книгу заново.|Position changed. Reopen this book.');
+ if(absolute){
+  const session=k==='progress',old=session?get(o.book):r;
+  const {error,book,entry}=positionChange(old,session?old:withLength({...r,id:o.id,finished:o.finished},o),o,session);
+  if(error)return warn(error);
+  if(session){
+   if(!entry)return warn('Эта позиция уже учтена.|This position is already recorded.');
+   more.push({...book,updated:o.updated});o={...entry,id:o.id,updated:o.updated};
+  }else{
+   for(const key of [...positionInputs,'percent','furthest'])delete o[key];
+   for(const key of ['status','total','audioTotal','pos','percent','furthest'])if(book[key]!=null)o[key]=book[key];
+   if(entry)more.push({...entry,id:id(),updated:o.updated});
+  }
+ }
+ if(!absolute&&['progress','book'].includes(k)){
   if(!Number.isFinite(o.percent))delete o.percent;
   else if(o.percent<0||o.percent>100)return warn('Укажите процент от 0 до 100.|Enter a percentage from 0 to 100.');
  }
- if(k==='book'){
+ if(k==='book'&&!absolute){
   o.pos ||= 0;o.total ||= 0;o.audioTotal ||= 0;
   const previous=bookPercent(r)||0,complete=['finished','heard'].includes(o.status);
   if(complete&&(o.percent!=null||r.percent!=null))o.percent=100;
@@ -679,11 +792,13 @@ function openForm(r){
  if(k==='prefs'&&o.from>=o.to)return warn('Проверьте рабочие часы.|Check working hours.');
  if(k==='log'||k==='event'){
   o.start=+new Date(o.start);o.end=+new Date(o.end);
+  if(k==='event'&&o.eventFocus){o.work=o.eventFocus==='work';o.science=o.eventFocus==='science';delete o.eventFocus}
   if(k==='log')tagTrip(o,r);
   if(!(o.end>o.start)||k==='log'&&o.end>Date.now())return warn('Конец должен быть позже начала. Журнал принимает только прошедшее время.|End must follow start. Logs can only be in the past.');
  }
  if(k==='category'){
-  if(r.id==='work')o.balanceGroup='work';
+  o.focusSchema=1;
+  if(['work','science'].includes(r.id))o.balanceGroup=r.id;
   if(!Object.hasOwn(areaChoices,o.balanceGroup))return warn('Выберите сферу баланса.|Choose a balance area.');
   if(r.id==='work'||(catBase[r.id]&&o.title===T(catBase[r.id]))){delete o.title;o.label=catBase[r.id]}
  }
@@ -761,7 +876,7 @@ function openForm(r){
   if(['finished','heard'].includes(o.status)){o.finished=o.finished||today;const total=k==='book'?bookUnit(o).total:o.total;if(total)o.pos=total}else o.finished='';
   if(['reading','listening','watching'].includes(o.status))o.began=o.began||today;
  }
- if(k==='progress'){
+ if(k==='progress'&&!absolute){
   if(!o.pages&&!o.minutes&&o.percent==null)return warn('Укажите объём.|Enter progress.');
   const media=get(o.book);
   if(!media)return warn('Карточка удалена.|Title no longer available.');
@@ -780,10 +895,10 @@ function openForm(r){
   const tid='due_'+o.id,old=get(tid);
   if(o.due!==r.due)delete o.skipDue;
   if(o.due&&!o.skipDue)more.push(...updateTask({kind:'task',begin:today,buffer:1,status:'open',...old,id:tid,title:o.title,project:o.id,due:o.due,...(['published','defended','complete'].includes(o.stage)&&!old?.steps?.some(s=>!s.done)?{status:'done'}:{})}));
-  else if(old)more.push(...(running?.task===tid?stopRows():[]),remove(old));
+  else if(old)more.push(...stopTask(tid),remove(old));
  }
  if(exists&&baseJSON!==JSON.stringify(find(r.id)))return warn('Запись изменилась на другом устройстве. Откройте её заново.|Record changed on another device. Reopen it.');
- if(k==='task'&&o.status==='doing'&&running&&running.task!==o.id&&!confirm(T('Остановить рабочий таймер и начать задачу?|Stop the current work timer and start this task?')))return;
+ if(k==='task'&&o.status==='doing'&&!allowTaskStart(o))return;
  if(k==='task'&&!o.steps?.length&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
  if(k==='task'&&o.steps?.some(s=>!s.done)&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
  if(k==='task'&&o.due&&o.status!=='done'&&plan([o],agenda,preferences).warnings[o.id])toast('До срока мало времени. Проверьте раздел «Требуют решения».|Time is short. Check At risk.');
@@ -873,14 +988,17 @@ function seed(){
 }
 let focusEnd=0;
 function focusView(){
- show('Фокус|Focus',`<h1 id="focusTime">${clock(Math.max(0,focusEnd-Date.now()))}</h1><div class="actions">${[25,50,0].map(n=>btn('count',n?n+T(' мин| min'):'Сброс|Reset',String(n))).join('')}</div><p>${T('Для учёта времени запустите задачу. Сигнал появится в открытой вкладке.|Start a task to track time. The alert appears in this open tab.')}</p>`);
+ const active=timers.find(t=>t.cat==='science');
+ const research=get('science')?.archived?'':row(item(T(nav.science),active?.title||T('Статьи и диссертация|Papers and theses')),btn('focusScience',active?'Стоп|Stop':'Начать|Start',active?.id||'','small'));
+ show('Фокус|Focus',`<h1 id="focusTime">${clock(Math.max(0,focusEnd-Date.now()))}</h1><div class="actions">${[25,50,0].map(n=>btn('count',n?n+T(' мин| min'):'Сброс|Reset',String(n))).join('')}</div><p>${T('Обратный отсчёт подаёт сигнал в открытой вкладке. Для статистики включите таймер задачи или «Науку» и остановите его после занятия.|The countdown alerts you in this tab. For statistics, start a task or Research and stop it after the session.')}</p>`+research);
 }
 
 // Date ranges and reading statistics. A dated session always wins over a book total.
 let period='month',anchor='',fitDate='',fitSpan='week',fitMetric='value',fitKey='plank',drinkDay='';
-const periods={week:'Неделя|Week',month:'Месяц|Month',year:'Год|Year',all:'Всё время|All time'};
+const periods={day:'День|Day',week:'Неделя|Week',month:'Месяц|Month',year:'Год|Year',all:'Всё время|All time'};
 function bounds(d,p){
  const y=+d.slice(0,4),m=+d.slice(5,7);
+ if(p==='day')return [d,d];
  if(p==='week')return [monday(d),shift(monday(d),6)];
  if(p==='month')return [d.slice(0,7)+'-01',date(new Date(y,m,0,12))];
  if(p==='year')return [y+'-01-01',y+'-12-31'];
@@ -901,7 +1019,7 @@ function readingReport(){
  const entries=history.filter(p=>within(p.day));
  const points=[...entries];
  for(const b of done){
-  if(history.some(p=>p.book===b.id&&Number.isFinite(p.percent)))continue;
+  if(history.some(p=>p.book===b.id&&(p.previousPosition||Number.isFinite(p.percent))))continue;
   const audio=b.status==='heard'||b.format==='audio',n=Number(bookUnit(b).total||b.pos||0);
   const k=audio?'minutes':'pages';
   if(!audio&&b.audioTotal&&!history.some(p=>p.book===b.id&&p.minutes>0))points.push({book:b.id,day:b.finished,minutes:b.audioTotal});
@@ -924,10 +1042,10 @@ function readingReport(){
  }
  const top=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,6);
  const lengths=done.filter(b=>b.total>0).sort((a,b)=>bookSize(a)-bookSize(b));
- const heading=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const heading=period==='all'?T(periods.all):period==='day'?dstr(first,{day:'numeric',month:'long',year:'numeric'}):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
  const minutes=sum(points,'minutes');
  return {done,entries,heading,first,last,genre:top(genre),authors:top(authors),mix,bins:[...buckets].sort(([a],[b])=>a.localeCompare(b)).map(x=>x[1]),
- kpis:[['Книг|Books',done.length,'за период|completed'],['Страниц|Pages',sum(points,'pages'),'Бумага и EPUB|Print and EPUB'],['Часов аудио|Audio hours',(minutes/60).toFixed(2),minutes+T(' мин| min')],['Средний балл|Average',score,'из 5|out of 5']],
+ kpis:[['Книг|Books',done.length,'за период|completed'],['Страниц|Pages',sum(points,'pages'),'Бумага и EPUB|Print and EPUB'],['Аудио|Audio',dur(minutes*min),'Прослушано|Listened'],['Средний балл|Average',score,'из 5|out of 5']],
  milestones:[['Первая|First',done[0]],['Последняя|Last',done.at(-1)],['Самая длинная|Longest',lengths.at(-1)],['Самая короткая|Shortest',lengths[0]]]};
 }
 function chart(points,series,weight=false){
@@ -1016,7 +1134,7 @@ function filmReport(){
  const missing=entries.some(e=>!e.minutes);
  const lengths=wall.filter(f=>f.minutes>0).sort((a,b)=>a.minutes-b.minutes);
  const favourite=wall.filter(f=>f.rating>0).sort((a,b)=>b.rating-a.rating)[0];
- const header=period==='all'?T(periods.all):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
+ const header=period==='all'?T(periods.all):period==='day'?dstr(first,{day:'numeric',month:'long',year:'numeric'}):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
  const heading=filmScope==='all'?header:T(filmScopes[filmScope])+' · '+header;
  const graph=filmGraph==='auto'?(missing||!minutes?'count':'time'):filmGraph;
  const lines=filmLines[graph].filter((_,i)=>filmScope==='all'||i===(filmScope==='film'?0:1));
@@ -1034,6 +1152,21 @@ function viewingHistory(r){
   return row(item(get(e.book)?.title,dstr(e.day,{day:'numeric',month:'short',year:'numeric'})),esc(details)+(e.id?btn('delete','×',e.id,'small','','Удалить запись|Delete entry'):edit(get(e.book))));
  }).join('')||empty('Нет просмотров за период|No viewing history this period')));
 }
+function readingDays(entries){
+ const groups=new Map();
+ for(const p of entries){
+  if(!groups.has(p.day))groups.set(p.day,new Map());
+  const day=groups.get(p.day);
+  if(!day.has(p.book))day.set(p.book,{pages:0,minutes:0,percent:0});
+  const count=day.get(p.book);
+  count.pages+=p.pages||0;count.minutes+=p.minutes||0;
+  if(p.percent!=null&&!p.pages&&!p.minutes)count.percent+=Math.max(0,p.percent-(p.fromPercent||0));
+ }
+ if(!groups.size)return '';
+ return card(title('По дням|Daily reading')+[...groups].sort(([a],[b])=>b.localeCompare(a)).map(([d,items])=>
+  '<strong>'+dstr(d,{year:'numeric',month:'short',day:'numeric'})+'</strong>'+[...items].map(([id,n])=>row(esc(get(id)?.title),
+  chip([n.pages?n.pages+T(' стр.| pp.'):null,n.minutes?dur(n.minutes*min):null,n.percent?+n.percent.toFixed(2)+T(' п. п.| pp'):null].filter(Boolean).join(' · ')||'–'))).join('')).join(''));
+}
 function statistics(){
  const cinema=page==='cinema',r=cinema?filmReport():readingReport(),d=anchor||today;
  const wall=cinema?r.wall:r.done;
@@ -1044,9 +1177,9 @@ function statistics(){
  const note=cinema?T('Постеры и оценки учитывают все просмотры за период, включая начатые сериалы. Без записей о просмотрах весь объём учитывается в день завершения.|Posters and ratings include all titles watched, even ongoing series. Without logged sessions, the full runtime or episode count goes to the completion date.'):'';
  const missing=cinema&&r.missing?'<p>'+T('Время учтено частично. Укажите длительность фильма или серии в карточке, чтобы дополнить расчёт.|Some durations are missing. Add a film or episode duration in the title details to complete the calculation.')+'</p>':'';
  const formats=cinema?['Фильмы|Films','Сериалы|Series']:['Аудио|Audio','EPUB / Бумага|EPUB / Print','Аудио + текст|Audio + text'];
- const picker=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries([...new Set([d,today,...years,...all('progress').filter(p=>get(p.book)?.kind===(cinema?'film':'book')).map(p=>p.day),...seq(8).map(i=>String(+today.slice(0,4)-i))].filter(Boolean).map(d=>d.slice(0,4)))].sort().reverse().map(y=>[y,y]))):input('statsDate',period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ const picker=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries([...new Set([d,today,...years,...all('progress').filter(p=>get(p.book)?.kind===(cinema?'film':'book')).map(p=>p.day),...seq(8).map(i=>String(+today.slice(0,4)-i))].filter(Boolean).map(d=>d.slice(0,4)))].sort().reverse().map(y=>[y,y]))):input('statsDate',period==='day'?'Дата|Date':period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
  const total=wall.length||1,p1=100*r.mix[0]/total,p2=100*(r.mix[0]+r.mix[1])/total;
- return card(`<div class="line page">${tabs(periods,period,'period')}${picker}</div>${cinema?tabs(filmScopes,filmScope,'filmScope'):''}`)+
+ return card(`<div class="line page">${tabs(periods,period,'period')}${period==='day'&&anchor&&anchor!==today?btn('reportToday',nav.today,'','small'):''}${picker}</div>${cinema?tabs(filmScopes,filmScope,'filmScope'):''}`)+
  `<div class="report"><div class="banner line"><div><small>${intro} · ${esc(preferences.name||'Dayline')}</small><h2>${T('Статистика|Statistics')} · ${esc(r.heading)}</h2></div><div class="actions">${btn('png','Карточка итогов (PNG)|Summary (PNG)','summary','gold') }${btn('png',cinema?'Стена постеров (PNG)|Poster wall (PNG)':'Книжная стена (PNG)|Book wall (PNG)','wall','glass')}</div></div>
  <div class="reportBody"><div class="numbers">${r.kpis.map(([k,n,s])=>`<div><strong>${T(k)}</strong><b>${n}</b><small>${T(s)}</small></div>`).join('')}</div>
  <div class="paper">${graph}${missing}</div>
@@ -1054,7 +1187,7 @@ function statistics(){
  ${pair(card(title('Топ жанров|Top genres')+r.genre.map(([k,v])=>row(esc(k),v)+bar(v,r.genre[0][1])).join('')),card(title(cinema?'Топ режиссёров|Top directors':'Топ авторов|Top authors')+r.authors.map(([v,n])=>chip(v+' ('+n+')')).join('')+title(cinema?'Фильмы и сериалы|Films and series':'Соотношение форматов|Format mix')+`<div class="media"><div class="pie" style="background:${wall.length?cinema?`conic-gradient(#1d4269 0 ${p1}%,#238667 ${p1}% 100%)`:`conic-gradient(#101b30 0 ${p1}%,#1d4269 ${p1}% ${p2}%,#238667 ${p2}% 100%)`:'var(--edge)'}"></div><div>${formats.map((f,i)=>`<small><b style="color:${['#101b30','#1d4269','#238667'][cinema?i+1:i]}">●</b> ${T(f)} · ${r.mix[i]} (${pct(r.mix[i],total)}%)</small>`).join('')}</div></div>`))}
  ${title(cinema?'Стена постеров|Poster wall':'Книжная стена периода|Book wall',chip(wall.length))}<div class="wall">${wall.map(b=>`<button class="quiet" data-a="edit" data-id="${b.id}" title="${esc(b.title)}">${cover(b)}</button>`).join('')||empty(emptyWall)}</div>
  <small>${cinema?note:T('Если по книге нет записей о страницах или аудио, её объём учитывается в день завершения. Для сравнения длины две минуты аудио приравнены к странице.|Without session logs, totals count on completion day. Length treats two audio minutes as one page.')}</small></div></div>`+
- (cinema?viewingHistory(r):card(title('История чтения|Reading history')+r.entries.sort((a,b)=>b.day.localeCompare(a.day)).map(p=>row(item(get(p.book)?.title,dstr(p.day)+(p.percent!=null?' · '+p.percent+'%':'')),(p.converted&&(p.pages||p.minutes)?'≈ ':'')+[p.pages?p.pages+' '+T('стр.|pp.'):'',p.minutes?dur(p.minutes*min):''].filter(Boolean).join(' · ')+btn('delete','×',p.id))).join('')));
+ (cinema?viewingHistory(r):readingDays(r.entries)+card(title('История чтения|Reading history')+r.entries.sort((a,b)=>b.day.localeCompare(a.day)||(b.updated||0)-(a.updated||0)).map(p=>row(item(get(p.book)?.title,dstr(p.day)+(p.percent!=null?' · '+p.percent+'%':'')),(p.converted&&(p.pages||p.minutes)?'≈ ':'')+[p.pages?p.pages+' '+T('стр.|pp.'):'',p.minutes?dur(p.minutes*min):''].filter(Boolean).join(' · ')+btn('delete','×',p.id))).join('')));
 }
 // Draw exports directly at print resolution. Cover fallback works under file://.
 async function exportPNG(mode){
@@ -1116,8 +1249,8 @@ async function exportPNG(mode){
 // Personal fitness diary. A blank is distinct from a recorded zero.
 function weightPage(day){
  const list=all('weight').filter(x=>x.day<=day).sort((a,b)=>a.day.localeCompare(b.day));
- const start=fitSpan==='all'?'':shift(day,1-({week:7,month:30,quarter:90}[fitSpan]));
- const selected=list.filter(v=>v.day>=start),first=selected[0]?.kg;
+ const start=fitSpan==='all'?'':shift(day,1-({day:1,week:7,month:30,quarter:90}[fitSpan]));
+ const selected=list.filter(v=>v.day>=start),first=(fitSpan==='day'?list.at(-2)?.kg:null)??selected[0]?.kg;
  const plot=selected.map(v=>({label:dstr(v.day),day:v.day,value:v.kg,diff:+(v.kg-first).toFixed(2),relative:+((v.kg-first)*100/first).toFixed(2)}));
  const metric={value:'Вес, кг|Weight, kg',diff:'От старта, кг|Change, kg',relative:'От старта, %|Change, %'},key=fitMetric==='goal'?'value':fitMetric;
  const kg=T(' кг| kg'),last=selected.at(-1),delta=last?+(last.kg-first).toFixed(2):0;
@@ -1126,7 +1259,7 @@ function weightPage(day){
  ['Среднее|Average',(sum(selected,'kg')/selected.length).toFixed(2)+kg],['Измерений|Measurements',selected.length]
  ].map(([label,value])=>'<div><small>'+T(label)+'</small><strong>'+value+'</strong></div>').join('')+'</div>':'';
  return card(title('Динамика веса|Weight trend',btn('weight','Записать вес|Log weight',day,'primary'))+summary+
- tabs(metric,key,'fitMetric')+tabs({week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
+ tabs(metric,key,'fitMetric')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
  card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(2)):'')+edit(v))).reverse().join('')+(selected.length?'':empty('Запишите первое измерение за этот период.|Log your first measurement for this period.')));
 }
 const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
@@ -1154,8 +1287,8 @@ function cupFields(r){return Object.entries(drinks).map(([k,v])=>pair(num(k+'Siz
 const targetAt=(a,d)=>[...(a.targets||[])].filter(x=>x.day<=d).sort((x,y)=>y.day.localeCompare(x.day))[0]?.value??a.initial??a.target;
 function fitnessStats(a,to,span){
  const history=all('healthlog').filter(x=>x.exercise===a.id).sort((x,y)=>x.day.localeCompare(y.day));
- const start=span==='all'?history[0]?.day||to:shift(to,1-({week:7,month:30,quarter:90}[span]));
- const entries=history.filter(x=>x.day>=start&&x.day<=to),base=entries[0]?.value||0;
+ const start=span==='all'?history[0]?.day||to:shift(to,1-({day:1,week:7,month:30,quarter:90}[span]));
+ const entries=history.filter(x=>x.day>=start&&x.day<=to),base=(span==='day'?history.filter(x=>x.day<to).at(-1)?.value:null)??entries[0]?.value??0;
  const met=r=>r.value>=targetAt(a,r.day);
  let streak=0;for(let i=entries.length-1;i>=0&&entries[i].day===shift(to,-streak)&&met(entries[i]);i--)streak++;
  return {history,entries,streak,success:entries.filter(met).length,best:Math.max(0,...history.map(r=>r.value)),series:entries.map(r=>({day:r.day,label:dstr(r.day),value:r.value,diff:+(r.value-base).toFixed(2),relative:base?Math.round((r.value-base)*100/base):0,goal:pctUncapped(r.value,targetAt(a,r.day))}))}
@@ -1167,7 +1300,10 @@ function wellness(){
  const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add'))+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',weight:'Вес|Weight',archive:'Архив|Archive'},tab,'filter')}<div class="actions">${btn('fitDay','Сегодня|Today',today)}<input type="date" id="fitnessDate" aria-label="${T('Дата|Date')}" value="${d}" max="${today}"></div></div>`;
  if(tab==='weight')return top+weightPage(d)+'</div>';
  if(tab==='archive')return top+card(title('Архив|Archive')+(activities.filter(r=>r.archived).map(r=>row(item(label(r)),btn('archive','Вернуть|Restore',r.id))).join('')||empty('Архив пуст|No archived exercises')))+ '</div>';
- if(tab==='drinks')return top+drinksPanel(d)+card(title('Последние семь дней · мл|Last seven days · ml')+chart(seq(7).map(i=>{const day=shift(d,i-6);return {label:dstr(day),...Object.fromEntries(Object.keys(drinks).map(k=>[k,sum(all('drink').filter(r=>r.day===day&&r.type===k),'ml')]))}}),Object.entries(drinks).map(([k,v],i)=>[k,v,['#5795cc','#b6794c','#449977'][i]])))+'</div>';
+ if(tab==='drinks'){
+  const n={day:1,week:7,month:30}[drinkSpan];
+  return top+drinksPanel(d)+card(title('Напитки · мл|Drinks · ml')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days'},drinkSpan,'drinkSpan')+chart(seq(n).map(i=>{const day=shift(d,i+1-n);return {label:dstr(day),...Object.fromEntries(Object.keys(drinks).map(k=>[k,sum(all('drink').filter(r=>r.day===day&&r.type===k),'ml')]))}}),Object.entries(drinks).map(([k,v],i)=>[k,v,['#5795cc','#b6794c','#449977'][i]])))+'</div>';
+ }
  if(!a)return top+empty('Верните упражнение из архива или добавьте новое.|Restore an exercise or create one.')+'</div>';
  const f=fitnessStats(a,d,fitSpan),metric={value:'Значение|Value',diff:'Изменение|Change',relative:'Изменение, %|Change, %',goal:'Цель, %|Target, %'};
  const panel=card(title(tab==='step'?'Записать прогулку|Log walk':'Запись за день|Day entry',chip(dstr(d)))+list.map(x=>{
@@ -1176,7 +1312,7 @@ function wellness(){
  const week=card(title('Моя неделя|My week',btn('fitDay','',shift(d,-7),'small','back','Ранее|Earlier')+btn('fitDay','',shift(d,7)>today?today:shift(d,7),'small','next','Позже|Later'))+
  `<small>${dstr(days[0])} – ${dstr(days[6])}</small><div class="scroll"><table><thead><tr><th></th>${days.map(day=>`<th><button data-a="fitDay" data-id="${day}" class="quiet ${day===d?'selected':''}" ${day>today?'disabled':''}>${dstr(day,{weekday:'short'})}<br>${+day.slice(-2)}</button></th>`).join('')}</tr></thead><tbody>${list.map(x=>`<tr><th>${esc(label(x))}</th>${days.map(day=>{const n=get('h_'+x.id+'_'+day)?.value,ok=n>=targetAt(x,day);return `<td><button class="mark ${n==null?'':ok?'yes':'no'}" data-a="fitCell" data-id="${x.id}" data-day="${day}" ${day>today?'disabled':''}>${n==null?'–':ok?'✓':n?'◐':'×'}</button><small>${n??''}</small></td>`}).join('')}</tr>`).join('')}</tbody></table></div><small>${T('✓ Цель достигнута   ·   ◐ Частично   ·   × Нет   ·   – Нет записи|✓ Goal met   ·   ◐ Partial   ·   × Missed   ·   – No record')}</small>`);
  const plots=card(titlePlain(label(a),btn('goalFit','Новая цель|New goal',a.id))+`<div class="actions">${list.map(x=>btn('metricKey',label(x),x.id,x.id===a.id?'selected':'')).join('')}</div>`+
- tabs(metric,fitMetric,'fitMetric')+tabs({week:'Неделя|Week',month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+
+ tabs(metric,fitMetric,'fitMetric')+tabs({day:periods.day,week:'Неделя|Week',month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+
  chart(f.series,[[fitMetric,metric[fitMetric],'#bf7182']])+`<div class="numbers">${[['Дней с целью|Days met',f.success],['Регулярность|Consistency',pct(f.success,f.entries.length)+'%'],['Серия|Streak',f.streak],['Рекорд|Record',f.best]].map(([k,v])=>`<div><small>${T(k)}</small><b>${v}</b></div>`).join('')}</div><small>${T('Регулярность считается по отмеченным дням. Пропуски прерывают серию. Изменение считается от первой записи периода.|Consistency uses logged days. Missing days break the streak. Change is relative to the first entry.')}</small><details><summary>${T('История целей|Goal history')}</summary>${row(T('Исходная цель|Initial target'),a.initial??a.target)}${(a.targets||[]).map(t=>row(dstr(t.day),t.value)).join('')}</details><div class="actions">${edit(a)}${btn('archive','В архив|Archive',a.id)}</div>`);
  return top+pair(panel,week,'fitness')+plots+card(title('Журнал активности|Activity log')+[...f.entries].reverse().map(v=>row(item(dstr(v.day,{year:'numeric',month:'short',day:'numeric'}),v.notes),v.value+' '+T(units[a.unit])+btn('fitDay','Открыть|Open',v.day,'small')+btn('delete','×',v.id,'small'))).join(''))+'</div>';
 }
@@ -1199,26 +1335,30 @@ function makeSteps(r,text){
 }
 
 // Attribute each millisecond only once. Work takes priority during overlaps.
-function allocate(rows,from,to){
+function allocate(rows,from,to,slice){
  const edges=[];
  for(const r of rows){const a=Math.max(from,r.start),b=Math.min(to,r.end);if(b>a)edges.push([a,r.cat,1],[b,r.cat,-1])}
  const current=new Map(),totals=new Map();let prev=from;
  for(const [t,k,dir] of edges.sort((a,b)=>a[0]-b[0])){
   const awake=[...current.keys()].filter(k=>k!=='sleep');
   const keys=current.has('work')?['work']:awake.length?awake:[...current.keys()];
-  if(t>prev)for(const cat of keys)totals.set(cat,(totals.get(cat)||0)+(t-prev)/keys.length);
+  if(t>prev)for(const cat of keys){
+   totals.set(cat,(totals.get(cat)||0)+(t-prev)/keys.length);
+   slice?.(cat,prev,t,keys.length);
+  }
   current.set(k,(current.get(k)||0)+dir);if(!current.get(k))current.delete(k);prev=t;
  }
  return totals;
 }
-const lifeAreas={work:nav.work,intellectual:'Интеллект|Intellectual',health:'Здоровье|Health',rest:'Отдых|Rest',family:'Семья|Family'};
+const lifeAreas={work:nav.work,science:nav.science,intellectual:'Интеллект|Intellectual',health:'Здоровье|Health',rest:'Отдых|Rest',family:'Семья|Family'};
 const areaChoices={...lifeAreas,none:'Вне баланса|Outside balance'};
-const areaColors={work:'#e6b62f',intellectual:'#477de1',health:'#2cbea7',rest:'#975ed8',family:'#d95377'};
-const defaultAreas={work:'work',reading:'intellectual',listening:'intellectual',languages:'intellectual',python:'intellectual',sport:'health',watch:'rest',rest:'rest',road:'none',sleep:'none'};
+const areaColors={science:'#4a9db7',work:'#e6b62f',intellectual:'#477de1',health:'#2cbea7',rest:'#975ed8',family:'#d95377'};
+const defaultAreas={science:'science',work:'work',reading:'intellectual',listening:'intellectual',languages:'intellectual',python:'intellectual',sport:'health',watch:'rest',rest:'rest',road:'none',sleep:'none'};
 function originalArea(c){
  if(Object.hasOwn(defaultAreas,c.id))return defaultAreas[c.id];
  // Legacy custom timers have no group. Match familiar names without changing stored entries.
  const name=String(c.title||'').trim().toLowerCase().replace(/[-_\s]+/g,' ');
+ if(/^(research|science|thesis|papers?|articles?|research (papers?|articles?)|dissertation|наука|статьи|статья|научные статьи|диссертация)$/.test(name))return 'science';
  if(/^(house ?chores?|household chores?|chores?|house ?work|family|home chores?|семья|домашние дела|дела по дому|уборка)$/.test(name))return 'family';
  if(/^(health|sport[s]?|exercise|workouts?|fitness|yoga|walking|running|здоровье|спорт|тренировки?|тренировка|йога|ходьба|бег)$/.test(name))return 'health';
  if(/^(rest|movies?|cinema|theat(er|re)|entertainment|отдых|фильмы|кино|театр|развлечения)$/.test(name))return 'rest';
@@ -1226,8 +1366,13 @@ function originalArea(c){
  if(/^(reading|languages?|python|programming|study|learning|чтение|языки|программирование|учёба|учеба)$/.test(name))return 'intellectual';
  return 'none';
 }
+// Before 6.3 research timers could only be assigned to broader groups.
+function legacyResearch(c){
+ return !c.focusSchema&&originalArea(c)==='science'&&(!c.balanceGroup||c.balanceGroup==='work');
+}
 function categoryArea(c){
- if(c.id==='work'||c.id==='sleep')return defaultAreas[c.id];
+ if(legacyResearch(c))return 'science';
+ if(['work','science','sleep'].includes(c.id))return defaultAreas[c.id];
  return Object.hasOwn(areaChoices,c.balanceGroup)?c.balanceGroup:originalArea(c);
 }
 function areaGoal(goals,id){
@@ -1237,21 +1382,22 @@ function areaGoal(goals,id){
  const values=categories.filter(c=>originalArea(c)===id).map(c=>goals[c.id]??old[c.id]).filter(Number.isFinite);
  return values.length?Math.min(10080,values.reduce((sum,n)=>sum+n,0)):180;
 }
+let balanceSpan='week',statSpan='week',drinkSpan='week';
 function lifeDetails(){
- const from=at(shift(today,-6)),goals=get('limits')||{};
+ const days={day:1,week:7,month:30}[balanceSpan],from=at(shift(today,1-days)),goals=get('limits')||{};
  const groups=new Map(categories.map(c=>[c.id,categoryArea(c)]));
  const grouped=logs.map(l=>({...l,cat:groups.get(l.cat)})).filter(l=>Object.hasOwn(lifeAreas,l.cat));
  const totals=allocate(grouped,from,now);
- const total=[...totals.values()].reduce((sum,n)=>sum+n,0),work=totals.get('work')||0,life=Math.max(total-work,0);
+ const total=[...totals.values()].reduce((sum,n)=>sum+n,0),work=totals.get('work')||0,science=totals.get('science')||0,life=Math.max(total-work-science,0);
  const axes=Object.entries(lifeAreas).map(([id,label])=>{
-  const goal=areaGoal(goals,id),value=totals.get(id)||0,isWork=id==='work';
+  const goal=areaGoal(goals,id)*days/7,value=totals.get(id)||0,isWork=id==='work';
   const members=categories.filter(c=>groups.get(c.id)===id&&(!c.archived||logs.some(l=>l.cat===c.id&&l.end>from&&l.start<now)));
   // A ceiling for work. Do not infer a perfect score from a missing log.
   const score=!goal||!value?0:10*Math.min(1,isWork?goal*min/value:value/(goal*min));
   return {c:{id,label},members,goal,value,isWork,score,delta:goal*min-value};
  }).filter(r=>r.goal>0);
  const score=axes.some(x=>x.value)?axes.reduce((a,x)=>a+x.score,0)/axes.length:null;
- return {axes,score,from,total,work,life};
+ return {axes,score,from,total,work,science,life};
 }
 function lifeWheel({axes,score}){
  if(!axes.length)return empty('Включите хотя бы одну цель.|Enable at least one target.');
@@ -1273,14 +1419,15 @@ function lifeWheel({axes,score}){
  return `<svg class="lifeWheel" viewBox="0 0 580 580" role="img" aria-label="${T('Колесо баланса|Wheel of life')}"><circle cx="290" cy="290" r="223" fill="var(--soft)"/>${parts}${rings}${spokes}<polygon points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.6" fill="var(--ink)" stroke="var(--paper)" stroke-width="1.5"/>`).join('')}<circle cx="290" cy="290" r="40" fill="#19273b"/><text x="290" y="300" fill="#fffbed" font-family="Georgia" font-size="32" text-anchor="middle">${score==null?'–':+score.toFixed(1)}</text></svg>`;
 }
 function balance(){
- const report=lifeDetails(),{axes,from,total,work,life}=report;
+ const report=lifeDetails(),{axes,from,total,work,science,life}=report;
  return card(title('Колесо баланса|Wheel of life',btn('limits','Мои ориентиры|My targets'))+
- '<small>'+dstr(from)+' – '+dstr(today)+' · '+T('Последние 7 дней · без сна|Last 7 days · sleep excluded')+'</small>'+
+ tabs({day:periods.day,week:periods.week,month:'30 дней|30 days'},balanceSpan,'balanceSpan')+
+ '<small>'+dstr(from)+' – '+dstr(today)+' · '+T('Без сна · цели пропорциональны числу дней|Sleep excluded · targets scaled to the number of days')+'</small>'+
  '<div class="lifeGrid">'+lifeWheel(report)+'<div>'+axes.map(({c,goal,value,isWork,score,delta,members})=>{
  const gap=isWork?delta<0:delta>0,mark=!value?T('Нет записей|No log'):gap?(isWork?T('Сверх лимита |Over by '):T('До цели |To go '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met');
  return row('<div class="axisKey"><i style="background:'+areaColors[c.id]+'"></i>'+item(label(c),dur(value)+' / '+dur(goal*min))+'</div><small class="areaMembers">'+esc(members.map(label).join(' · ')||T('Назначьте категорию в «Таймерах»|Assign a category in Timers'))+'</small>',chip(mark,gap?'bad':value?'ok':'')+'<b>'+score.toFixed(1)+'</b>');
  }).join('')+'</div></div>'+
- '<div class="numbers balance">'+[[nav.work,work],['Личное|Personal',life],['В сферах баланса|Across life areas',total]].map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+dur(v)+'</b><small>'+(total?pct(v,total)+'%':'–')+'</small></div>').join('')+'</div>'+
+ '<div class="numbers balance">'+[[nav.work,work],[nav.science,science],['Личное|Personal',life],['В сферах баланса|Across life areas',total]].map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+dur(v)+'</b><small>'+(total?pct(v,total)+'%':'–')+'</small></div>').join('')+'</div>'+
  '<details><summary>'+T('Как читать колесо|How to read the wheel')+'</summary><p>'+T('В центре средний балл по включённым сферам из 10. У работы 10 баллов в пределах лимита, выше него балл равен 10 × лимит / фактическое время. Для остальных сфер это 10 × время / цель, максимум 10. Без записей сектор получает 0, даже если вы просто забыли включить таймер. Нулевая цель исключает сектор. Сферу можно изменить в «Таймерах». Одновременные занятия в одной сфере считаются один раз. Работа имеет приоритет, остальные пересечения делятся поровну между сферами. Сон и категории вне баланса не учитываются.|The center shows the mean of enabled scores out of 10. Work scores 10 within the limit and 10 × limit / time above it. Other areas score 10 × time / goal, capped at 10. No logs score zero, even if a timer was forgotten. Set a target to zero to omit a sector. Change areas in Timers. Overlapping timers in the same area count once. Work takes priority and other overlaps are split equally between areas. Sleep and unassigned categories are excluded.')+'</p></details>');
 }
 function limitFields(r){return '<p>'+T('Минут за семь дней. Для работы задайте максимум, для остальных сфер минимум. Ноль отключает сектор.|Minutes per seven days. Work uses a maximum, others a minimum. Zero hides a sector.')+'</p>'+Object.entries(lifeAreas).map(([id,name])=>num('area_'+id,name,areaGoal(r,id),0,10080)).join('')}
@@ -1292,7 +1439,7 @@ const oldLooks=[0,2,4,7,10,14];
 const schools=[
  ['mind','Школа исследований|Research',[
   ['Диссертация|Dissertation',[
-   ['scholar','Исследователь|Researcher',27,'Научные задачи и подзадачи, публикации и защиты|Research tasks, subtasks, publications and defences',[1,12,50],'science'],
+   ['scholar','Исследователь|Researcher',27,'Часы науки, научные задачи и подзадачи, публикации и защиты|Research hours, tasks, subtasks, publications and defences',[1,12,50],'science'],
    ['thesis','Диссертант|Thesis writer',28,'Задачи и подзадачи по диссертации или защита|Thesis tasks, subtasks or defence',[1,10,40]],
    ['method','Методолог|Methodologist',31,'Дни работы над задачами и подзадачами диссертации|Days with completed thesis tasks or subtasks',[3,15,60]]]],
   ['Научные статьи|Papers',[
@@ -1355,7 +1502,7 @@ function talentMetrics(c,personal){
   for(let d=date(span.start),n=0;at(d)<span.end&&n<3660;n++,d=shift(d,1))codeDays.add(d);
  }
  return {
-  scholar:research.length+published+defended,thesis:thesisTasks.length+defended,method:new Set(thesisTasks.map(t=>t.completedDay).filter(Boolean)).size,
+  scholar:research.length+published+defended+Math.floor(minutes('science')/60),thesis:thesisTasks.length+defended,method:new Set(thesisTasks.map(t=>t.completedDay).filter(Boolean)).size,
   paper:research.length-thesisTasks.length+submitted,submission:submitted,author:published,
   sources:[...started].filter(id=>academicIds.has(id)).length,collector:all('quote').filter(q=>academicIds.has(q.book)).length,
   bookworm:finished.length,fiction:finished.filter(b=>direction(b)==='fiction').length,academic:finished.filter(b=>direction(b)==='science').length,
@@ -1401,7 +1548,7 @@ function heroData(){
  const stats=statDefs.map(([sid],i)=>{
   const points=c.stats.total[i],level=statLevel(points),last=c.stats.last[i]||'';
   const idle=last?Math.round((at(today)-at(last))/86400000):null;
-  return {id:sid,points,level,from:statNeed(level),to:statNeed(level+1),week:c.stats.week[i],prev:c.stats.prev[i],last,tired:points>0&&idle!==null&&idle>=14};
+  return {id:sid,points,level,from:statNeed(level),to:statNeed(level+1),day:c.stats.day[i],month:c.stats.month[i],year:c.stats.year[i],week:c.stats.week[i],prev:c.stats.prev[i],last,tired:points>0&&idle!==null&&idle>=14};
  });
  const open=classic?[]:[...bought,...Object.entries(statGates).filter(([,[sid,l]])=>stats[statDefs.findIndex(d=>d[0]===sid)].level>=l).map(([key])=>key)];
  if(!classic)for(const j of mounts)if(travel.minutes>=rideGoals[j]*60&&!open.includes('friend:'+j))open.push('friend:'+j);
@@ -1614,14 +1761,14 @@ function treasure(h){
 }
 function statsPage(h){
  const weekDay=new Date(at(today)).getDay(),late=weekDay===0||weekDay>=3;
- const rows=h.stats.map((x,i)=>row('<strong>'+T(statDefs[i][1])+'</strong> '+chip(T('Ур. |Lv ')+x.level)+'<small>'+T(statDefs[i][2])+' · '+x.points+T(' очк.| pts')+'</small>'+bar(x.points-x.from,x.to-x.from)+(x.tired?'<small>'+T('Отдыхает, роста давно не было|Resting, no growth for a while')+'</small>':''),chip('+'+x.week+' '+T('за неделю|this week')))).join('');
+ const rows=h.stats.map((x,i)=>row('<strong>'+T(statDefs[i][1])+'</strong> '+chip(T('Ур. |Lv ')+x.level)+'<small>'+T(statDefs[i][2])+' · '+x.points+T(' очк.| pts')+'</small>'+bar(x.points-x.from,x.to-x.from)+(x.tired?'<small>'+T('Отдыхает, роста давно не было|Resting, no growth for a while')+'</small>':''),chip('+'+x[statSpan]+' · '+T(periods[statSpan])))).join('');
  const best=[...h.stats].sort((a,b)=>b.week-a.week)[0],quiet=h.stats.filter(x=>x.week===0&&x.points>0),tired=h.stats.filter(x=>x.tired);
  const weekText=best.week>0?T('На этой неделе сильнее всего растёт характеристика |This week the strongest growth is in ')+'«'+statName(best.id)+'» (+'+best.week+').':T('На этой неделе записей пока нет.|No records this week yet.');
  const quietText=late&&quiet.length?' '+T('Пока без роста |No growth yet in ')+quiet.map(x=>statName(x.id)).join(', ')+'.':'';
  const dropped=h.stats.filter(x=>x.prev>0&&x.week===0&&late).map(x=>statName(x.id));
  const prevText=dropped.length?' '+T('На прошлой неделе рост был у этих характеристик, а на этой нет. |Last week these grew but this week they did not. ')+dropped.join(', ')+'.':'';
- return card(title('Характеристики героя|Hero attributes')+rows+'<small>'+T('Характеристики растут от записей в приложении и открывают особые предметы на вкладке «Снаряжение». Опыт они не меняют.|Attributes grow from records in the app and open special items in Equipment. They do not change XP.')+'</small>','stats')+
-  card(title('Итоги недели|Weekly review')+'<p>'+weekText+quietText+prevText+'</p>','statWeek')+
+ return card(title('Характеристики героя|Hero attributes')+tabs({day:periods.day,week:periods.week,month:periods.month,year:periods.year},statSpan,'statSpan')+rows+'<small>'+T('Характеристики растут от записей в приложении и открывают особые предметы на вкладке «Снаряжение». Опыт они не меняют.|Attributes grow from records in the app and open special items in Equipment. They do not change XP.')+'</small>','stats')+
+  (statSpan==='week'?card(title('Итоги недели|Weekly review')+'<p>'+weekText+quietText+prevText+'</p>','statWeek'):'')+
   card(title('Равновесие|Balance')+(tired.length?tired.map(x=>row('<strong>'+statName(x.id)+'</strong><small>'+T('Последний рост | Last growth ')+x.last+'</small>',btn('restore',h.personal.some(q=>q.recovery===x.id&&(!q.due||q.due>=today))?'Открыть квест|View quest':'Квест восстановления|Recovery quest',x.id,'small'))).join('')+'<small>'+T('Это не штраф, а подсказка. Квест на две отметки в неделю поможет вернуть интерес.|This is a hint, not a penalty. A quest with two marks per week can bring the habit back.')+'</small>':'<p>'+T('Все характеристики в тонусе.|All attributes are in good shape.')+'</p>'),'statBalance');
 }
 function questPage(){
@@ -1886,7 +2033,7 @@ function chronicle(){
   if(!months.has(month))months.set(month,new Set());months.get(month).add(i);
  }
  for(const t of tasks.filter(t=>t.status==='done'))score(t.completedDay,isResearch(get(t.project))?1:0,1);
- for(const g of [...goals,...tasks])for(const step of g.steps||[])if(step.done)score(step.day,0,1);
+ for(const g of [...goals,...tasks])for(const step of g.steps||[])if(step.done)score(step.day,isResearch(get(g.project))?1:0,1);
  const pages=all('progress').filter(e=>get(e.book)?.kind==='book');
  for(const day of new Set(pages.map(e=>e.day).concat(books.filter(b=>['finished','heard'].includes(b.status)).map(b=>b.finished))))score(day,2,1);
  for(const day of new Set(all('healthlog').filter(e=>e.value>0).map(e=>e.day)))score(day,3,1);
@@ -1925,7 +2072,7 @@ function chronicle(){
  const wins=times.reduce((a,b)=>a+b,0);
  const seals=[...months].filter(([,set])=>set.size>=4).map(([m])=>m).sort();
  // Count point changes on the day the threshold was crossed, including across week boundaries.
- const blank=()=>statDefs.map(()=>0),stats={total:blank(),week:blank(),prev:blank(),last:statDefs.map(()=>'')};
+ const blank=()=>statDefs.map(()=>0),stats={total:blank(),day:blank(),month:blank(),year:blank(),week:blank(),prev:blank(),last:statDefs.map(()=>'')};
  const runningSkills=skillNames.map(()=>0),monthSkills=new Set();
  let w,month,totals,limits,ev=0,extra=0;
  const previous=shift(week,-7);
@@ -1945,6 +2092,9 @@ function chronicle(){
   const next=statPoints(runningSkills,ev,extra);
   next.forEach((v,i)=>{
    const gain=v-stats.total[i];if(gain>0)stats.last[i]=d;
+   if(d===today)stats.day[i]+=gain;
+   if(d.slice(0,7)===today.slice(0,7))stats.month[i]+=gain;
+   if(d.slice(0,4)===today.slice(0,4))stats.year[i]+=gain;
    if(w===week)stats.week[i]+=gain;
    if(w===previous)stats.prev[i]+=gain;
   });
@@ -2353,6 +2503,7 @@ function action(a,k,el){
 
  case 'timePNG':timePNG().catch(()=>toast('Ошибка PNG|PNG error'));return;
  case 'period':period=k;break;
+ case 'reportToday':anchor='';break;
  case 'filmScope':filmScope=k;break;
  case 'filmGraph':filmGraph=k;break;
  case 'png':exportPNG(k).catch(()=>toast('Ошибка PNG. Выберите более короткий период.|PNG export failed. Try a shorter period.'));return;
@@ -2360,6 +2511,7 @@ function action(a,k,el){
  const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
  change({...r,steps,pos:steps.filter(s=>s.done).length,total:steps.length});return}
  case 'fitMetric':fitMetric=k;break;
+ case 'drinkSpan':drinkSpan=k;break;
  case 'fitSpan':fitSpan=k;break;
  case 'metricKey':fitKey=k;break;
  case 'fitDay':fitDate=k;break;
@@ -2475,6 +2627,7 @@ function action(a,k,el){
  case 'close':lock();modal.close();return;
  case 'closeDay':openForm({kind:'note',title:T('Итоги дня|Day review'),notes:T('Три хороших события\n\nЧто перенести на завтра?\n|Three good things\n\nWhat should move to tomorrow?\n')});return;
  case 'focus':focusView();return;
+ case 'focusScience':modal.close();action(k?'stop':'run',k||'science');return;
  case 'count':focusEnd=k==='0'?0:Date.now()+Number(k)*min;focusView();return;
  case 'linked':openForm({kind:'task',project:k,due:r.due||''});return;
  case 'delete':{
@@ -2483,6 +2636,15 @@ function action(a,k,el){
  if(!q||!confirm(T(q.kind==='film'&&q.status==='finished'&&(!r.season||r.season===q.season)?'Удалить просмотр, вычесть его из прогресса и вернуть статус «Смотрю»?|Delete this session, reduce progress and return to Watching?':'Убрать запись и вычесть её из прогресса?|Remove entry and deduct progress?')))return;
  if(q.kind==='film'&&q.type==='series'&&r.season&&r.season!==q.season){change(remove(r));return}
  if(q.kind==='book'){
+  if(all('progress').some(p=>p.book===q.id&&p.previousPosition)){
+   const entries=readingSessions().filter(e=>e.book===q.id);
+   if(!r.previousPosition||entries.at(-1)?.id!==k)return toast('Удаляйте отметки с последней, чтобы сохранить расчёт разницы.|Remove the latest entry first to preserve differences.');
+   const updated={...q,...r.previousPosition,updated:Date.now()};
+   if(updated.percent==null)delete updated.percent;
+   if(updated.furthest==null)delete updated.furthest;
+   updated.pos=bookPosition(updated);
+   change(remove(r),updated);return;
+  }
   const p=readingSessions().find(p=>p.id===k)||r,{key,total}=bookUnit(q);
   const updated={...q};
   if(Number.isFinite(q.percent)){
@@ -2504,22 +2666,24 @@ function action(a,k,el){
  const more=rows.filter(q=>q.book===k||q.id==='due_'+k).map(remove);
  if(r.kind==='task'&&r.project&&k==='due_'+r.project&&get(r.project))more.push({...get(r.project),skipDue:true});
  if(r.kind==='project')more.push(...tasks.filter(t=>t.project===k&&t.id!=='due_'+k).map(t=>({...t,project:''})));
- modal.close();change(...(running&&(running.task===k||running.task==='due_'+k)?stopRows():[]),...more,remove(r));return}
- case 'taskTime':openForm({kind:'log',cat:'work',task:r.id,title:r.title,project:r.project||''});return;
+ modal.close();change(...stopTask(k),...stopTask('due_'+k),...more,remove(r));return}
+ case 'taskTime':openForm({kind:'log',cat:taskCat(r),task:r.id,title:r.title,project:r.project||''});return;
  case 'addSteps':openForm(r);$('#edit').elements.namedItem('checklist').focus();return;
  case 'taskStep':{
   const steps=r.steps.map((s,i)=>i===+el.dataset.index?{...s,day:s.done?'':date(),done:!s.done}:s);
   change(...updateTask(withSteps(r,steps)));return}
  case 'done':{const t=completeTask(r);if(t)change(...updateTask(t));return}
- case 'status':if(r.status!=='doing'&&running&&!confirm(T('Заменить рабочий таймер?|Replace current work timer?')))return;change(...updateTask({...r,status:r.status==='doing'?'open':'doing'}));return;
+ case 'status':if(r.status!=='doing'&&!allowTaskStart(r))return;change(...updateTask({...r,status:r.status==='doing'?'open':'doing'}));return;
  case 'slot':{
- const n=+el.dataset.length;show('Блок работы|Work block',item(r.title,dur(n*min))+`<div class="actions">${btn('status',r.status==='doing'?'Пауза|Pause':'В работу|Start task',k)}<button data-a="credit" data-id="${k}" data-length="${n}" class="primary">${T('Зачесть блок|Complete block')}</button>${edit(r)}</div>`);return}
+ const n=+el.dataset.length;show(taskCat(r)==='science'?'Научный фокус|Research focus':'Блок работы|Work block',item(r.title,dur(n*min))+`<div class="actions">${btn('status',r.status==='doing'?'Пауза|Pause':'В работу|Start task',k)}<button data-a="credit" data-id="${k}" data-length="${n}" class="primary">${T('Зачесть блок|Complete block')}</button>${edit(r)}</div>`);return}
  case 'credit':{const spent=Number(r.spent||0)+Number(el.dataset.length);modal.close();change(...updateTask({...r,spent,credited:today,status:spent>=r.estimate&&!r.steps?.some(s=>!s.done)?'done':'open'}));return}
  case 'view':view=k;break;
  case 'prev':case 'next':{let dx=a==='next'?1:-1;cal=view==='week'?shift(cal,dx*7):date(new Date(+cal.slice(0,4),+cal.slice(5,7)-1+dx,1));break}
  case 'now':cal=today;break;
  case 'day':cal=k;break;
  case 'range':range=k;break;
+ case 'balanceSpan':balanceSpan=k;break;
+ case 'statSpan':statSpan=k;break;
  case 'sleepEntry':{const end=Math.floor(Date.now()/min)*min;openForm({kind:'log',cat:'sleep',title:T(catBase.sleep),start:end-8*3600000,end});return}
  case 'run':if(k==='sleep'||!categories.some(c=>c.id===k&&!c.archived)||timers.some(t=>t.cat===k))return;change(...start(k,label(r)));return;
  case 'stop':{const t=k?timers.find(x=>x.id===k):timers.length===1?timers[0]:null;if(t)change(...stopRows(t));return}
@@ -2539,7 +2703,7 @@ function action(a,k,el){
  }
  const n=Math.min(r.total?r.total-r.pos:10,r.type==='series'?1:10);if(n<=0)return toast('Достигнут конец. Измените статус.|Finished. Update the status.');
  const audio=measure(r)===T('мин|min')&&r.kind==='book',p={kind:'progress',id:id(),day:today,book:k,pages:audio?0:n,minutes:audio?n:0};if(r.type==='series')p.season=r.season||1;change(advance(r,p),p);return}
- case 'exception':modal.close();change({id:'ex_'+k,kind:'exception',work:!r.work});return;
+ case 'exception':case 'scienceEvent':modal.close();change({id:'ex_'+k,kind:'exception',work:a==='exception'&&!r.work,science:a==='scienceEvent'&&!r.science});return;
  case 'bridge':download('Dayline-Mac.json',{projectId:DAYLINE.firebase.projectId,apiKey:DAYLINE.firebase.apiKey,owner:DAYLINE.owner});return;
  case 'unlink':if(confirm(T('Сначала остановите Bridge. Удалить копии событий из Dayline?|Stop Bridge first. Remove imported events from Dayline?')))change(...all('icloud').map(remove));return;
  case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents'))});return;

@@ -60,9 +60,9 @@ test('Both languages and themes render all routes, filters, empty states and ent
 });
 test('Task switch, stop, automatic Work and manual tracking',()=>{
  const x=sandbox();x.action('demo');x.action('status','t0');
- assert.equal(x.get('active').task,'t0');x.action('status','t1');
- assert.equal(x.get('t0').status,'open');assert.equal(x.get('active').task,'t1');
- x.action('done','t1');assert.equal(x.get('t1').status,'done');assert.ok(!x.get('active'));
+ assert.equal(x.get('active').task,'t0');x.action('status','courseTask');
+ assert.equal(x.get('t0').status,'open');assert.equal(x.get('active').task,'courseTask');
+ x.action('status','courseTask');assert.equal(x.get('courseTask').status,'open');assert.ok(!x.get('active'));
  x.action('run','reading');assert.equal(x.get('active_reading').cat,'reading');x.action('stop');assert.ok(!x.get('active_reading'));
  x.change({id:'i',kind:'icloud',events:[{kind:'apple',id:'a',start:Date.now()-4000,end:Date.now()+5000,work:true,title:'Class'}]});
  assert.ok(x.state().logs.find(l=>l.id==='a'));x.action('exception','a');assert.ok(!x.state().logs.find(l=>l.id==='a'));
@@ -153,9 +153,9 @@ test('Monthly reading report includes imported mixed formats and excludes duplic
  const end=E.date().split('-').reverse().join('.');
  const file={text:async()=>JSON.stringify({app:'ExLibris_Olto',books:[{title:'Book',author:'A',dates:'01.01.2020 – '+end,sessions:[],formats:{epub:true,audio:true},status:'finished',pages:150,audioMinutes:90,rating:4.5}]})};
  await x.loadBackup(file);const b=x.all('book')[0];
- let r=x.readingReport();assert.equal(r.done.length,1);assert.equal(r.kpis[1][1],150);assert.equal(r.kpis[2][1],'1.50');assert.equal(r.mix[2],1);
+ let r=x.readingReport();assert.equal(r.done.length,1);assert.equal(r.kpis[1][1],150);assert.equal(r.kpis[2][1],'1 ч 30 мин');assert.equal(r.mix[2],1);
  x.change({id:'s',kind:'progress',book:b.id,day:date(),pages:15,minutes:60});
- r=x.readingReport();assert.equal(r.kpis[1][1],15);assert.equal(r.kpis[2][1],'1.00');
+ r=x.readingReport();assert.equal(r.kpis[1][1],15);assert.equal(r.kpis[2][1].trim(),'1 ч');
  assert.equal(x.bounds('2024-02-11','month')[1],'2024-02-29');
 });
 test('Interactive drinks are separate from rewards, and activity history distinguishes missing and missed',()=>{
@@ -362,7 +362,7 @@ test('An untimed task has no block, stays visible and can be deleted without los
  x.action('delete',task.id);assert.ok(!x.get('active')&&!x.get(task.id));
  assert.equal(x.all('log')[0].task,task.id);
 });
-test('Sleep stays outside the five-area wheel and stays last even when it is the longest log',()=>{
+test('Sleep stays outside the six-area wheel and stays last even when it is the longest log',()=>{
  const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('period','all');
  const end=Date.now()-min;
  x.change({id:'s',kind:'log',cat:'sleep',start:end-480*min,end});
@@ -370,14 +370,14 @@ test('Sleep stays outside the five-area wheel and stays last even when it is the
  x.action('run','sleep');assert.equal(x.get('active'),undefined);
  x.change({id:'code',kind:'log',title:'Python',cat:'python',start:end-45*min,end});
  const r=x.timeReport();assert.equal(r.sleep,435*min);assert.equal(r.life,45*min);
- const w=x.lifeDetails();assert.equal(w.total,45*min);assert.equal(w.axes.length,5);
+ const w=x.lifeDetails();assert.equal(w.total,45*min);assert.equal(w.axes.length,6);
  assert.equal(r.parts.at(-1).id,'sleep');
  const mind=w.axes.find(a=>a.c.id==='intellectual');
  assert.equal(mind.value,45*min);assert.equal(mind.goal,330);
  assert.ok(Math.abs(mind.score-10*45/330)<1e-8);
  assert.ok(!w.axes.some(a=>a.c.id==='sleep'));
  x.action('sub','balance');x.action('language');assert.match(x.content(),/Programming/);
- assert.equal(x.content().match(/<textPath/g).length,5);
+ assert.equal(x.content().match(/<textPath/g).length,6);
  assert.match(x.content(),/>Intellectual<\/textPath>/);assert.doesNotMatch(x.content(),/>Programming<\/textPath>/);
  assert.doesNotMatch(x.content(),/NaN|Infinity/);
 });
@@ -420,10 +420,10 @@ test('Legacy goals combine by area, can be replaced, and zero still hides the ar
  const limits={kind:'limits',id:'limits',work:2100,reading:45,python:60,languages:30,watch:100,rest:75,h:90};
  x.change(limits,{kind:'category',id:'h',title:'Домашние дела'});
  const goals=()=>Object.fromEntries(x.lifeDetails().axes.map(a=>[a.c.id,a.goal]));
- assert.deepEqual(goals(),{work:2100,intellectual:135,health:90,rest:175,family:90});
- assert.equal(x.fields(limits).match(/name="area_/g).length,5);
+ assert.deepEqual(goals(),{work:2100,science:180,intellectual:135,health:90,rest:175,family:90});
+ assert.equal(x.fields(limits).match(/name="area_/g).length,6);
  await submitRow(x,limits,{area_family:120,area_health:0,area_work:2000});
- assert.deepEqual(goals(),{work:2000,intellectual:135,rest:175,family:120});
+ assert.deepEqual(goals(),{work:2000,science:180,intellectual:135,rest:175,family:120});
 });
 test('Absolute percentages are independent of page and audio totals',async()=>{
  const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
@@ -512,7 +512,7 @@ test('Mixed and audio books convert to minutes and honor separately logged time'
   await submitRow(x,{kind:'progress',book:format},{day:date(),percent:20,pages:0,minutes:30});
   assert.equal(x.get(format).pos,120);
  }
- assert.equal(x.readingReport().kpis[2][1],'3.00');assert.equal(x.readingReport().kpis[1][1],0);
+ assert.equal(x.readingReport().kpis[2][1].trim(),'3 ч');assert.equal(x.readingReport().kpis[1][1],0);
 });
 test('Later totals convert previous percentages and rounding never loses a page',async()=>{
  const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
@@ -1010,4 +1010,92 @@ test('Buying an offhand volume does not grant a treasury achievement, old gear h
  x.action('buy','tome:1');x.action('buy','tome:1');assert.equal(x.heroData().spent,540);
  assert.equal(x.heroData().collection[18].earned,false);assert.equal(x.loadout(x.heroData()).tome,-1);
  x.action('fit','tome:1');x.action('keepFit');assert.equal(x.get('gear').tome,1);assert.match(x.content(),/bookCover gem18/);assert.match(x.content(),/layer-tome spine1/);
+});
+
+test('Research has separate timers for papers and theses without stopping a work task',()=>{
+ const x=sandbox();x.action('demo');x.go('science');
+ x.action('status','t0');x.action('status','t1');
+ assert.equal(x.get('active_science').task,'t1');assert.equal(x.get('active').task,'t0');
+ x.action('status','t2');assert.equal(x.get('t1').status,'open');assert.equal(x.get('active_science').task,'t2');
+ x.action('done','t2');assert.ok(!x.get('active_science'));assert.equal(x.get('active').task,'t0');
+ assert.equal(x.all('log').filter(l=>l.cat==='science').length,2);
+ x.action('focusScience','');assert.equal(x.get('active_science').cat,'science');
+ x.action('focusScience','active_science');assert.ok(!x.get('active_science'));
+});
+test('Old research sessions are classified on read, with a separate wheel, report and talent',()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ const d=shift(date(),-1),start=at(d,'10:00');
+ x.change({kind:'project',id:'p',type:'paper',title:'Paper'},{kind:'task',id:'task1',project:'p',title:'Review',status:'open'},
+ {kind:'log',id:'l',cat:'work',task:'task1',start,end:start+60*min},
+ {kind:'log',id:'w',cat:'work',start:start+60*min,end:start+90*min});
+ x.action('period','day');x.setAnchor(d);
+ const r=x.timeReport();assert.equal(r.work,30*min);assert.equal(r.science,60*min);assert.equal(r.life,0);assert.equal(r.series[0].science,1);
+ assert.equal(x.get('l').cat,'work');assert.equal(x.lifeDetails().science,60*min);assert.equal(x.heroData().talents.metrics.scholar,1);
+ assert.equal(x.heroData().talents.metrics.workday,0);
+ x.action('taskTime','task1');assert.match(x.form().innerHTML,/value="science" selected/);
+});
+test('Current pages give daily differences, never double count, and support undo',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
+ const book='b',d=shift(date(),-1),log=(day,pageAt)=>submitRow(x,{kind:'progress',book},{day,positionMode:'pages',pageAt});
+ x.change({kind:'book',id:book,title:'Novel',format:'paper',status:'planned',total:500,pos:0});
+ await log(d,14);await log(date(),23);await log(date(),28);await log(date(),28);await log(date(),22);
+ assert.equal(x.all('progress').length,3);x.action('period','day');x.setAnchor(d);
+ assert.equal(x.readingReport().kpis[1][1],14);x.setAnchor(date());assert.equal(x.readingReport().kpis[1][1],14);
+ await submitRow(x,{kind:'progress',book},{day:date(),positionMode:'percent',percent:10});
+ assert.equal(x.get(book).pos,50);assert.equal(x.readingReport().kpis[1][1],36);
+ await log(date(),60);assert.equal(x.readingReport().kpis[1][1],46);
+ x.action('delete',x.all('progress').at(-1).id);assert.equal(x.get(book).pos,50);assert.equal(x.get(book).percent,10);
+ await submitRow(x,x.get(book),{positionMode:'pages',title:'New title',pageAt:65,status:'reading',format:'paper',total:500});
+ assert.equal(x.get(book).title,'New title');assert.equal(x.readingReport().kpis[1][1],51);
+});
+test('Audio totals and positions use separate hours and minutes, including completion',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
+ await submitRow(x,{kind:'book'},{title:'Audio',format:'audio',status:'listening',lengthHours:10,lengthMinutes:20,positionMode:'minutes',positionHours:1,positionMinutes:55});
+ const b=x.all('book')[0];assert.equal(b.total,620);assert.equal(b.pos,115);
+ await submitRow(x,{kind:'progress',book:b.id},{day:date(),positionMode:'minutes',positionHours:2,positionMinutes:5});
+ assert.equal(x.all('progress').at(-1).minutes,10);assert.equal(x.get(b.id).pos,125);
+ assert.equal(x.readingReport().kpis[2][1],'2 ч 5 мин');
+ await submitRow(x,x.get(b.id),{title:b.title,status:'heard',format:'audio',positionMode:'minutes',lengthHours:10,lengthMinutes:20});
+ assert.equal(x.all('progress').at(-1).minutes,495);assert.equal(x.readingReport().bins.reduce((s,d)=>s+d.minutes,0),620);
+ assert.ok(!('positionHours' in x.get(b.id)));assert.ok(!('lengthMinutes' in x.get(b.id)));
+});
+test('Switch between text and audio without crediting the same part twice',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
+ x.change({kind:'book',id:'mixed',title:'Test',status:'reading',format:'both',total:500,audioTotal:600,pos:50});
+ const log=v=>submitRow(x,{kind:'progress',book:'mixed'},{day:date(),...v});
+ await log({positionMode:'minutes',positionHours:1,positionMinutes:12});
+ assert.equal(x.all('progress')[0].minutes,12);await log({positionMode:'pages',pageAt:80});
+ assert.equal(x.all('progress')[1].pages,20);assert.equal(x.get('mixed').pos,80);
+});
+test('Day is a single local date across reports, health and the character',()=>{
+ const x=sandbox();x.action('demo');x.action('period','day');x.setAnchor(date());
+ assert.equal(x.timeReport().series.length,1);assert.equal(x.readingReport().bins.length,1);assert.equal(x.filmReport().bins.length,1);
+ for(const p of ['library','cinema','time']){x.go(p);x.action('sub','stats');assert.match(x.content(),/data-a="period" data-id="day"/);assert.doesNotMatch(x.content(),/NaN|Infinity/)}
+ x.go('health');x.action('fitSpan','day');x.action('filter','weight');assert.doesNotMatch(x.content(),/NaN|Infinity/);
+ x.go('quests');x.action('sub','stats');x.action('statSpan','day');assert.doesNotMatch(x.content(),/NaN|Infinity/);
+});
+test('iCloud event can count as Research without modifying the calendar',()=>{
+ const x=sandbox();x.action('demo');x.go('calendar');x.setEmpty();
+ const end=Date.now()-min;
+ x.change({id:'cal',kind:'icloud',events:[{kind:'apple',id:'writing',start:end-60*min,end,work:true,title:'Writing'}]});
+ x.action('scienceEvent','writing');assert.equal(x.state().logs[0].cat,'science');assert.equal(x.get('cal').events[0].work,true);
+ x.action('exception','writing');assert.equal(x.state().logs[0].cat,'work');
+});
+test('Unknown length preserves percent gains until the book length is supplied',async()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();x.stub.files=[];
+ await submitRow(x,{kind:'book'},{title:'Novel',format:'paper',status:'reading',positionMode:'percent',percent:10});
+ const b=x.all('book')[0];
+ await submitRow(x,{kind:'progress',book:b.id},{day:date(),positionMode:'percent',percent:14.5});
+ x.action('sub','stats');assert.match(x.content(),/14.5 п. п./);
+ await submitRow(x,x.get(b.id),{title:'Novel',format:'paper',status:'reading',positionMode:'percent',total:500,percent:NaN});
+ assert.equal(x.readingReport().kpis[1][1],73);assert.equal(x.all('progress').length,2);
+});
+test('Existing Articles category leaves Work without a database migration',async()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ const cat={kind:'category',id:'custom',title:'Articles',balanceGroup:'work',talentArea:'work'},end=Date.now()-min;
+ x.change(cat,{kind:'log',id:'old',cat:'custom',start:end-60*min,end});
+ x.action('period','all');assert.equal(x.timeReport().science,60*min);assert.equal(x.timeReport().work,0);
+ assert.equal(x.lifeDetails().work,0);assert.equal(x.focusOf({cat:'custom'}),'science');assert.equal(x.get('custom').balanceGroup,'work');
+ await submitRow(x,cat,{title:'Articles',balanceGroup:'science',talentArea:'science'});
+ assert.equal(x.get('custom').balanceGroup,'science');assert.equal(x.heroData().talents.metrics.scholar,1);
 });
