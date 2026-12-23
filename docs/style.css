@@ -729,3 +729,23 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  .numbers.timeNums,.numbers.balance{grid-template-columns:repeat(2,minmax(0,1fr))}
  .timeNums>div:first-child{grid-column:1/-1}
 }
+
+/* Daily reports: keep both calendar steps beside the date on compact screens. */
+.dayPicker{display:grid;grid-template-columns:40px minmax(0,1fr) 40px auto;align-items:center;gap:6px;max-width:100%;width:340px;min-width:0}
+.dayPicker button,.dayPicker input{height:40px;min-height:40px;border-radius:12px;padding:0 6px}
+.dayPicker button svg{width:20px;height:20px}
+.dayPicker button:last-child{padding-inline:12px}
+.dayPicker input{font-size:14px;font-variant-numeric:tabular-nums;text-align:center;background:var(--soft)}
+.dayPicker button:disabled{cursor:default;transform:none;opacity:.46}
+.dayPicker button:disabled:hover{background:var(--paper)}
+.dayControls{margin-block:12px 16px}
+.well .card>.dayPicker{margin:0 auto 15px}
+@media(max-width:600px){
+ .dayPicker{width:100%;gap:4px}
+ .dayPicker button:last-child{padding-inline:9px;font-size:12px}
+ .dayPicker input{padding-inline:4px}
+}
+@media(max-width:350px){
+ .dayPicker{grid-template-columns:40px minmax(0,1fr) 40px}
+ .dayPicker button:last-child{grid-column:1/-1}
+}

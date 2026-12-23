@@ -291,7 +291,7 @@ function seasonHero(key,name,line,actions){
 const colorWheel=['#193a60','#26846f','#d89a39','#9467a7','#c4576d','#4f91b6','#9a6b45','#638b48','#7368c8','#2b9c9b'];
 function sleepLast(a,b){return Number(a.id==='sleep')-Number(b.id==='sleep')}
 function timeReport(){
- const [first,last]=bounds(anchor||today,period);
+ const [first,last]=bounds(reportDate(),period);
  const from=period==='all'?Math.min(now,...logs.map(l=>l.start)):at(first);
  const to=period==='all'?now:Math.min(now,at(shift(last,1)));
  const heading=period==='all'?T(periods.all):period==='day'?dstr(first,{day:'numeric',month:'long',year:'numeric'}):period==='week'?dstr(first)+' – '+dstr(last,{day:'numeric',month:'short',year:'numeric'}):period==='month'?dstr(first,{month:'long',year:'numeric'}):first.slice(0,4);
@@ -323,13 +323,12 @@ function timeReport(){
  return {parts,first,heading,total,life,work,science,sleep,series,kpis:[['Учтено|Tracked',dur(total)],['Работа|Work',dur(work)],[nav.science,dur(science)],['Личное|Personal',dur(life)],['Сон|Sleep',dur(sleep)]]};
 }
 function timeStats(){
- const r=timeReport(),d=anchor||today;
- const years=[...new Set([d,today,...logs.flatMap(l=>[date(l.start),date(l.end)]),...seq(8).map(i=>String(+today.slice(0,4)-i))].map(s=>s.slice(0,4)))].sort().reverse();
- const pick=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries(years.map(y=>[y,y]))):input('statsDate',period==='day'?'Дата|Date':period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ const r=timeReport();
+ const years=period==='year'?logs.flatMap(l=>[date(l.start),date(l.end)]):[];
  let offset=0;
  const slices=r.parts.map(p=>{const start=offset;offset+=100*p.value/r.total;return p.color+' '+start+'% '+offset+'%'}).join(',');
  const pie=r.total?`<div class="timePie"><div class="wheel" role="img" aria-label="${esc(T('Распределение времени|Time by category'))}" style="background:conic-gradient(${slices})"><div><small>${T('Всего|Total')}</small><strong>${dur(r.total)}</strong></div></div><div>${r.parts.map(p=>row('<i class="swatch" style="background:'+p.color+'"></i>'+esc(p.name),dur(p.value)+chip(pct(p.value,r.total)+'%'))).join('')}</div></div>`:empty('За выбранный период время не записано.|No time tracked in this period.');
- return card('<div class="line page">'+tabs(periods,period,'period')+(period==='day'&&anchor&&anchor!==today?btn('reportToday',nav.today,'','small'):'')+pick+'</div>')+
+ return card(periodControls(years))+
  '<div class="report"><div class="banner line"><div><small>DAYLINE &nbsp; / &nbsp; '+T('ВРЕМЯ|TIME')+'</small><h2>'+T('Статистика · |Statistics · ')+esc(r.heading)+'</h2></div>'+btn('timePNG','Карточка итогов (PNG)|Summary (PNG)','','gold')+'</div><div class="reportBody"><div class="numbers timeNums">'+r.kpis.map(([k,v])=>'<div><strong>'+T(k)+'</strong><b>'+v+'</b></div>').join('')+'</div>'+
  title('Куда уходит время|Where time goes')+pie+'<div class="paper">'+title('Активность в часах|Activity in hours')+chart(r.series,[['work',nav.work,'#c38b2f'],['science',nav.science,areaColors.science],['life','Личное|Personal','#278766'],['sleep',catBase.sleep,'#8174c7']])+'</div><p>'+T('Учитывается только записанное время. При пересечениях сначала учитывается работа, затем другие занятия и в последнюю очередь сон. Сон не входит в личное время и баланс.|Only tracked time counts. Overlaps prioritize work, then other activities, then sleep. Sleep is excluded from personal time and balance.')+'</p></div></div>';
 }
@@ -358,11 +357,11 @@ function timePage(){
  const intro=pageIntro('Учёт времени|Time tracking',nav[page],go(page==='work'?'time':'work')+btn('new','Внести время|Log time','log','gold','add'))+(page==='work'?'':tabs({timers:'Таймеры|Timers',stats:'Статистика|Statistics',balance:'Баланс|Balance'},sub||'timers','sub'));
  if(page==='time'&&sub==='stats')return intro+timeStats();
  if(page==='time'&&sub==='balance')return intro+balance();
- const work=page==='work',from=at(range==='day'?today:range==='week'?monday(today):today.slice(0,8)+'01');
- const included=logs.filter(l=>l.end>=from&&(!work||l.cat==='work')).sort((a,b)=>b.start-a.start);
- const total=duration(included,from,now);
+ const work=page==='work',{from,to}=trackedRange();
+ const included=logs.filter(l=>l.end>from&&l.start<to&&(!work||l.cat==='work')).sort((a,b)=>b.start-a.start);
+ const total=duration(included,from,to);
  const live=logs.filter(l=>l.end===now&&(l.kind==='timer'||l.source==='calendar')&&(!work||l.cat==='work'));
- return intro+tabs({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
+ return intro+spanControls({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
  pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(work?'':'<small>'+T('Запускайте разные категории одновременно. У каждого таймера своя кнопка остановки.|Run different categories together. Each timer has its own stop button.')+'</small>')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
  (work?go('settings','Правила учёта|Tracking rules'):categories.map(c=>{
   const meta=['work','science'].includes(c.id)?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
@@ -373,10 +372,10 @@ function timePage(){
  }).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
  (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
- const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,now);
+ const n=duration(included.filter(l=>(work?(l.source==='calendar'?'calendar':l.task?'task':'other'):l.cat)===k),from,to);
  return row(esc(work?T(v):v)+bar(n,total),dur(n))}).join('')+
  '<p>'+T('Пересечения в общем итоге считаются один раз. В каждой строке показано полное время занятия.|Overlaps count once in the total. Each row shows the full duration.')+'</p>'))+
- card(title('Журнал|Time log')+(included.map(l=>row(item(l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat)),dstr(l.start)+' · '+hm(l.start)+' – '+hm(l.end)+' · '+label(find(l.cat))),dur(l.end-Math.max(from,l.start))+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Записей пока нет|No entries yet.')));
+ card(title('Журнал|Time log')+(included.map(l=>timeRow(l,from,to)).join('')||empty('Записей пока нет|No entries yet.')));
 }
 const amount=(r,d=today)=>get('h_'+r.id+'_'+d)?.value||0;
 function titlePlain(s,r=''){return `<div class="line heading"><h2>${esc(s)}</h2>${r}</div>`}
@@ -385,11 +384,11 @@ const types={thesis:'Диссертация|Thesis',paper:'Статья|Paper'};
 function isScienceTime(l){return categoryArea(categories.find(c=>c.id===l.cat)||{})==='science'}
 function sciencePage(){
  const live=timers.find(t=>t.cat==='science');
- const from=at(bounds(today,range)[0]);
- const time=duration(logs.filter(isScienceTime),from,now);
+ const {from,to}=trackedRange();
+ const time=duration(logs.filter(isScienceTime),from,to);
  const controls=live?stopButton(live):get('science')?.archived?btn('archive','Вернуть таймер|Restore timer','science'):btn('run','Начать|Start','science','gold','play');
- const summary=card(title('Научный фокус|Research focus',controls)+tabs({day:periods.day,week:periods.week,month:periods.month},range,'range')+
- row(item(T(nav.science),live?.title||T('Статьи и диссертация · отдельно от работы|Papers and theses · separate from work')), '<strong>'+dur(time)+'</strong>'));
+ const summary=card(title('Научный фокус|Research focus',controls)+spanControls({day:periods.day,week:periods.week,month:periods.month},range,'range')+
+ row(item(T(nav.science),(to===now&&live?.title)||T('Статьи и диссертация · отдельно от работы|Papers and theses · separate from work')), '<strong>'+dur(time)+'</strong>'));
 
  const list=projects.filter(r=>!filter||filter==='all'||r.type===filter);
  return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',btn('new','Исследование|Research project','project','gold','add'))+summary+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
@@ -397,7 +396,7 @@ function sciencePage(){
  const linked=tasks.filter(t=>t.project===r.id),done=linked.filter(t=>t.status==='done').length;
  return card(chip(T(types[r.type]))+chip(T(stages[r.stage]),'ok')+titlePlain(r.title,edit(r))+
  `<p>${esc([r.journal,r.authors,r.doi,r.notes].filter(Boolean).join('\n'))}</p>${link(r.link)}
- <div class="line">${chip(dur(duration(logs.filter(l=>l.project===r.id))))}<small>${done} / ${linked.length} · ${dstr(r.due)}</small></div>${bar(done,linked.length)}`+
+ <div class="line">${chip(dur(duration(logs.filter(l=>l.project===r.id),from,to)))}<small>${done} / ${linked.length} · ${dstr(r.due)}</small></div>${bar(done,linked.length)}`+
  linked.map(taskRow).join('')+btn('linked',r.type==='thesis'?'Раздел или задача|Section or task':'Этап или задача|Stage or task',r.id,'','add'));
  }).join('')||empty('Добавьте диссертацию или статью. Этапы появятся в задачах.|Add a thesis or paper. Its stages appear in Tasks.')}</div>`;
 }
@@ -996,6 +995,57 @@ function focusView(){
 // Date ranges and reading statistics. A dated session always wins over a book total.
 let period='month',anchor='',fitDate='',fitSpan='week',fitMetric='value',fitKey='plank',drinkDay='';
 const periods={day:'День|Day',week:'Неделя|Week',month:'Месяц|Month',year:'Год|Year',all:'Всё время|All time'};
+// Browse local calendar dates. Health has its own date because it also dates new entries.
+let dailyDate='';
+const selectedDay=()=>dailyDate||today;
+const reportDate=()=>period==='day'?selectedDay():anchor||today;
+function selectReportDay(value,health=false){
+ const current=health?fitDate||today:selectedDay();
+ const d=value==='today'?today:value==='prev'?shift(current,-1):value==='next'?shift(current,1):value;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<'1000-01-01'||d>today||date(at(d,'12:00'))!==d)return;
+ if(health)fitDate=d===today?'':d;
+ else dailyDate=d===today?'':d;
+}
+function dayPicker(health=false){
+ const d=health?fitDate||today:selectedDay();
+ const action=health?'healthDate':'reportDate';
+ const button=(key,label,glyph,disabled)=>`<button type="button" data-a="${action}" data-id="${key}" aria-label="${T(label)}" title="${T(label)}" ${disabled?'disabled':''}>${glyph?icon(glyph):T(label)}</button>`;
+ return `<div class="dayPicker" role="group" aria-label="${T('Дата отчёта|Report date')}">
+ ${button('prev','Предыдущий день|Previous day','back',d==='1000-01-01')}
+ <input type="date" ${health?'name="healthDate"':'name="statsDate"'} data-date-action="${action}" aria-label="${T('Выбрать дату|Choose date')}" value="${d}" min="1000-01-01" max="${today}">
+ ${button('next','Следующий день|Next day','next',d>=today)}
+ ${button('today',nav.today,'',d===today)}</div>`;
+}
+function periodControls(years){
+ const d=reportDate();
+ let picker='';
+ if(period==='day')picker=dayPicker();
+ if(period==='week')picker=input('statsDate','День недели|Day in week',d,'date');
+ if(period==='month')picker=input('statsDate','Месяц|Month',d.slice(0,7),'month');
+ if(period==='year'){
+  const choices=[...new Set([d,today,...years,...seq(8).map(i=>String(+today.slice(0,4)-i))].filter(Boolean).map(d=>d.slice(0,4)))].sort().reverse();
+  picker=select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries(choices.map(y=>[y,y])));
+ }
+ return '<div class="line page">'+tabs(periods,period,'period')+picker+'</div>';
+}
+function spanControls(choices,span,action){
+ const controls=tabs(choices,span,action);
+ return span==='day'?'<div class="line page dayControls">'+controls+dayPicker()+'</div>':controls;
+}
+function trackedRange(){
+ const d=range==='day'?selectedDay():today;
+ const from=at(bounds(d,range)[0]);
+ const to=range==='day'?Math.min(now,at(shift(d,1))):now;
+ return {from,to};
+}
+function timeRow(l,from,to){
+ const start=Math.max(from,l.start),end=Math.min(l.end,to);
+ const finish=end===at(shift(date(start),1))?'24:00':(date(start)===date(end)?'':dstr(end)+' · ')+hm(end);
+ const meta=dstr(start)+' · '+hm(start)+' – '+finish+' · '+label(find(l.cat));
+ const name=l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat));
+ const control=l.kind==='timer'?(to===now?stopButton(l):''):edit(l);
+ return row(item(name,meta),dur(end-start)+control);
+}
 function bounds(d,p){
  const y=+d.slice(0,4),m=+d.slice(5,7);
  if(p==='day')return [d,d];
@@ -1013,7 +1063,7 @@ function originalDates(raw){
 function endOfBook(b){return b.finished||originalDates(b.originalDates).finished}
 function bookSize(b){return b.format==='audio'?(+b.total||0)*.5:(+b.total||0)+(+b.audioTotal||0)*.5}
 function readingReport(){
- const [first,last]=bounds(anchor||today,period),within=d=>d&&d>=first&&d<=last;
+ const [first,last]=bounds(reportDate(),period),within=d=>d&&d>=first&&d<=last;
  const history=readingSessions();
  const done=books.filter(b=>['finished','heard'].includes(b.status)&&(period==='all'||within(endOfBook(b)))).map(b=>({...b,finished:endOfBook(b)})).sort((a,b)=>a.finished.localeCompare(b.finished)||a.updated-b.updated);
  const entries=history.filter(p=>within(p.day));
@@ -1083,7 +1133,7 @@ const filmLines={
  count:[['movies','Фильмов завершено|Films finished','#278766'],['episodes','Серий просмотрено|Episodes watched','#df9c0a']]
 };
 function filmReport(){
- const [first,last]=bounds(anchor||today,period);
+ const [first,last]=bounds(reportDate(),period);
  const within=d=>d&&d>=first&&d<=last;
  const titles=films.filter(f=>filmScope==='all'||f.type===filmScope);
  const byId=new Map(titles.map(f=>[f.id,f]));
@@ -1168,7 +1218,7 @@ function readingDays(entries){
   chip([n.pages?n.pages+T(' стр.| pp.'):null,n.minutes?dur(n.minutes*min):null,n.percent?+n.percent.toFixed(2)+T(' п. п.| pp'):null].filter(Boolean).join(' · ')||'–'))).join('')).join(''));
 }
 function statistics(){
- const cinema=page==='cinema',r=cinema?filmReport():readingReport(),d=anchor||today;
+ const cinema=page==='cinema',r=cinema?filmReport():readingReport();
  const wall=cinema?r.wall:r.done;
  const years=cinema?films.map(f=>f.finished):books.map(endOfBook);
  const intro=cinema?T('КИНО И СЕРИАЛЫ|FILM & TV'):'EX LIBRIS';
@@ -1177,9 +1227,9 @@ function statistics(){
  const note=cinema?T('Постеры и оценки учитывают все просмотры за период, включая начатые сериалы. Без записей о просмотрах весь объём учитывается в день завершения.|Posters and ratings include all titles watched, even ongoing series. Without logged sessions, the full runtime or episode count goes to the completion date.'):'';
  const missing=cinema&&r.missing?'<p>'+T('Время учтено частично. Укажите длительность фильма или серии в карточке, чтобы дополнить расчёт.|Some durations are missing. Add a film or episode duration in the title details to complete the calculation.')+'</p>':'';
  const formats=cinema?['Фильмы|Films','Сериалы|Series']:['Аудио|Audio','EPUB / Бумага|EPUB / Print','Аудио + текст|Audio + text'];
- const picker=period==='all'?'':period==='year'?select('statsYear','Год|Year',d.slice(0,4),Object.fromEntries([...new Set([d,today,...years,...all('progress').filter(p=>get(p.book)?.kind===(cinema?'film':'book')).map(p=>p.day),...seq(8).map(i=>String(+today.slice(0,4)-i))].filter(Boolean).map(d=>d.slice(0,4)))].sort().reverse().map(y=>[y,y]))):input('statsDate',period==='day'?'Дата|Date':period==='week'?'День недели|Day in week':'Месяц|Month',period==='month'?d.slice(0,7):d,period==='month'?'month':'date');
+ if(period==='year')years.push(...all('progress').filter(p=>get(p.book)?.kind===(cinema?'film':'book')).map(p=>p.day));
  const total=wall.length||1,p1=100*r.mix[0]/total,p2=100*(r.mix[0]+r.mix[1])/total;
- return card(`<div class="line page">${tabs(periods,period,'period')}${period==='day'&&anchor&&anchor!==today?btn('reportToday',nav.today,'','small'):''}${picker}</div>${cinema?tabs(filmScopes,filmScope,'filmScope'):''}`)+
+ return card(`${periodControls(years)}${cinema?tabs(filmScopes,filmScope,'filmScope'):''}`)+
  `<div class="report"><div class="banner line"><div><small>${intro} · ${esc(preferences.name||'Dayline')}</small><h2>${T('Статистика|Statistics')} · ${esc(r.heading)}</h2></div><div class="actions">${btn('png','Карточка итогов (PNG)|Summary (PNG)','summary','gold') }${btn('png',cinema?'Стена постеров (PNG)|Poster wall (PNG)':'Книжная стена (PNG)|Book wall (PNG)','wall','glass')}</div></div>
  <div class="reportBody"><div class="numbers">${r.kpis.map(([k,n,s])=>`<div><strong>${T(k)}</strong><b>${n}</b><small>${T(s)}</small></div>`).join('')}</div>
  <div class="paper">${graph}${missing}</div>
@@ -1259,7 +1309,7 @@ function weightPage(day){
  ['Среднее|Average',(sum(selected,'kg')/selected.length).toFixed(2)+kg],['Измерений|Measurements',selected.length]
  ].map(([label,value])=>'<div><small>'+T(label)+'</small><strong>'+value+'</strong></div>').join('')+'</div>':'';
  return card(title('Динамика веса|Weight trend',btn('weight','Записать вес|Log weight',day,'primary'))+summary+
- tabs(metric,key,'fitMetric')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
+ tabs(metric,key,'fitMetric')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+(fitSpan==='day'?dayPicker(true):'')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
  card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(2)):'')+edit(v))).reverse().join('')+(selected.length?'':empty('Запишите первое измерение за этот период.|Log your first measurement for this period.')));
 }
 const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
@@ -1297,12 +1347,12 @@ function pctUncapped(n,m){return m?Math.round(n*100/m):0}
 function wellness(){
  const d=fitDate||today,days=seq(7).map(i=>shift(monday(d),i)),active=activities.filter(r=>!r.archived);
  const tab=filter||'exercise',list=active.filter(r=>tab==='step'?r.id==='step':r.id!=='step'),a=list.find(x=>x.id===fitKey)||list[0];
- const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add'))+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',weight:'Вес|Weight',archive:'Архив|Archive'},tab,'filter')}<div class="actions">${btn('fitDay','Сегодня|Today',today)}<input type="date" id="fitnessDate" aria-label="${T('Дата|Date')}" value="${d}" max="${today}"></div></div>`;
+ const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add'))+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',weight:'Вес|Weight',archive:'Архив|Archive'},tab,'filter')}${dayPicker(true)}</div>`;
  if(tab==='weight')return top+weightPage(d)+'</div>';
  if(tab==='archive')return top+card(title('Архив|Archive')+(activities.filter(r=>r.archived).map(r=>row(item(label(r)),btn('archive','Вернуть|Restore',r.id))).join('')||empty('Архив пуст|No archived exercises')))+ '</div>';
  if(tab==='drinks'){
   const n={day:1,week:7,month:30}[drinkSpan];
-  return top+drinksPanel(d)+card(title('Напитки · мл|Drinks · ml')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days'},drinkSpan,'drinkSpan')+chart(seq(n).map(i=>{const day=shift(d,i+1-n);return {label:dstr(day),...Object.fromEntries(Object.keys(drinks).map(k=>[k,sum(all('drink').filter(r=>r.day===day&&r.type===k),'ml')]))}}),Object.entries(drinks).map(([k,v],i)=>[k,v,['#5795cc','#b6794c','#449977'][i]])))+'</div>';
+  return top+drinksPanel(d)+card(title('Напитки · мл|Drinks · ml')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days'},drinkSpan,'drinkSpan')+(drinkSpan==='day'?dayPicker(true):'')+chart(seq(n).map(i=>{const day=shift(d,i+1-n);return {label:dstr(day),...Object.fromEntries(Object.keys(drinks).map(k=>[k,sum(all('drink').filter(r=>r.day===day&&r.type===k),'ml')]))}}),Object.entries(drinks).map(([k,v],i)=>[k,v,['#5795cc','#b6794c','#449977'][i]])))+'</div>';
  }
  if(!a)return top+empty('Верните упражнение из архива или добавьте новое.|Restore an exercise or create one.')+'</div>';
  const f=fitnessStats(a,d,fitSpan),metric={value:'Значение|Value',diff:'Изменение|Change',relative:'Изменение, %|Change, %',goal:'Цель, %|Target, %'};
@@ -1312,7 +1362,7 @@ function wellness(){
  const week=card(title('Моя неделя|My week',btn('fitDay','',shift(d,-7),'small','back','Ранее|Earlier')+btn('fitDay','',shift(d,7)>today?today:shift(d,7),'small','next','Позже|Later'))+
  `<small>${dstr(days[0])} – ${dstr(days[6])}</small><div class="scroll"><table><thead><tr><th></th>${days.map(day=>`<th><button data-a="fitDay" data-id="${day}" class="quiet ${day===d?'selected':''}" ${day>today?'disabled':''}>${dstr(day,{weekday:'short'})}<br>${+day.slice(-2)}</button></th>`).join('')}</tr></thead><tbody>${list.map(x=>`<tr><th>${esc(label(x))}</th>${days.map(day=>{const n=get('h_'+x.id+'_'+day)?.value,ok=n>=targetAt(x,day);return `<td><button class="mark ${n==null?'':ok?'yes':'no'}" data-a="fitCell" data-id="${x.id}" data-day="${day}" ${day>today?'disabled':''}>${n==null?'–':ok?'✓':n?'◐':'×'}</button><small>${n??''}</small></td>`}).join('')}</tr>`).join('')}</tbody></table></div><small>${T('✓ Цель достигнута   ·   ◐ Частично   ·   × Нет   ·   – Нет записи|✓ Goal met   ·   ◐ Partial   ·   × Missed   ·   – No record')}</small>`);
  const plots=card(titlePlain(label(a),btn('goalFit','Новая цель|New goal',a.id))+`<div class="actions">${list.map(x=>btn('metricKey',label(x),x.id,x.id===a.id?'selected':'')).join('')}</div>`+
- tabs(metric,fitMetric,'fitMetric')+tabs({day:periods.day,week:'Неделя|Week',month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+
+ tabs(metric,fitMetric,'fitMetric')+tabs({day:periods.day,week:'Неделя|Week',month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+(fitSpan==='day'?dayPicker(true):'')+
  chart(f.series,[[fitMetric,metric[fitMetric],'#bf7182']])+`<div class="numbers">${[['Дней с целью|Days met',f.success],['Регулярность|Consistency',pct(f.success,f.entries.length)+'%'],['Серия|Streak',f.streak],['Рекорд|Record',f.best]].map(([k,v])=>`<div><small>${T(k)}</small><b>${v}</b></div>`).join('')}</div><small>${T('Регулярность считается по отмеченным дням. Пропуски прерывают серию. Изменение считается от первой записи периода.|Consistency uses logged days. Missing days break the streak. Change is relative to the first entry.')}</small><details><summary>${T('История целей|Goal history')}</summary>${row(T('Исходная цель|Initial target'),a.initial??a.target)}${(a.targets||[]).map(t=>row(dstr(t.day),t.value)).join('')}</details><div class="actions">${edit(a)}${btn('archive','В архив|Archive',a.id)}</div>`);
  return top+pair(panel,week,'fitness')+plots+card(title('Журнал активности|Activity log')+[...f.entries].reverse().map(v=>row(item(dstr(v.day,{year:'numeric',month:'short',day:'numeric'}),v.notes),v.value+' '+T(units[a.unit])+btn('fitDay','Открыть|Open',v.day,'small')+btn('delete','×',v.id,'small'))).join(''))+'</div>';
 }
@@ -1384,14 +1434,15 @@ function areaGoal(goals,id){
 }
 let balanceSpan='week',statSpan='week',drinkSpan='week';
 function lifeDetails(){
- const days={day:1,week:7,month:30}[balanceSpan],from=at(shift(today,1-days)),goals=get('limits')||{};
+ const days={day:1,week:7,month:30}[balanceSpan],last=balanceSpan==='day'?selectedDay():today;
+ const from=at(shift(last,1-days)),to=Math.min(now,at(shift(last,1))),goals=get('limits')||{};
  const groups=new Map(categories.map(c=>[c.id,categoryArea(c)]));
  const grouped=logs.map(l=>({...l,cat:groups.get(l.cat)})).filter(l=>Object.hasOwn(lifeAreas,l.cat));
- const totals=allocate(grouped,from,now);
+ const totals=allocate(grouped,from,to);
  const total=[...totals.values()].reduce((sum,n)=>sum+n,0),work=totals.get('work')||0,science=totals.get('science')||0,life=Math.max(total-work-science,0);
  const axes=Object.entries(lifeAreas).map(([id,label])=>{
   const goal=areaGoal(goals,id)*days/7,value=totals.get(id)||0,isWork=id==='work';
-  const members=categories.filter(c=>groups.get(c.id)===id&&(!c.archived||logs.some(l=>l.cat===c.id&&l.end>from&&l.start<now)));
+  const members=categories.filter(c=>groups.get(c.id)===id&&(!c.archived||logs.some(l=>l.cat===c.id&&l.end>from&&l.start<to)));
   // A ceiling for work. Do not infer a perfect score from a missing log.
   const score=!goal||!value?0:10*Math.min(1,isWork?goal*min/value:value/(goal*min));
   return {c:{id,label},members,goal,value,isWork,score,delta:goal*min-value};
@@ -1421,8 +1472,8 @@ function lifeWheel({axes,score}){
 function balance(){
  const report=lifeDetails(),{axes,from,total,work,science,life}=report;
  return card(title('Колесо баланса|Wheel of life',btn('limits','Мои ориентиры|My targets'))+
- tabs({day:periods.day,week:periods.week,month:'30 дней|30 days'},balanceSpan,'balanceSpan')+
- '<small>'+dstr(from)+' – '+dstr(today)+' · '+T('Без сна · цели пропорциональны числу дней|Sleep excluded · targets scaled to the number of days')+'</small>'+
+ spanControls({day:periods.day,week:periods.week,month:'30 дней|30 days'},balanceSpan,'balanceSpan')+
+ '<small>'+(balanceSpan==='day'?dstr(from,{weekday:'long',day:'numeric',month:'long'}):dstr(from)+' – '+dstr(today))+' · '+T('Без сна · цели пропорциональны числу дней|Sleep excluded · targets scaled to the number of days')+'</small>'+
  '<div class="lifeGrid">'+lifeWheel(report)+'<div>'+axes.map(({c,goal,value,isWork,score,delta,members})=>{
  const gap=isWork?delta<0:delta>0,mark=!value?T('Нет записей|No log'):gap?(isWork?T('Сверх лимита |Over by '):T('До цели |To go '))+dur(Math.abs(delta)):isWork?T('В пределах лимита|Within limit'):T('Цель достигнута|Goal met');
  return row('<div class="axisKey"><i style="background:'+areaColors[c.id]+'"></i>'+item(label(c),dur(value)+' / '+dur(goal*min))+'</div><small class="areaMembers">'+esc(members.map(label).join(' · ')||T('Назначьте категорию в «Таймерах»|Assign a category in Timers'))+'</small>',chip(mark,gap?'bad':value?'ok':'')+'<b>'+score.toFixed(1)+'</b>');
@@ -1767,7 +1818,7 @@ function statsPage(h){
  const quietText=late&&quiet.length?' '+T('Пока без роста |No growth yet in ')+quiet.map(x=>statName(x.id)).join(', ')+'.':'';
  const dropped=h.stats.filter(x=>x.prev>0&&x.week===0&&late).map(x=>statName(x.id));
  const prevText=dropped.length?' '+T('На прошлой неделе рост был у этих характеристик, а на этой нет. |Last week these grew but this week they did not. ')+dropped.join(', ')+'.':'';
- return card(title('Характеристики героя|Hero attributes')+tabs({day:periods.day,week:periods.week,month:periods.month,year:periods.year},statSpan,'statSpan')+rows+'<small>'+T('Характеристики растут от записей в приложении и открывают особые предметы на вкладке «Снаряжение». Опыт они не меняют.|Attributes grow from records in the app and open special items in Equipment. They do not change XP.')+'</small>','stats')+
+ return card(title('Характеристики героя|Hero attributes')+spanControls({day:periods.day,week:periods.week,month:periods.month,year:periods.year},statSpan,'statSpan')+rows+'<small>'+T('Характеристики растут от записей в приложении и открывают особые предметы на вкладке «Снаряжение». Опыт они не меняют.|Attributes grow from records in the app and open special items in Equipment. They do not change XP.')+'</small>','stats')+
   (statSpan==='week'?card(title('Итоги недели|Weekly review')+'<p>'+weekText+quietText+prevText+'</p>','statWeek'):'')+
   card(title('Равновесие|Balance')+(tired.length?tired.map(x=>row('<strong>'+statName(x.id)+'</strong><small>'+T('Последний рост | Last growth ')+x.last+'</small>',btn('restore',h.personal.some(q=>q.recovery===x.id&&(!q.due||q.due>=today))?'Открыть квест|View quest':'Квест восстановления|Recovery quest',x.id,'small'))).join('')+'<small>'+T('Это не штраф, а подсказка. Квест на две отметки в неделю поможет вернуть интерес.|This is a hint, not a penalty. A quest with two marks per week can bring the habit back.')+'</small>':'<p>'+T('Все характеристики в тонусе.|All attributes are in good shape.')+'</p>'),'statBalance');
 }
@@ -2092,7 +2143,7 @@ function chronicle(){
   const next=statPoints(runningSkills,ev,extra);
   next.forEach((v,i)=>{
    const gain=v-stats.total[i];if(gain>0)stats.last[i]=d;
-   if(d===today)stats.day[i]+=gain;
+   if(d===selectedDay())stats.day[i]+=gain;
    if(d.slice(0,7)===today.slice(0,7))stats.month[i]+=gain;
    if(d.slice(0,4)===today.slice(0,4))stats.year[i]+=gain;
    if(w===week)stats.week[i]+=gain;
@@ -2503,7 +2554,7 @@ function action(a,k,el){
 
  case 'timePNG':timePNG().catch(()=>toast('Ошибка PNG|PNG error'));return;
  case 'period':period=k;break;
- case 'reportToday':anchor='';break;
+ case 'reportDate':case 'healthDate':selectReportDay(k,a==='healthDate');break;
  case 'filmScope':filmScope=k;break;
  case 'filmGraph':filmGraph=k;break;
  case 'png':exportPNG(k).catch(()=>toast('Ошибка PNG. Выберите более короткий период.|PNG export failed. Try a shorter period.'));return;
@@ -2514,7 +2565,7 @@ function action(a,k,el){
  case 'drinkSpan':drinkSpan=k;break;
  case 'fitSpan':fitSpan=k;break;
  case 'metricKey':fitKey=k;break;
- case 'fitDay':fitDate=k;break;
+ case 'fitDay':selectReportDay(k,true);break;
  case 'fitCell':fitDate=el.dataset.day;fitKey=k;openForm({kind:'healthlog',exercise:k,value:amount(r,fitDate),day:fitDate,notes:get('h_'+k+'_'+fitDate)?.notes});return;
  case 'fitDone':recordFit(r,targetAt(r,fitDate||today));return;
  case 'fitNo':recordFit(r,0);return;
@@ -2723,9 +2774,9 @@ document.addEventListener('change',async e=>{
  if(x.name==='cadence'||x.name==='metric')syncQuestFields(x.form);
  if(x.name==='seasonMode'){seasonChoice=x.value;prefsStore.setItem('dl.season',x.value);render();return}
  if(x.name==='type'&&$('#episodeFields'))filmFields(x.value);
+ if(x.dataset.dateAction){action(x.dataset.dateAction,x.value);return}
  if(x.name==='statsDate'&&x.value){anchor=x.type==='month'?x.value+'-01':x.value;render();return}
  if(x.name==='statsYear'){anchor=x.value+'-01-01';render();return}
- if(x.id==='fitnessDate'&&x.value&&x.value<=today){fitDate=x.value;render();return}
  if(['elfFile','silverFile'].includes(x.id)&&x.files[0]){
   const silver=x.id==='silverFile',key=silver?'silverPortrait':'portrait';
   if(get(key)&&!confirm(T('Заменить этот лист образов? Второй лист сохранится.|Replace this outfit sheet? The other sheet will be kept.'))){x.value='';return}

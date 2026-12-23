@@ -24,7 +24,7 @@ function sandbox(protocol='file:',config=null){
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={isMount,isPet,activeMount,tagTrip,travelStats,owns,talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={isMount,isPet,activeMount,tagTrip,travelStats,owns,talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{if(period==='day')selectReportDay(d);else anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -1098,4 +1098,60 @@ test('Existing Articles category leaves Work without a database migration',async
  assert.equal(x.lifeDetails().work,0);assert.equal(x.focusOf({cat:'custom'}),'science');assert.equal(x.get('custom').balanceGroup,'work');
  await submitRow(x,cat,{title:'Articles',balanceGroup:'science',talentArea:'science'});
  assert.equal(x.get('custom').balanceGroup,'science');assert.equal(x.heroData().talents.metrics.scholar,1);
+});
+
+test('Browse earlier report days, including month and year boundaries, without changing history',()=>{
+ const x=sandbox();x.action('demo');x.go('library');x.setEmpty();
+ const book='b',d='2024-02-29';
+ x.change({id:book,kind:'book',status:'reading',format:'paper',title:'Book'},
+  {id:'log1',kind:'progress',book,day:d,pages:15},{id:'log2',kind:'progress',book,day:'2024-03-01',pages:22},
+  {id:'f',kind:'film',type:'film',title:'Film',status:'finished',finished:d,total:95});
+ x.action('sub','stats');x.action('period','day');x.action('reportDate','2024-03-01');x.action('reportDate','prev');
+ assert.equal(x.readingReport().first,d);assert.equal(x.readingReport().kpis[1][1],15);
+ assert.match(x.content(),/value="2024-02-29"/);assert.match(x.content(),/Предыдущий день/);
+ x.go('cinema');x.action('sub','stats');assert.equal(x.filmReport().done.length,1);
+ x.action('reportDate','next');assert.equal(x.filmReport().done.length,0);assert.equal(x.readingReport().kpis[1][1],22);
+ x.action('reportDate','2025-01-01');x.action('reportDate','prev');assert.equal(x.timeReport().first,'2024-12-31');
+ x.action('reportDate','2025-02-29');assert.equal(x.readingReport().first,'2024-12-31');
+ x.action('reportDate','today');x.action('reportDate','next');x.action('reportDate',shift(date(),1));assert.equal(x.readingReport().first,date());
+ assert.match(x.content(),/data-id="next"[^>]+disabled/);assert.equal(x.all('progress').length,2);
+});
+test('Day clips the work log, research, report and balance at both local midnights',()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ const d='2025-01-03',start=at(d),end=at(shift(d,1));
+ const log=(id,cat,a,b)=>({kind:'log',id,title:id,cat,start:a,end:b});
+ x.change(log('old','work',start-120*min,start),log('late','work',start-30*min,start+25*min),
+ log('research','science',end-45*min,end+75*min),log('tomorrow','work',end,end+55*min));
+ x.action('range','day');x.action('reportDate',d);assert.match(x.content(),/00:00 – 00:25/);
+ assert.match(x.content(),/23:15 – 24:00/);assert.doesNotMatch(x.content(),/>old<|>tomorrow</);
+ x.go('work');assert.match(x.content(),/00:00 – 00:25/);assert.doesNotMatch(x.content(),/23:15 – 24:00/);
+ x.go('science');assert.match(x.content(),/45 мин/);
+ x.action('period','day');x.action('balanceSpan','day');assert.equal(x.timeReport().total,70*min);
+ assert.equal(x.lifeDetails().work,25*min);assert.equal(x.lifeDetails().science,45*min);
+ x.action('reportDate','next');assert.match(x.content(),/1 ч 15 мин/);
+ // The work event overlaps the first 55 minutes. Only the remaining 20 are allocated to science.
+ assert.equal(x.lifeDetails().work,55*min);assert.equal(x.lifeDetails().science,20*min);
+ assert.equal(x.timeReport().total,75*min);
+});
+test('Day steps use the local day length at the clock change',()=>{
+ const x=sandbox();x.action('demo');x.go('time');x.setEmpty();
+ x.action('period','day');x.action('balanceSpan','day');
+ for(const d of ['2025-03-30','2025-10-26']){
+  const start=at(d),end=at(shift(d,1));
+  x.change({id:'s',kind:'log',cat:'science',start:start-min,end:end+min});
+  x.action('reportDate',shift(d,1));x.action('reportDate','prev');
+  assert.equal(x.timeReport().total,end-start);assert.equal(x.lifeDetails().total,end-start);
+ }
+});
+test('Attribute gains follow selected day, while health entry dates, XP and levels stay independent',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');x.setEmpty();
+ const d=shift(date(),-1);
+ x.change({kind:'note',id:'n',title:'Field notes',day:d},{kind:'weight',id:'w',kg:60,day:d});
+ const before=x.heroData();
+ x.action('sub','stats');x.action('statSpan','day');x.action('reportDate','prev');
+ assert.equal(x.heroData().stats[2].day,4);assert.equal(x.heroData().xp,before.xp);assert.equal(x.heroData().level,before.level);
+ x.go('health');x.action('filter','weight');x.action('fitSpan','day');
+ assert.match(x.content(),new RegExp('value="'+date()+'"'));x.action('healthDate','prev');
+ assert.match(x.content(),/60 кг/);x.action('healthDate','today');assert.doesNotMatch(x.content(),/60 кг/);
+ x.action('period','day');assert.equal(x.timeReport().first,d);x.action('reportDate','today');assert.equal(x.heroData().stats[2].day,0);
 });
