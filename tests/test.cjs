@@ -20,11 +20,11 @@ test('Work intervals merge and clip across midnight',()=>{
 function sandbox(protocol='file:',config=null){
  const stub={classList:{toggle(){}},dataset:{},addEventListener(){},showModal(){},close(){},scrollIntoView(){},querySelector(){return stub},querySelectorAll(){return []},documentElement:{dataset:{},classList:{toggle(){}}}};
  stub.DAYLINE=config;
- const ctx={URL,Blob,document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:'',protocol},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
+ const ctx={URL,URLSearchParams,Blob,Cloud:{save:async items=>{(stub.saved??=[]).push(items)}},Portfolio:require('../docs/portfolio.js'),document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:'',protocol},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
- globalThis.testAPI={isMount,isPet,activeMount,tagTrip,travelStats,owns,talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{if(period==='day')selectReportDay(d);else anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
+ globalThis.testAPI={receive,previousMounts,rideProgress,portfolioRows,portfolioSelection,isMount,isPet,activeMount,tagTrip,travelStats,owns,talentNodes,dailyPowers,direction,tongue,focusOf,drawElf,inventoryList,talentPoints,activeSheet,loadout,itemPrice,periodKey,statGates,stub:document,ctxLoc:location,exportPNG,threshold,journeyLevel,artifactLevel,heroData,chronicle,makeSteps,allocate,lifeDetails,driveURL,preview,timePNG,timeReport,questValue,unlockAt,seasonNow,readingReport,filmReport,setAnchor:d=>{if(period==='day')selectReportDay(d);else anchor=d;render()},bounds,fitnessStats,targetAt,loadBackup,action,render,fields,calc,get,all,seed,taskRow,change,updateTask,stopRows,amount,go:navigate,openForm,header,nav,kinds,form:()=>modal,content:()=>root.innerHTML,setEmpty(){rows=[];render()},state:()=>({activities,logs,tasks,agenda,preferences})};
  })();`),ctx);
  return ctx.testAPI
 }
@@ -792,9 +792,9 @@ test('Saved sets restore gear only on confirmation and cannot restore an unowned
  x.action('loadSet',name);x.action('keepFit');assert.equal(x.get('gear').ring,0);
  x.action('cancelFit');x.action('dropSet',name);assert.equal(x.get('gear').sets.length,0);
 });
-test('All 85 items have valid images, selectable after earning their level. All twelve pendants have separate artwork',()=>{
- const x=game();x.action('sub','character');x.change(grant(200000),...visits(560));
- assert.equal(x.inventoryList.length,85);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,85);
+test('All 91 items can be selected after earning their requirements. All twelve pendants have separate artwork',()=>{
+ const x=game();x.action('sub','character');x.change(grant(200000),...visits(560),...journeys(300,130));
+ assert.equal(x.inventoryList.length,91);assert.equal(new Set(x.inventoryList.map(v=>v.key)).size,91);
  assert.equal(new Set(x.inventoryList.filter(v=>v.slot==='charm').map(v=>v.art)).size,12);
  for(const o of x.inventoryList){
   if(x.isMount(o)){x.action('ride',o.key);assert.equal(x.activeMount(x.heroData()).j,o.j);continue}
@@ -932,11 +932,11 @@ test('Multiple removals and additions stay together until save, cancel discards,
  const v=x.loadout(x.heroData());assert.equal(v.head,-1);assert.equal(v.belt,-1);assert.equal(v.ring,0);assert.equal(v.boots,0);
  x.action('baseFit');x.action('keepFit');assert.doesNotMatch(x.content(),/part layer-/);assert.equal(x.heroData().bought.length,4);
 });
-test('Six mounts never enter the doll or bag. Six pets have their own artwork and leave hero size unchanged',()=>{
- const x=game();x.action('sub','mounts');assert.equal(x.content().match(/steedCard unowned/g).length,6);
+test('Twelve mounts never enter the doll or bag. Six pets have their own artwork and leave hero size unchanged',()=>{
+ const x=game();x.action('sub','mounts');assert.equal(x.content().match(/steedCard unowned/g).length,12);
  x.action('ride','friend:0');assert.equal(x.activeMount(x.heroData()),null);
  x.action('sub','gear');x.action('shopSlot','friend');assert.equal(x.content().match(/article class="unowned"/g).length,6);
- x.change(grant(200000),...visits(560));x.action('sub','character');assert.doesNotMatch(x.content(),/creature steed/);
+ x.change(grant(200000),...visits(560),...journeys(50,150));x.action('sub','character');assert.doesNotMatch(x.content(),/creature steed/);
  for(const o of x.inventoryList.filter(o=>o.slot==='friend')){
   const h=x.drawElf({friend:o.j});
   assert.doesNotMatch(h,/guardian|withGuardian|creature steed/);
@@ -957,7 +957,7 @@ test('Previous wallet prices and outfits survive mount split. Old mount sets lea
 test('Travel earns access without retroactive XP. Rides are bound at timer start and counted once per day',()=>{
  const x=game(),end=at(shift(date(),-1),'16:00'),hour=60*min;
  const past={kind:'log',id:'past',cat:'road',start:end-8*hour,end,title:'Travel'};
- x.change(past);assert.equal(x.owns(x.heroData(),'friend:3'),true);assert.equal(x.heroData().travel.xp,0);
+ x.change(past,...journeys(10,65));assert.equal(x.owns(x.heroData(),'friend:3'),true);assert.equal(x.heroData().travel.xp,0);
  x.action('ride','friend:3');x.action('run','road');assert.equal(x.get('active_road').ride,3);
  x.action('ride','friend:3');x.action('stop','active_road');assert.equal(x.all('log').at(-1).ride,3);
  x.change({id:'gear',kind:'gear',mount:3,mountSince:end-6*hour});
@@ -969,7 +969,7 @@ test('Travel earns access without retroactive XP. Rides are bound at timer start
  trip.cat='reading';x.tagTrip(trip,old);assert.equal(trip.ride,undefined);
 });
 test('A purchased dragon costs gold once and remains eligible independently of level',()=>{
- const x=game();x.change(grant(4000));x.action('buy','friend:0');x.action('buy','friend:0');
+ const x=game();x.change(grant(4000),...journeys(190,20));x.action('buy','friend:0');x.action('buy','friend:0');
  assert.equal(x.heroData().spent,1680);x.action('ride','friend:0');x.change(grant(0));
  assert.equal(x.activeMount(x.heroData()).j,0);assert.doesNotMatch(x.drawElf({friend:0}),/layer-friend/);
 });
@@ -1154,4 +1154,89 @@ test('Attribute gains follow selected day, while health entry dates, XP and leve
  assert.match(x.content(),new RegExp('value="'+date()+'"'));x.action('healthDate','prev');
  assert.match(x.content(),/60 кг/);x.action('healthDate','today');assert.doesNotMatch(x.content(),/60 кг/);
  x.action('period','day');assert.equal(x.timeReport().first,d);x.action('reportDate','today');assert.equal(x.heroData().stats[2].day,0);
+});
+
+function journeys(n,minutes){
+ return Array.from({length:n},(_,i)=>{
+  const start=at(shift(date(),-i*3-2),'10:00');
+  return {id:'trip'+i,kind:'log',cat:'road',start,end:start+minutes*min};
+ });
+}
+test('A week cannot unlock any mount by stats, wealth, level or hours alone',()=>{
+ const x=game();
+ const trips=Array.from({length:7},(_,i)=>{
+  const start=at(shift(date(),-1-i),'05:00');
+  return {id:'s'+i,kind:'log',cat:'road',start,end:start+15*60*min};
+ });
+ x.change(grant(200000),...visits(560),...trips);
+ const hero=x.heroData();
+ assert.equal(hero.travel.days,7);
+ for(const o of x.inventoryList.filter(x.isMount)){
+  assert.equal(x.owns(hero,o.key),false);
+  x.action('buy',o.key);assert.equal(x.get('wallet'),undefined);
+ }
+ x.action('sub','mounts');assert.equal(x.content().match(/rareSteed/g).length,6);
+});
+test('Travel awards require both regularity and time, while purchases require regularity and gold',()=>{
+ const x=game();x.change(grant(5000),...journeys(8,20));
+ const t=x.heroData().travel;assert.equal(t.days,8);assert.ok(t.weeks>=3);
+ assert.equal(x.owns(x.heroData(),'friend:3'),false);x.action('buy','friend:3');
+ assert.equal(x.owns(x.heroData(),'friend:3'),true);x.action('buy','friend:7');
+ assert.equal(x.owns(x.heroData(),'friend:7'),false);
+ const a=game();a.change(...journeys(8,120));assert.ok(a.owns(a.heroData(),'friend:3'));
+ assert.equal(a.heroData().spent,0);
+ const b=game();b.change(...journeys(12,19));assert.equal(b.heroData().travel.days,0);
+});
+test('Older automatic awards survive without spending gold or giving future mounts the old rules',()=>{
+ const x=game(),end=at(shift(date(),-1),'22:00');
+ x.change({id:'ride1',kind:'log',cat:'road',start:end-21*60*min,end});
+ const unlocked=x.previousMounts(x.heroData());assert.deepEqual([...unlocked],[3,7]);
+ x.change({kind:'stableLegacy',id:'stableLegacy',unlocked});
+ x.action('ride','friend:7');assert.equal(x.activeMount(x.heroData()).j,7);
+ x.change(...visits(560),grant(200000));
+ assert.equal(x.heroData().spent,0);assert.ok(x.owns(x.heroData(),'friend:3'));assert.ok(!x.owns(x.heroData(),'friend:5'));
+});
+test('Enter a forgotten research session with optional title, keep it separate from a running timer and reject duplicates',async()=>{
+ const x=game();x.go('time');x.action('range','day');x.action('reportDate','2025-01-03');x.action('run','reading');
+ x.action('manualTime','science');assert.match(x.form().innerHTML,/2025-01-03T11:00/);assert.match(x.form().innerHTML,/value="science" selected/);
+ const values={cat:'science',start:'2025-01-03T23:45',end:'2025-01-04T00:15',title:''};
+ await submitRow(x,{kind:'log',approximate:true},values);
+ const r=x.all('log')[0];assert.equal(r.end-r.start,30*min);assert.ok(r.approximate);assert.equal(r.title,'Research');
+ assert.ok(x.get('active_reading'));x.action('period','day');assert.equal(x.timeReport().science,15*min);
+ await submitRow(x,{kind:'log'},values);await submitRow(x,{kind:'log'},{...values,end:values.start});assert.equal(x.all('log').length,1);
+});
+test('Portfolio includes complete calendar years or selected records, filters by completion year and restores from backup',async()=>{
+ const x=game();x.go('portfolio');const P=require('../docs/portfolio.js'),year=+date().slice(0,4);
+ await submitRow(x,{kind:'publication'},{title:'A study',authors:'A. Smith',year:year-2,publicationType:'article',venue:'Journal'});
+ await submitRow(x,{kind:'training'},{title:'Course',provider:'University',started:(year-1)+'-12-01',completed:year+'-01-12',hours:72});
+ await submitRow(x,{kind:'training'},{title:'Invalid',started:'2025-03-10',completed:'2025-03-01'});
+ assert.equal(x.all('training').length,1);const old={kind:'publication',id:'old',title:'Earlier paper',year:year-3,publicationType:'article'};
+ x.change(old);x.action('portfolioSpan','three');assert.equal(x.portfolioRows().list.length,2);
+ x.action('portfolioSpan','year');assert.equal(x.portfolioRows().list.length,1);
+ x.action('pickVisible');x.portfolioSelection.add('old');x.action('portfolioSpan','selected');
+ assert.equal(x.portfolioRows().list.length,2);assert.doesNotMatch(x.content(),/A study/);
+ const data=x.portfolioRows().data;assert.equal(P.filter(data,{kind:'training',query:'university'}).length,1);
+ x.setEmpty();await x.loadBackup({text:async()=>JSON.stringify({app:'Dayline1',items:data})});
+ assert.equal(x.portfolioRows().data.length,3);
+});
+test('DOCX is a local Word archive with escaped text, dates, hours and no private notes',async()=>{
+ const P=require('../docs/portfolio.js');
+ const rows=[{kind:'publication',title:'Research & <teaching>',authors:'Иванова А.',year:2025,publicationType:'article',notes:'PRIVATE',doi:'10.0/example'},
+  {kind:'training',title:'Курс',completed:'2026-04-15',hours:72,provider:'Университет',certificate:'ABC'}];
+ const doc=P.docx(rows,{name:'Автор',period:'2024 – 2026'}),bytes=Buffer.from(await doc.arrayBuffer());
+ assert.equal(bytes.readUInt32LE(0),0x04034b50);assert.equal(bytes.readUInt32LE(bytes.length-22),0x06054b50);
+ const s=bytes.toString();for(const t of ['word/document.xml','Research &amp; &lt;teaching&gt;','Иванова А.','15.04.2026','72 ч','ABC'])assert.ok(s.includes(t),t);
+ assert.doesNotMatch(s,/PRIVATE|undefined|NaN/);
+ assert.throws(()=>P.docx([]));assert.ok(P.validate({...rows[1],completed:'2025-02-29'}));
+});
+test('The previous stable is carried forward once after confirmed sync, never from an offline snapshot',async()=>{
+ const x=sandbox(),end=at(shift(date(),-1),'22:00');
+ const data=[{id:'ride1',kind:'log',cat:'road',start:end-21*60*min,end}];
+ x.ctxLoc.hash='#quests';x.ctxLoc.search='?view=mounts';
+ x.receive(data,'offline');assert.equal(x.stub.saved,undefined);
+ x.receive(null,'saved');await new Promise(resolve=>setImmediate(resolve));
+ const grant=x.stub.saved[0][0];
+ assert.equal(grant.id,'stableLegacy');assert.deepEqual([...grant.unlocked],[3,7]);
+ x.receive([...data,grant],'saving',[grant.id]);x.receive(null,'saved');
+ assert.equal(x.stub.saved.length,1);assert.match(x.content(),/2\/12/);
 });

@@ -17,8 +17,8 @@ const dstr=(d,props={day:'numeric',month:'short'})=>d?new Date(typeof d==='strin
 const hm=ts=>new Date(ts).toTimeString().slice(0,5),clock=n=>[Math.floor(n/36e5),Math.floor(n/min)%60,Math.floor(n/1000)%60].map(pad).join(':');
 const dur=n=>{let m=Math.floor(n/min);return (m>=60?Math.floor(m/60)+T(' ч | h '):'')+(m%60||m<60?(m%60)+T(' мин| min'):'')};
 const seq=n=>Array.from({length:n},(_,i)=>i),pct=(n,m)=>m?Math.max(0,Math.min(100,Math.round(n*100/m))):0;
-const nav={today:'Сегодня|Today',tasks:'Задачи|Tasks',calendar:'Календарь|Calendar',work:'Работа|Work',time:'Время|Time',science:'Наука|Research',plans:'Планы|Plans',health:'Здоровье|Health',library:'Библиотека|Library',cinema:'Кино и сериалы|Film & TV',journal:'Дневник|Journal',notes:'Заметки|Notes',quests:'Квесты|Quests',settings:'Настройки|Settings'};
-const path={notes:'M4 3H20V16L15 21H4ZM15 21V16H20M8 8H16M8 12H14',quests:'M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',
+const nav={today:'Сегодня|Today',tasks:'Задачи|Tasks',calendar:'Календарь|Calendar',work:'Работа|Work',time:'Время|Time',science:'Наука|Research',portfolio:'Портфолио|Portfolio',plans:'Планы|Plans',health:'Здоровье|Health',library:'Библиотека|Library',cinema:'Кино и сериалы|Film & TV',journal:'Дневник|Journal',notes:'Заметки|Notes',quests:'Квесты|Quests',settings:'Настройки|Settings'};
+const path={portfolio:'M5 3H19V21H5ZM9 7H15M9 11H15M9 15H12',notes:'M4 3H20V16L15 21H4ZM15 21V16H20M8 8H16M8 12H14',quests:'M12 2L15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',
  today:'M3 11 12 3 21 11V21H15V14H9V21H3Z',tasks:'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M8 14H9M14 14H15M8 17H9',work:'M3 7H21V21H3ZM8 7V4H16V7M3 12Q12 16 21 12M12 12V16',time:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 6V12L16 15',science:'M8 3H16M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3M7 15H17',plans:'M5 22V3M5 4Q9 1 13 4T21 4V14Q17 17 13 14T5 14',health:'M12 21C-8 9 7-2 12 7C17-2 32 9 12 21ZM3 12H8L10 9 13 15 15 12H21',library:'M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21',cinema:'M3 4H21V20H3ZM7 4V20M17 4V20M3 9H7M3 15H7M17 9H21M17 15H21M10 9L14 12 10 15Z',journal:'M4 20L5 15 17 3 21 7 9 19ZM14 6L18 10M13 21H21',settings:'M4 6H12M16 6H20M12 4H16V8H12ZM4 17H8M12 17H20M8 15H12V19H8Z',moon:'M20 15A9 9 0 0 1 9 3A9.5 9.5 0 1 0 20 15Z',sun:'M17 12a5 5 0 1 1-10 0a5 5 0 1 1 10 0M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',add:'M12 4V20M4 12H20',play:'M6 4L20 12 6 20Z',pause:'M8 5V19M16 5V19',check:'M4 12L9 17 20 6',back:'M15 5L8 12 15 19',next:'M9 5L16 12 9 19',close:'M6 6L18 18M18 6L6 18',exit:'M10 4H4V20H10M9 12H21M16 7L21 12 16 17',search:'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15L21 21'};
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path[k]}"/></svg>`;
 const btn=(a,s='',b='',cls='',ic='',hint='')=>`<button type="button" class="${cls}" data-a="${a}" data-id="${esc(b)}" ${hint?'title="'+esc(T(hint))+'" aria-label="'+esc(T(hint))+'"':''}>${ic?icon(ic):''}${esc(T(s))}</button>`;
@@ -42,7 +42,7 @@ const defaults={step:['Шаги|Steps','steps',6000,500],plank:['Планка|Pl
 const units={steps:'шагов|steps',sec:'сек|sec',minutes:'мин|min',reps:'раз|reps',km:'км|km'};
 const catBase={work:'Работа|Work',science:nav.science,reading:'Чтение|Reading',listening:'Аудиокниги|Audiobooks',watch:'Кино и сериалы|Film & TV',sport:'Здоровье|Health',road:'Дорога|Travel',python:'Программирование|Programming',languages:'Языки|Languages',rest:'Отдых|Rest',sleep:'Сон|Sleep'};
 const statuses={open:'В плане|Planned',doing:'В работе|In progress',done:'Готово|Done'};
-const kinds={quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
+const kinds={publication:'Публикация|Publication',training:'Повышение квалификации|Professional development',quest:'Личный квест|Personal quest',weight:'Вес|Weight',memo:'Заметка|Note',drink:'Напиток|Drink',cups:'Порции и цели|Servings and targets',limits:'Баланс|Balance',task:'Задача|Task',event:'Событие|Event',project:'Научный проект|Research project',goal:'Цель|Goal',note:'Дневник|Journal',exercise:'Упражнение|Exercise',category:'Категория|Category',log:'Запись времени|Time entry',book:'Книга|Book',film:'Фильм или сериал|Film or series',quote:'Цитата|Quote',progress:'Прогресс|Progress',healthlog:'Запись активности|Activity entry',prefs:nav.settings};
 // The UI and time reports are derived from the same immutable calendar snapshot.
 function calc(){
  now=Date.now();today=date(now);preferences=get('prefs')||{};
@@ -134,7 +134,7 @@ function welcome(){
 function render(){
  if(!ready)return welcome();
  refreshAt=0;calc();settings();root.style?.removeProperty('--shopElf');if(!activeSheet())root.style?.removeProperty('--myElf');
- const sections={today:dashboard,tasks:taskPage,calendar:calendarPage,work:timePage,time:timePage,health:wellness,science:sciencePage,plans:taskPage,journal:journalNew,notes:notesPage,quests:questPage,library:mediaPage,cinema:mediaPage,settings:configPage};
+ const sections={today:dashboard,tasks:taskPage,calendar:calendarPage,work:timePage,time:timePage,health:wellness,science:sciencePage,portfolio:portfolioPage,plans:taskPage,journal:journalNew,notes:notesPage,quests:questPage,library:mediaPage,cinema:mediaPage,settings:configPage};
  root.innerHTML=header()+`<main class="wrap">${sections[page]()}</main>`;
  const navEl=$('nav'),current=$('nav .current');
  if(current&&navEl.scrollWidth>navEl.clientWidth)navEl.scrollLeft=current.offsetLeft-navEl.clientWidth/2+current.offsetWidth/2;
@@ -353,8 +353,108 @@ async function timePNG(){
  const a=document.createElement('a');a.download=filename;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 
+// Academic records and local Word export. Selection stays in this tab only.
+const portfolioKinds={all:'Все записи|All records',...Portfolio.groups};
+const portfolioSpans={all:'Все годы|All years',year:'Год|Year',three:'3 года|3 years',selected:'Выбранные|Selected'};
+const portfolioSelection=new Set();
+let portfolioSpan='all',portfolioYear='',exportDraft=null;
+function portfolioFields(r,linkField,notes){
+ const pub=r.kind==='publication';
+ const name=input('title',pub?'Название публикации|Publication title':'Название программы|Course title',r.title,'text','required maxlength="1000"');
+ const info=pub?
+ pair(select('publicationType','Вид публикации|Publication type',r.publicationType||'article',Portfolio.types),num('year','Год публикации|Publication year',r.year||+today.slice(0,4),1000,9999))+
+ input('authors','Авторы в порядке публикации|Authors in publication order',r.authors)+
+ input('venue','Журнал, сборник или издательство|Journal, proceedings or publisher',r.venue)+
+ pair(input('volume','Том|Volume',r.volume),input('issue','Номер|Issue',r.issue))+
+ pair(input('pageRange','Страницы или номер статьи|Pages or article number',r.pageRange),input('doi','DOI',r.doi))+
+ area('citation','Готовое библиографическое описание · по желанию|Formatted citation · optional',r.citation)+
+ '<small>'+T('Если заполнить это поле, в Word попадёт ваша формулировка целиком. Включите в неё DOI, если он нужен.|A supplied citation replaces the generated reference in Word. Include the DOI there if needed.')+'</small>':
+ input('provider','Организация|Provider',r.provider)+
+ pair(input('started','Дата начала|Start date',r.started,'date'),input('completed','Дата окончания|Completion date',r.completed||today,'date','required'))+
+ pair(input('hours','Академические часы|Academic hours',r.hours??'','number','min="0.01" max="100000" step="0.01"'),input('certificate','Удостоверение или сертификат · номер|Certificate number',r.certificate));
+ return name+info+linkField+notes+'<small>'+T('Заметки сохраняются только в Dayline и не попадают в DOCX.|Notes stay in Dayline and are excluded from the DOCX.')+'</small>';
+}
+function portfolioRows(){
+ const data=rows.filter(r=>Object.hasOwn(Portfolio.groups,r.kind));
+ const selected=portfolioSpan==='selected',kind=selected?'all':filter||'all',year=+(portfolioYear||today.slice(0,4));
+ const list=Portfolio.filter(data,{kind,span:portfolioSpan,year,selected:portfolioSelection,query:selected?'':search});
+ return {data,list,year,selected,kind};
+}
+function portfolioPeriod(year){
+ return portfolioSpan==='three'?(year-2)+' – '+year:portfolioSpan==='year'?String(year):T(portfolioSpans[portfolioSpan]);
+}
+function portfolioPage(){
+ const {data,list,year,selected,kind}=portfolioRows();
+ const years=[...new Set([year,...seq(8).map(i=>+today.slice(0,4)-i),...data.flatMap(r=>[0,1,2].map(n=>Portfolio.yearOf(r)+n).filter(y=>y<=+today.slice(0,4)||y===Portfolio.yearOf(r)))])].filter(Number.isInteger).sort((a,b)=>b-a);
+ const pubs=list.filter(r=>r.kind==='publication').length;
+ const hours=+list.reduce((v,r)=>v+(r.kind==='training'?r.hours||0:0),0).toFixed(2);
+ for(const key of portfolioSelection)if(!data.some(r=>r.id===key))portfolioSelection.delete(key);
+ const count=portfolioSelection.size;
+ const tools=tabs({...portfolioSpans,selected:T(portfolioSpans.selected)+' · '+count},portfolioSpan,'portfolioSpan')+
+ (['three','year'].includes(portfolioSpan)?'<label>'+T(portfolioSpan==='year'?'Год|Year':'Последний год|End year')+'<select name="portfolioYear">'+years.map(y=>'<option value="'+y+'" '+(y===year?'selected':'')+'>'+y+'</option>').join('')+'</select></label>':'');
+ const pick=selected?'':('<div class="line page">'+tabs(portfolioKinds,kind,'filter')+'<label class="search">'+icon('search')+'<input type="search" id="search" value="'+esc(search)+'" placeholder="'+T('Название, автор, организация|Title, author, provider')+'"></label></div>');
+ const summary=[portfolioPeriod(year),T('Публикаций |Publications ')+pubs,T('Курсов |Courses ')+(list.length-pubs),hours?hours+T(' ак. ч.| academic hours'):''].filter(Boolean).join(' · ');
+ const controls=(list.length&&!selected?btn('pickVisible','Отметить все в списке|Select visible','','small'):'')+
+ (count?btn('clearPortfolio','Снять отметки|Clear selection','','small'):'')+
+ (count&&!selected?btn('portfolioExport',T('Выбранные · DOCX|Selected · DOCX')+' · '+count,'selected','primary'):'')+
+ '<button type="button" class="'+(count&&!selected?'small':'primary')+'" data-a="portfolioExport" '+(list.length?'':'disabled')+'>'+T(count&&!selected?'Весь список · DOCX|Visible list · DOCX':'Скачать DOCX|Download DOCX')+' · '+list.length+'</button>';
+ const entries=list.map(r=>{
+  const pub=r.kind==='publication',detail=Portfolio.description(r,en());
+  const type=pub?T(Portfolio.types[r.publicationType]):T('Курс|Course');
+  return `<article class="recordEntry"><label><input type="checkbox" data-record="${esc(r.id)}" ${portfolioSelection.has(r.id)?'checked':''}>
+   <span><small>${Portfolio.yearOf(r)} &nbsp; · &nbsp; ${type}</small><strong>${esc(r.title)}</strong><span>${esc(detail)}</span>${r.doi?'<small>DOI '+esc(r.doi)+'</small>':''}</span></label>
+   <div class="actions">${link(r.link)}${edit(r)}</div></article>`;
+ }).join('');
+ const hint=selected?'Отметьте записи в списке за любой год. Выбранные записи можно объединить в один документ.|Tick records from any year to combine them in one document.':data.length?'Нет записей по этим условиям.|No records match these filters.':'Добавьте публикацию или курс. Для готовой статьи в разделе «Наука» доступна кнопка «В портфолио».|Add a publication or course. A published paper can also be added from Research.';
+ return pageIntro('Академический архив|Academic records',nav.portfolio,btn('new','Публикация|Publication','publication','gold','add')+btn('new','Курс повышения квалификации|Professional development','training','gold','add'))+
+ card(pick+'<div class="line page">'+tools+'</div><div class="recordSummary"><strong>'+esc(summary)+'</strong><div class="actions">'+controls+'</div></div>'+
+ (!selected&&count?'<small>'+T('В выборку входят все отмеченные записи, в том числе за другие годы.|Selection includes all checked records, even from other years.')+'</small>':'')+
+ (entries||empty(hint)),'portfolioList');
+}
+function preparePortfolio(checked=false){
+ const view=portfolioRows();
+ const list=checked?Portfolio.filter(view.data,{span:'selected',selected:portfolioSelection}):view.list;
+ if(!list.length)return;
+ const period=checked?T(portfolioSpans.selected):portfolioPeriod(view.year);
+ exportDraft={period,ids:list.map(r=>r.id),versions:list.map(r=>r.updated)};
+ const summary=list.map(r=>'<li>'+Portfolio.yearOf(r)+' · '+esc(r.title)+'</li>').join('');
+ show('Выгрузка в Word|Word export','<p>'+esc(period)+' · '+T('Записей |Records ')+list.length+'</p>'+
+ input('reportName','ФИО для документа · по желанию|Name on document · optional',preferences.name||'')+
+ '<ol class="exportList">'+summary+'</ol><small>'+T('Язык заголовков совпадает с языком интерфейса. Заметки исключены.|Headings use the interface language. Notes are excluded.')+'</small><div class="actions">'+btn('savePortfolio','Скачать DOCX|Download DOCX','','primary')+'</div><small role="alert"></small>');
+}
+function downloadPortfolio(){
+ if(!exportDraft)return;
+ const list=exportDraft.ids.map(get);
+ if(list.some((r,i)=>!r||r.updated!==exportDraft.versions[i]))return toast('Список изменился. Откройте выгрузку повторно.|Records changed. Reopen export.');
+ try{
+  const blob=Portfolio.docx(list,{name:modal.querySelector('[name="reportName"]').value.trim(),period:exportDraft.period,en:en()});
+  const a=document.createElement('a');
+  a.download='Dayline-'+(en()?'Portfolio':'Портфолио')+'-'+exportDraft.period.replaceAll(' ','-')+'.docx';
+  a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);exportDraft=null;modal.close();
+ }catch{modal.querySelector('[role=alert]').textContent=T('Проверьте даты, названия и часы в выбранных записях.|Check the dates, titles and hours of the selected entries.')}
+}
+function manualLog(cat){
+ const forDay=(page==='time'&&sub==='stats'?period==='day':page==='time'&&sub==='balance'?balanceSpan==='day':['time','work','science'].includes(page)&&range==='day');
+ const d=forDay?selectedDay():today;
+ const end=d===today?Math.floor(Date.now()/min)*min:at(d,'12:00');
+ openForm({kind:'log',cat:cat||'work',start:end-60*min,end,approximate:true});
+}
+function logPreview(form,r){
+ if(!form.elements?.namedItem)return;
+ const read=name=>form.elements.namedItem(name).value;
+ const output=form.querySelector('#sessionLength');
+ function update(){
+  const start=+new Date(read('start')),end=+new Date(read('end'));
+  const overlap=logs.some(l=>l.id!==r.id&&l.cat===read('cat')&&l.start<end&&l.end>start);
+  output.textContent=!(end>start)?T('Укажите конец позже начала. После полуночи выберите следующую дату.|End must follow start. For overnight sessions, choose the next date.'):
+   end>Date.now()?T('Сессия ещё не закончилась.|Session has not ended yet.'):
+   T('Длительность · |Duration · ')+dur(end-start)+(overlap?T(' · Пересечение в этой категории учитывается один раз.| · Overlapping time in this category counts once.'):'');
+ }
+ form.addEventListener('input',update);form.addEventListener('change',update);update();
+}
 function timePage(){
- const intro=pageIntro('Учёт времени|Time tracking',nav[page],go(page==='work'?'time':'work')+btn('new','Внести время|Log time','log','gold','add'))+(page==='work'?'':tabs({timers:'Таймеры|Timers',stats:'Статистика|Statistics',balance:'Баланс|Balance'},sub||'timers','sub'));
+ const intro=pageIntro('Учёт времени|Time tracking',nav[page],go(page==='work'?'time':'work')+btn('manualTime','Добавить сессию|Add past session','work','gold','add'))+(page==='work'?'':tabs({timers:'Таймеры|Timers',stats:'Статистика|Statistics',balance:'Баланс|Balance'},sub||'timers','sub'));
  if(page==='time'&&sub==='stats')return intro+timeStats();
  if(page==='time'&&sub==='balance')return intro+balance();
  const work=page==='work',{from,to}=trackedRange();
@@ -362,11 +462,11 @@ function timePage(){
  const total=duration(included,from,to);
  const live=logs.filter(l=>l.end===now&&(l.kind==='timer'||l.source==='calendar')&&(!work||l.cat==='work'));
  return intro+spanControls({day:'День|Day',week:'Неделя|Week',month:'Месяц|Month'},range,'range')+
- pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(work?'':'<small>'+T('Запускайте разные категории одновременно. У каждого таймера своя кнопка остановки.|Run different categories together. Each timer has its own stop button.')+'</small>')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
+ pair(card(title('Сейчас|Now',work?'':add('category','Категория|Category'))+(work?'':'<small>'+T('Забыли включить таймер? Нажмите «+ Время» рядом с категорией и укажите начало и конец. Таймеры можно запускать одновременно.|Forgot to start a timer? Use “+ Time” beside a category to enter the start and end. Timers can run together.')+'</small>')+(live.map(l=>row(item(l.title,l.source==='calendar'?T('По расписанию|Calendar'):label(find(l.cat))),`<b data-tick="${l.start}"></b>`+(l.kind==='timer'?stopButton(l):edit(l)))).join('')||empty('Таймеры остановлены|No running timers'))+
  (work?go('settings','Правила учёта|Tracking rules'):categories.map(c=>{
   const meta=['work','science'].includes(c.id)?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
   const activeTimer=timers.find(l=>l.cat===c.id);
-  const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+edit(c);
+  const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+btn('manualTime','Время|Time',c.id,'small logAdd','add',T('Внести время · |Log time · ')+label(c))+edit(c);
   const mount=c.id==='road'&&!classic?(activeTimer?findMount(activeTimer.ride):get('gear')?.mountSince?activeMount(heroData()):null):null;
   return row(item(label(c),mount?meta+' · '+T(mount.name):meta),actions);
  }).join(''))),
@@ -387,17 +487,17 @@ function sciencePage(){
  const {from,to}=trackedRange();
  const time=duration(logs.filter(isScienceTime),from,to);
  const controls=live?stopButton(live):get('science')?.archived?btn('archive','Вернуть таймер|Restore timer','science'):btn('run','Начать|Start','science','gold','play');
- const summary=card(title('Научный фокус|Research focus',controls)+spanControls({day:periods.day,week:periods.week,month:periods.month},range,'range')+
+ const summary=card(title('Научный фокус|Research focus','<div class="actions">'+controls+btn('manualTime','Время|Time','science','small','add')+'</div>')+spanControls({day:periods.day,week:periods.week,month:periods.month},range,'range')+
  row(item(T(nav.science),(to===now&&live?.title)||T('Статьи и диссертация · отдельно от работы|Papers and theses · separate from work')), '<strong>'+dur(time)+'</strong>'));
 
  const list=projects.filter(r=>!filter||filter==='all'||r.type===filter);
- return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',btn('new','Исследование|Research project','project','gold','add'))+summary+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
+ return pageIntro('Наука|Research','Диссертация и статьи|Thesis and papers',go('portfolio',nav.portfolio,'glass')+btn('new','Исследование|Research project','project','gold','add'))+summary+tabs({all:'Обзор|Overview',...types},filter||'all','filter')+
  `<div class="pair">${list.map(r=>{
  const linked=tasks.filter(t=>t.project===r.id),done=linked.filter(t=>t.status==='done').length;
  return card(chip(T(types[r.type]))+chip(T(stages[r.stage]),'ok')+titlePlain(r.title,edit(r))+
  `<p>${esc([r.journal,r.authors,r.doi,r.notes].filter(Boolean).join('\n'))}</p>${link(r.link)}
  <div class="line">${chip(dur(duration(logs.filter(l=>l.project===r.id),from,to)))}<small>${done} / ${linked.length} · ${dstr(r.due)}</small></div>${bar(done,linked.length)}`+
- linked.map(taskRow).join('')+btn('linked',r.type==='thesis'?'Раздел или задача|Section or task':'Этап или задача|Stage or task',r.id,'','add'));
+ (r.type==='paper'&&r.stage==='published'?btn('fromPaper',all('publication').some(x=>x.sourcePaper===r.id)?'Открыть публикацию|Open publication':'В портфолио|Add to portfolio',r.id,'small'):'')+linked.map(taskRow).join('')+btn('linked',r.type==='thesis'?'Раздел или задача|Section or task':'Этап или задача|Stage or task',r.id,'','add'));
  }).join('')||empty('Добавьте диссертацию или статью. Этапы появятся в задачах.|Add a thesis or paper. Its stages appear in Tasks.')}</div>`;
 }
 const moods={calm:'Спокойно|Calm',happy:'Радостно|Happy',busy:'Насыщенно|Busy',tired:'Устала|Tired'};
@@ -669,10 +769,12 @@ function fields(r){
  case 'prefs':return input('name','Как к вам обращаться?|Display name',r.name,'text','maxlength="30"')+pair(input('from','Начало дня|Start of day',r.from||'09:00','time','required'),input('to','Конец дня|End of day',r.to||'18:00','time','required'))+
  check('rest','Не планировать по воскресеньям|Keep Sundays free',r.rest)+check('auto','Учитывать события работы и науки|Track work and research events',r.auto!==false)+check('taskAuto','Запускать «Науку» для статей и диссертации, «Работу» для остальных задач|Start Research for papers and theses, Work for other tasks',r.taskAuto!==false)+pair(num('bookTarget','Книг за год|Books per year',r.bookTarget||24,1),num('filmTarget','Фильмов и сериалов|Films and series',r.filmTarget||24,1));
  case 'task':return t+pair(select('status','Статус|Status',r.status,statuses),select('project','Проект или исследование|Project or research',r.project,options(all('project'),true),false))+area('checklist','Подзадачи · по одной на строке|Subtasks · one per line',(r.steps||[]).map(s=>s.title).join('\n'))+pair(input('begin','Начать|Start',r.begin||today,'date','required'),due)+pair(input('estimate','Оценка, мин · необязательно|Estimate in minutes · optional',r.estimate||'','number','min="1" max="1000000" step="1" placeholder="–"'),input('chunk','Максимум в день, мин|Daily limit in minutes',r.chunk||'','number','min="1" step="1" placeholder="–"'))+'<small>'+T('Без оценки задача появится в списке на дату начала без назначения времени. Фактическое время можно внести после выполнения.|Leave the estimate blank to list this task on its start date without a time slot. Log actual time afterwards.')+'</small>'+pair(num('buffer','Запас полных дней|Full buffer days',r.buffer??1,0,180),num('spent','Уже сделано, мин|Completed minutes',r.spent||0))+check('star','Важная задача|Priority',r.star)+notes;
+ case 'training':case 'publication':return portfolioFields(r,linkField,notes);
  case 'event': case 'log':{
  const a=r.start||(k==='log'?Date.now()-60*min:at(page==='calendar'?cal:today,hm(Date.now()))),b=r.end||a+60*min;
  const stamp=v=>date(v)+'T'+hm(v);
- return t+(r.cat==='sleep'?'<small>'+T('Укажите даты и время засыпания и пробуждения. Можно выбрать разные даты.|Enter the dates and times of falling asleep and waking up. Dates may differ.')+'</small>':'')+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?select('eventFocus','Учёт времени|Time tracking',r.science?'science':r.work?'work':'none',{none:'Не учитывать|Do not track',work:nav.work,science:nav.science}):select('cat','Категория|Category',r.cat,options(categories.filter(c=>!c.archived||c.id===r.cat)),false))+notes}
+ const category=select('cat','Категория|Category',r.cat||'work',options(categories.filter(c=>!c.archived||c.id===r.cat)),false,true);
+ return (k==='event'?t:category+input('title','Название · необязательно|Title · optional',r.title,'text','maxlength="250"'))+(r.cat==='sleep'?'<small>'+T('Укажите даты и время засыпания и пробуждения. Можно выбрать разные даты.|Enter the dates and times of falling asleep and waking up. Dates may differ.')+'</small>':'')+pair(input('start','Начало|Start',stamp(a),'datetime-local','required'),input('end','Конец|End',stamp(b),'datetime-local','required'))+(k==='event'?select('eventFocus','Учёт времени|Time tracking',r.science?'science':r.work?'work':'none',{none:'Не учитывать|Do not track',work:nav.work,science:nav.science}):'<strong id="sessionLength" aria-live="polite"></strong>'+check('approximate','Время указано примерно|Approximate times',r.approximate))+notes}
  case 'project':return projectFields(r,t,due);
  case 'goal':return t+due+area('checklist','Подзадачи · по одной на строке. Если они есть, прогресс считается автоматически.|One subtask per line. A checklist replaces numeric progress.',(r.steps||[]).map(s=>s.title).join('\n'))+pair(num('pos','Готово|Done',r.pos),num('total','Цель|Target',r.total||10,1))+notes;
  case 'note':return t+pair(day,select('mood','Настроение|Mood',r.mood,moods))+journalFields(r)+notes;
@@ -740,6 +842,7 @@ function openForm(r){
  const openedPeriod=periodKey(r.cadence),exists=!!r.id,baseJSON=JSON.stringify(find(r.id)),k=r.kind;
  show(kinds[k]||({drivePrefs:'Google Drive',fitGoal:'Цель|Target'})[k],`<form id="edit">${fields(r)}<div class="line footer"><div>${exists&&!['prefs','healthlog','exercise','cups','limits','drivePrefs'].includes(k)?btn(k==='category'?'archive':'delete','Удалить|Delete',r.id,'danger'):''}</div><button class="primary">${T('Сохранить|Save')}</button></div><small role="alert"></small></form>`);
  const form=$('#edit');
+ if(k==='log')logPreview(form,r);
  if(k==='note')form._prefsBefore=JSON.stringify(get('drivePrefs'));
  if(k==='healthlog')form.dataset.exercise=r.exercise;
  if(k==='book'||k==='progress')bindBookPreview(form,r);
@@ -750,6 +853,12 @@ function openForm(r){
  const warn=s=>{form.querySelector('[role=alert]').textContent=T(s)};
  let o={...r,id:r.id||id(),updated:Date.now()},more=[];
  for(const el of form.elements)if(!el.disabled&&el.name&&(el.type!=='radio'||el.checked))o[el.name]=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?el.valueAsNumber:el.value.trim();
+ if(k==='log'&&!o.title)o.title=label(find(o.cat));
+ if(k==='publication'||k==='training'){
+  if(k==='training'&&!Number.isFinite(o.hours))delete o.hours;
+  const message=Portfolio.validate(o);if(message)return warn(message);
+  if(!exists&&o.sourcePaper&&all('publication').some(p=>p.sourcePaper===o.sourcePaper))return warn('Публикация уже добавлена.|Publication already added.');
+ }
  if('title'in o&&!o.title&&o.id!=='work')return warn('Введите название или текст.|Enter a title or text.');
  const absolute=(k==='book'||k==='progress')&&!!o.positionMode;
  if(k==='progress'&&savedBook!==JSON.stringify(get(r.book)))return warn('Позиция изменилась. Откройте книгу заново.|Position changed. Reopen this book.');
@@ -792,7 +901,11 @@ function openForm(r){
  if(k==='log'||k==='event'){
   o.start=+new Date(o.start);o.end=+new Date(o.end);
   if(k==='event'&&o.eventFocus){o.work=o.eventFocus==='work';o.science=o.eventFocus==='science';delete o.eventFocus}
-  if(k==='log')tagTrip(o,r);
+  if(k==='log'){
+   if(!categories.some(c=>c.id===o.cat))return warn('Выберите категорию.|Choose a category.');
+   if(records.some(l=>l.id!==o.id&&l.cat===o.cat&&l.start===o.start&&l.end===o.end))return warn('Такая сессия уже есть в журнале.|This session is already logged.');
+   tagTrip(o,r);
+  }
   if(!(o.end>o.start)||k==='log'&&o.end>Date.now())return warn('Конец должен быть позже начала. Журнал принимает только прошедшее время.|End must follow start. Logs can only be in the past.');
  }
  if(k==='category'){
@@ -901,6 +1014,7 @@ function openForm(r){
  if(k==='task'&&!o.steps?.length&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done'&&r.status!=='done')o.status='done';
  if(k==='task'&&o.steps?.some(s=>!s.done)&&o.estimate>0&&o.spent>=o.estimate&&o.status!=='done')toast('Остались подзадачи. Увеличьте оценку времени для планирования.|Subtasks remain. Increase estimated time to schedule them.');
  if(k==='task'&&o.due&&o.status!=='done'&&plan([o],agenda,preferences).warnings[o.id])toast('До срока мало времени. Проверьте раздел «Требуют решения».|Time is short. Check At risk.');
+ if(page==='portfolio'&&!exists&&Object.hasOwn(Portfolio.groups,k)){portfolioSpan='all';filter='';search=''}
  modal.close();change(...more,...(k==='task'?updateTask(o):[o]));
  };
 }
@@ -945,12 +1059,13 @@ async function loadBackup(file){
   for(const q of b.quotes||[])list.push({kind:'quote',id:id(),book,title:q.text||'',notes:q.location||''});
  }
  }else if(obj.app==='Dayline1'&&Array.isArray(obj.items)){
- list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&typeof r.id==='string'&&!r.id.startsWith('active_')&&!['vault','active','portrait','silverPortrait','characterPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
+ list=obj.items.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='stableLegacy'&&r.id==='stableLegacy'||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents')&&typeof r.id==='string'&&!r.id.startsWith('active_')&&!['vault','active','portrait','silverPortrait','characterPortrait','drivePrefs'].includes(r.id)&&/^[a-zA-Z0-9_-]{1,140}$/.test(r.id)&&!get(r.id));
  const numeric=['estimate','spent','chunk','buffer','target','step','pos','total','pages','minutes','value','start','end','rating','season','art','filmTarget','bookTarget','episodeMinutes','reward'];
  for(const r of list){
   if(numeric.some(k=>r[k]!==undefined&&!Number.isFinite(r[k])))throw Error('number');
   if(['day','due','begin','began','finished'].some(k=>r[k]&&!/^\d{4}-\d{2}-\d{2}$/.test(r[k])))throw Error('date');
   if(['title','author','name','notes','link','language','label','project','book','exercise'].some(k=>r[k]!=null&&typeof r[k]!=='string'))throw Error('field');
+  if(Object.hasOwn(Portfolio.groups,r.kind)&&Portfolio.validate(r))throw Error('portfolio');
   if(r.kind==='task'&&r.status==='doing')r.status='open';
   delete r.remove;
  }
@@ -1041,7 +1156,7 @@ function trackedRange(){
 function timeRow(l,from,to){
  const start=Math.max(from,l.start),end=Math.min(l.end,to);
  const finish=end===at(shift(date(start),1))?'24:00':(date(start)===date(end)?'':dstr(end)+' · ')+hm(end);
- const meta=dstr(start)+' · '+hm(start)+' – '+finish+' · '+label(find(l.cat));
+ const meta=(l.approximate?'≈ ':'')+dstr(start)+' · '+hm(start)+' – '+finish+' · '+label(find(l.cat));
  const name=l.cat==='python'&&l.title==='Python'?T(catBase.python):l.title||label(find(l.cat));
  const control=l.kind==='timer'?(to===now?stopButton(l):''):edit(l);
  return row(item(name,meta),dur(end-start)+control);
@@ -1601,8 +1716,14 @@ function heroData(){
   const idle=last?Math.round((at(today)-at(last))/86400000):null;
   return {id:sid,points,level,from:statNeed(level),to:statNeed(level+1),day:c.stats.day[i],month:c.stats.month[i],year:c.stats.year[i],week:c.stats.week[i],prev:c.stats.prev[i],last,tired:points>0&&idle!==null&&idle>=14};
  });
- const open=classic?[]:[...bought,...Object.entries(statGates).filter(([,[sid,l]])=>stats[statDefs.findIndex(d=>d[0]===sid)].level>=l).map(([key])=>key)];
- if(!classic)for(const j of mounts)if(travel.minutes>=rideGoals[j]*60&&!open.includes('friend:'+j))open.push('friend:'+j);
+ const open=classic?[]:[...bought,...Object.entries(statGates).filter(([key,[sid,l]])=>!isMount(catalog.get(key))&&stats[statDefs.findIndex(d=>d[0]===sid)].level>=l).map(([key])=>key)];
+ if(!classic){
+  const legacy=get('stableLegacy')?.unlocked;
+  for(const j of mounts){
+   const key='friend:'+j,retained=Object.hasOwn(previousHours,j)&&Array.isArray(legacy)&&legacy.includes(j);
+   if((retained||rideProgress(travel,j).earned)&&!open.includes(key))open.push(key);
+  }
+ }
  const choice=gear.look15??oldLooks[gear.look];
  const look=!classic?styleOffer(style).i:Number.isInteger(choice)&&choice>=0&&choice<=max&&(gear.lookTier??choice)===max?choice:max;
  const collection=relics.map((_,i)=>relicState(i,c,personal));
@@ -2177,10 +2298,55 @@ const gearSlots={head:armor.head[0],shoulders:armor.shoulders[0],chest:armor.che
 const tomes=[{relic:6,level:12,stat:2},{relic:18,level:18,stat:4}];
 const places=['glade','stars','vale','glade','study','glade','vale','stars','study','glade','stars','vale','gallery'];
 // Keep 6.1 wallet keys. Mounts are selected independently of the paper doll and outfits.
-const mounts=[0,3,5,7,9,10],pets=[1,2,4,6,8,11];
+const mounts=[0,3,5,7,9,10,12,13,14,15,16,17],pets=[1,2,4,6,8,11];
 const isMount=o=>o?.slot==='friend'&&mounts.includes(o.j);
 const isPet=o=>o?.slot==='friend'&&pets.includes(o.j);
-const rideGoals={0:120,3:8,5:40,7:20,9:60,10:90};
+// Minimum travel days, distinct active weeks and hours. Gold may replace only the hours.
+const rideGoals={
+ 3:[8,3,15],7:[18,6,36],13:[28,10,60],5:[42,14,90],
+ 15:[60,19,130],9:[80,25,170],12:[100,32,220],10:[125,40,280],
+ 14:[155,49,345],0:[185,58,420],16:[215,68,500],17:[250,80,600]
+};
+const previousHours={0:120,3:8,5:40,7:20,9:60,10:90};
+const newSteeds=['Грифон рассвета|Dawn griffin','Снежный барс|Snow leopard','Нефритовый цилинь|Jade qilin','Бурый страж|Brown sentinel','Аметистовая виверна|Amethyst wyvern','Жар-птица|Firebird'];
+function rideProgress(travel,j){
+ const [days,weeks,hours]=rideGoals[j];
+ const eligible=travel.days>=days&&travel.weeks>=weeks;
+ return {eligible,earned:eligible&&travel.minutes>=hours*60,days,weeks,hours};
+}
+function previousMounts(h){
+ return Object.keys(previousHours).map(Number).filter(j=>{
+  const o=findMount(j),gate=statGates[o.key];
+  return get('gear')?.mount===j||h.bought.includes(o.key)||h.level>=o.level||
+   h.travel.minutes>=previousHours[j]*60||!!(gate&&h.stats.find(s=>s.id===gate[0])?.level>=gate[1]);
+ });
+}
+// Capture old automatic unlocks only once, on a server-confirmed snapshot.
+// No prices, purchases, activity logs or gear are rewritten.
+let savingLegacy=false;
+function preserveStable(){
+ if(demo||!ready||savingLegacy||get('stableLegacy')||sync!=='saved')return;
+ calc();
+ const mode=classic;
+ let unlocked;
+ try{classic=false;unlocked=previousMounts(heroData())}finally{classic=mode}
+ savingLegacy=true;
+ Cloud.save([{kind:'stableLegacy',id:'stableLegacy',unlocked}])
+ .catch(()=>toast('Не удалось сохранить прежнюю конюшню. Проверьте подключение.|Could not save your previous stable. Check your connection.'))
+ .finally(()=>{savingLegacy=false});
+}
+function travelCalendar(trips){
+ const spans=Engine.merge(trips),byDay=new Map();
+ for(const span of spans){
+  for(let d=date(span.start),n=0;at(d)<span.end&&n<3660;d=shift(d,1),n++){
+   const ms=Math.min(span.end,at(shift(d,1)))-Math.max(span.start,at(d));
+   byDay.set(d,(byDay.get(d)||0)+ms);
+  }
+ }
+ const days=[...byDay].filter(([,ms])=>ms>=20*min).map(([d])=>d);
+ return {days:days.length,weeks:new Set(days.map(monday)).size};
+}
+
 const findMount=j=>Number.isInteger(j)&&mounts.includes(j)?catalog.get('friend:'+j):null;
 function activeMount(h){
  const o=findMount(get('gear')?.mount);
@@ -2210,34 +2376,36 @@ function travelStats(){
   }
  }
  const xp=[...days.values()].reduce((v,ms)=>v+Math.min(12,2*Math.floor(ms/(30*min))),0);
- return {minutes,xp};
+ return {minutes,xp,...travelCalendar(trips)};
 }
 function creatureArt(o){
- const ride=isMount(o),i=(ride?mounts:pets).indexOf(o.j);
+ const ride=isMount(o),extra=ride&&o.j>=12,i=extra?o.j-12:(ride?mounts:pets).indexOf(o.j);
  // The transparent gutter is slightly above the midline in both sheets.
- const split=ride?489:472,top=i<3?0:split,height=i<3?split:1024-split;
- return `<i class="piece creature ${ride?'steed':'pet'}" aria-hidden="true" style="--aspect:${512/height};background-size:300% ${102400/height}%;background-position:${i%3*50}% ${top?100:0}%"></i>`;
+ const split=extra?493:ride?489:472,top=i<3?0:split,height=i<3?split:1024-split;
+ return `<i class="piece creature ${extra?'steed rareSteed':ride?'steed':'pet'}" aria-hidden="true" style="--aspect:${512/height};background-size:300% ${102400/height}%;background-position:${i%3*50}% ${top?100:0}%"></i>`;
 }
 function stablePage(h){
  const current=activeMount(h),travel=h.travel;
- const list=mounts.map(findMount).sort((a,b)=>rideGoals[a.j]-rideGoals[b.j]);
+ const list=mounts.map(findMount).sort((a,b)=>rideGoals[a.j][1]-rideGoals[b.j][1]);
  const have=list.filter(o=>owns(h,o.key)).length;
  const cards=list.map(o=>{
-  const own=owns(h,o.key),selected=current===o,gate=statGates[o.key],cost=itemPrice(o.key);
-  const target=rideGoals[o.j]*60;
-  const requirements=[T('Уровень |Level ')+o.level,gate?statName(gate[0])+' '+gate[1]:'',rideGoals[o.j]+T(' ч в дороге| h of travel')].filter(Boolean).join(T(' или | or '));
+  const own=owns(h,o.key),selected=current===o,cost=itemPrice(o.key);
+  const progress=rideProgress(travel,o.j);
+  const requirements=[[T('Дни|Days'),travel.days,progress.days],[T('Недели|Weeks'),travel.weeks,progress.weeks],[T('Часы|Hours'),Math.floor(travel.minutes/60),progress.hours]]
+   .map(([name,value,goal])=>'<div class="rideGoal"><span>'+name+'</span>'+bar(value,goal)+'<span>'+Math.min(value,goal)+' / '+goal+'</span></div>').join('');
   return `<article class="steedCard ${own?'acquired':'unowned'} ${selected?'saddled':''}">
    <div class="meadow">${jewel(o)}</div><h2>${T(o.name)}</h2>
    ${own?`<small>${selected?T('В пути с вами|Your travel companion'):h.bought.includes(o.key)?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
    ${btn('ride',selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
-   `<small>${requirements}</small>${bar(travel.minutes,target)}
-   <button data-a="buy" data-id="${o.key}" ${h.gold<cost?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}
+   `<div class="rideGoals">${requirements}</div>
+   <button data-a="buy" data-id="${o.key}" ${!progress.eligible||h.gold<cost?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}
   </article>`;
  }).join('');
- return `<section class="parchment bazaar stable"><div class="line"><h2>${T('Эльфийская конюшня|Elven stables')} · ${have}/6</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
+ return `<section class="parchment bazaar stable"><div class="line"><h2>${T('Эльфийская конюшня|Elven stables')} · ${have}/${list.length}</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
  <div class="trail"><strong>${current?T(current.name):T('Пешком|On foot')}</strong>
- <span>${T('В дороге|Travel')} · ${dur(travel.minutes*min)}</span><span>+${travel.xp} XP</span></div>
- <p>${T('Выберите спутника до начала поездки. За каждые 30 минут с ним в категории «Дорога» вы получите 2 XP, до 12 XP в день. Учитываются завершённые таймеры и записи вручную. Прошлые поездки помогают открыть животных.|Choose a mount before your trip. Every 30 minutes riding in Travel earns 2 XP, up to 12 XP a day. Stopped timers and manual entries count. Previous travel helps unlock mounts.')}</p>
+ <span>${T('В дороге|Travel')} · ${dur(travel.minutes*min)}</span><span>${T('Дней |Days ')+travel.days} · ${T('Недель |Weeks ')+travel.weeks}</span><span>+${travel.xp} XP</span></div>
+ <p>${T('Каждый день с 20 минутами в «Дороге» засчитывается один раз. В зачёт идёт каждая неделя с таким днём. Дни и недели обязательны даже для покупки. Наберите ещё и нужное число часов, чтобы получить маунта бесплатно.|Each day with at least 20 minutes in Travel counts once. Each week with such a day counts once. Both targets apply to purchases too. Meet the hours target as well to earn the mount for free.')}</p>
+ <small>${T('Выберите маунта до поездки. Каждые 30 минут с ним дают 2 XP, до 12 XP в день. Учитываются завершённые таймеры и ручные записи.|Choose a mount before the trip. Every 30 minutes riding earns 2 XP, up to 12 XP a day. Completed timers and manual entries count.')}</small>
  <div class="mountGrid">${cards}</div><div class="bagFoot">${btn('sub','Персонаж|Character','character')}${go('time',nav.time)}</div></section>`;
 }
 
@@ -2266,8 +2434,9 @@ for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
  });
 }
 tomes.forEach(({relic,level,stat},j)=>register('tome',j,relics[relic],level,relic,stat));
+newSteeds.forEach((name,i)=>register('friend',12+i,name,[85,62,100,72,115,130][i],null,-1));
 const catalog=new Map(inventoryList.map(o=>[o.key,o]));
-const owns=(h,key)=>catalog.has(key)&&(catalog.get(key).level<=h.level||h.open.includes(key));
+const owns=(h,key)=>catalog.has(key)&&(h.open.includes(key)||(!isMount(catalog.get(key))&&catalog.get(key).level<=h.level));
 const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
 const rigSlots=Object.keys(gearSlots);
 function loadout(h,saved=get('gear')||{}){
@@ -2629,6 +2798,8 @@ function action(a,k,el){
  case 'buy':{
   const h=heroData(),cost=itemPrice(k);
   if(classic||!cost||owns(h,k))return;
+  const offer=catalog.get(k);
+  if(isMount(offer)&&!rideProgress(h.travel,offer.j).eligible)return toast('Сначала наберите нужное число дней и недель в дороге.|Meet the travel day and week targets first.');
   if(h.gold<cost){toast('Не хватает золота|Not enough gold');return}
   if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+T(catalog.get(k).name)))return;
   change({...get('wallet'),id:'wallet',kind:'wallet',bought:[...h.bought,k]});
@@ -2670,9 +2841,17 @@ function action(a,k,el){
  case 'filter':filter=k;break;
  case 'sub':resetFit();if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';break;
  case 'list':listMode=!listMode;break;
- case 'quick':show('Добавить|Quick add',`<div class="grid">${['task','event','project','note','memo','book','film','goal','log','exercise'].map(x=>add(x,kinds[x])).join('')}</div>`);return;
+ case 'quick':show('Добавить|Quick add',`<div class="grid">${['task','event','project','publication','training','note','memo','book','film','goal','log','exercise'].map(x=>add(x,kinds[x])).join('')}</div>`);return;
  case 'createProject':openForm({kind:'project',type:Object.hasOwn(learningTypes,filter)?filter:'course'});return;
- case 'new':openForm({kind:k,...(k==='project'?{type:filter==='paper'?'paper':'thesis'}:{})});return;
+ case 'manualTime':manualLog(k);return;
+ case 'portfolioSpan':portfolioSpan=k;break;
+ case 'pickVisible':portfolioRows().list.forEach(r=>portfolioSelection.add(r.id));break;
+ case 'clearPortfolio':portfolioSelection.clear();if(portfolioSpan==='selected')portfolioSpan='all';break;
+ case 'portfolioExport':preparePortfolio(k==='selected');return;
+ case 'savePortfolio':downloadPortfolio();return;
+ case 'fromPaper':if(r?.type==='paper'&&r.stage==='published')openForm(all('publication').find(x=>x.sourcePaper===k)||
+  {kind:'publication',sourcePaper:k,title:r.title,authors:r.authors||'',venue:r.journal||'',doi:r.doi||'',link:r.link||'',publicationType:'article'});return;
+ case 'new':if(k==='log'){manualLog('work');return}openForm({kind:k,...(k==='project'?{type:filter==='paper'?'paper':'thesis'}:{})});return;
  case 'prefs':openForm({id:'prefs',kind:'prefs',...preferences});return;
  case 'edit':if(r)openForm(r);return;
  case 'close':lock();modal.close();return;
@@ -2757,7 +2936,7 @@ function action(a,k,el){
  case 'exception':case 'scienceEvent':modal.close();change({id:'ex_'+k,kind:'exception',work:a==='exception'&&!r.work,science:a==='scienceEvent'&&!r.science});return;
  case 'bridge':download('Dayline-Mac.json',{projectId:DAYLINE.firebase.projectId,apiKey:DAYLINE.firebase.apiKey,owner:DAYLINE.owner});return;
  case 'unlink':if(confirm(T('Сначала остановите Bridge. Удалить копии событий из Dayline?|Stop Bridge first. Remove imported events from Dayline?')))change(...all('icloud').map(remove));return;
- case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents'))});return;
+ case 'backup':download('Dayline-'+today+'.json',{app:'Dayline1',items:rows.filter(r=>(Object.hasOwn(kinds,r.kind)||r.kind==='stableLegacy'&&r.id==='stableLegacy'||r.kind==='gear'&&r.id==='gear'||r.kind==='wallet'&&r.id==='wallet'||r.kind==='talents'&&r.id==='talents'))});return;
  case 'print':window.print();return;
  }
  render();
@@ -2770,6 +2949,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const x=e.target;
+ if(x.dataset.record){if(x.checked)portfolioSelection.add(x.dataset.record);else portfolioSelection.delete(x.dataset.record);render();return}
+ if(x.name==='portfolioYear'){portfolioYear=x.value;render();return}
  if(x.id==='characterFile'&&x.files[0])return saveRig(x.files[0]);
  if(x.name==='cadence'||x.name==='metric')syncQuestFields(x.form);
  if(x.name==='seasonMode'){seasonChoice=x.value;prefsStore.setItem('dl.season',x.value);render();return}
@@ -2801,6 +2982,7 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='cal'&&e.target.value){cal=e.target.value;render()}if(e.target.id==='import')loadBackup(e.target.files[0]);if(e.target.name==='day'&&$('#edit')?.elements.value?.name==='value'){const f=$('#edit');if(f.dataset.exercise){f.elements.value.value=amount(find(f.dataset.exercise),e.target.value);f.elements.notes.value=get('h_'+f.dataset.exercise+'_'+e.target.value)?.notes||''}}});
 let refreshAt=0,nextCheck=0,restoring=false;
 function endSession(){
+ portfolioSelection.clear();portfolioYear='';portfolioSpan='all';exportDraft=null;
  clearMedia();
  lock();modal.close();modal.innerHTML='';rows=[];calc();focusEnd=0;demo=ready=false;sync='';search='';refreshAt=0;root.innerHTML='';location.hash='';welcome();
 }
@@ -2812,13 +2994,13 @@ function receive(data,state,ids=[]){
  sync=state;
  const badge=$('#sync');
  if(badge){badge.className=state;badge.textContent=T(syncLabels[state])}
- if(!data)return;
+ if(!data){preserveStable();return}
  const first=!ready;
  const unchanged=!first&&page!=='settings'&&ids.length&&ids.every(id=>{
   const before=get(id),after=data.find(v=>v.id===id);
   return before?.kind==='icloud'&&after?.kind==='icloud'&&JSON.stringify(before.events)===JSON.stringify(after.events);
  });
- ready=true;rows=data;
+ ready=true;rows=data;preserveStable();
  if(unchanged)return;
  if(first){
   const key=location.hash.slice(1);

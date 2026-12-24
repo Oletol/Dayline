@@ -317,7 +317,7 @@ html[data-season=autumn]{--slice:100%;--haze:#d68c464a;--sunwash:#a84e3e29;--bas
 /* Illuminated chapter openings */
 [data-section=tasks],[data-section=plans],[data-section=work]{--land:url(assets/vale.webp);--pine:#275948;--focus:64%}
 [data-section=calendar],[data-section=time]{--land:url(assets/stars.webp);--pine:#33477a;--focus:72%}
-[data-section=science],[data-section=notes]{--land:url(assets/study.webp);--pine:#754329;--focus:62%}
+[data-section=science],[data-section=portfolio],[data-section=notes]{--land:url(assets/study.webp);--pine:#754329;--focus:62%}
 [data-section=journal],[data-section=settings]{--land:url(assets/glade.webp);--pine:#584474;--focus:70%}
 body:has(main .chapter){
  --paper:#fffcf5;--soft:#f5f0e5;--edge:#e0d7c6;--tint:color-mix(in srgb,var(--pine) 9%,#fffdf9);--accent:var(--pine);
@@ -748,4 +748,41 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 @media(max-width:350px){
  .dayPicker{grid-template-columns:40px minmax(0,1fr) 40px}
  .dayPicker button:last-child{grid-column:1/-1}
+}
+
+/* Portfolio, manual tracking and travel milestones */
+[data-section=portfolio] .portfolioList{border-top:2px solid #bd97567d}
+.portfolioList .search{flex:1 1 270px;max-width:400px}
+.portfolioList select{min-width:108px}
+.recordSummary,.recordEntry{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.recordSummary{background:var(--soft);border:1px solid var(--edge);padding:16px;border-radius:16px;margin-block:16px}
+.recordSummary strong{font:600 16px Georgia,serif}
+.recordSummary .actions,.recordEntry .actions{justify-content:flex-start}
+.recordEntry{border-top:1px solid var(--edge);padding:18px 0}
+.recordEntry label{display:flex;align-items:flex-start;flex:1 1 300px;gap:15px;cursor:pointer;font-size:14px;min-width:0}
+.recordEntry label>span{display:grid;gap:5px;font-weight:400;min-width:0;overflow-wrap:anywhere}
+.recordEntry label strong{font:600 20px/1.26 Georgia,serif;color:var(--ink)}
+.recordEntry label small:first-child{color:var(--green);font-weight:600;letter-spacing:.04em}
+.recordEntry input[type=checkbox]{flex:none;width:19px;height:19px;min-height:0;margin:1px 0 0;accent-color:var(--green)}
+.recordEntry:has(input:checked){background:color-mix(in srgb,var(--green) 6%,transparent)}
+.exportList{max-height:40vh;overflow:auto;padding:12px 12px 12px 36px;background:var(--soft);border-radius:12px;overflow-wrap:anywhere}
+.exportList li{padding:5px}
+#sessionLength{padding:12px;background:var(--soft);border-radius:12px;font-size:14px;color:var(--green)}
+.item:has(.logAdd) .actions{max-width:67%;gap:5px}
+.logAdd svg{width:14px;height:14px}
+.logAdd{padding-inline:9px;color:var(--green);gap:3px}
+.piece.steed.rareSteed{background-image:url(assets/mounts2.webp)}
+.steedCard .rideGoals{width:87%;margin:3px 0;display:grid;gap:5px;color:#d4dfef;font-size:12px;font-variant-numeric:tabular-nums}
+.rideGoal{display:grid;grid-template-columns:58px 1fr 65px;align-items:center;gap:6px;text-align:left}
+.rideGoal span:last-child{text-align:right}
+.rideGoal .bar{width:100%;background:#223955}
+.rideGoal .bar i{background:linear-gradient(90deg,#49a694,#eec579)}
+.steedCard button:disabled{cursor:not-allowed}
+@media(max-width:600px){
+ .recordEntry label{gap:10px}
+ .recordEntry .actions{padding-left:29px}
+ .recordSummary .actions{gap:6px}
+ .item:has(.logAdd){flex-wrap:wrap}
+ .item:has(.logAdd) .actions{max-width:100%;flex-shrink:0}
+ .item:has(.logAdd) .grow{min-width:min(100%,100px)}
 }
