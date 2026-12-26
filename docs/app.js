@@ -161,7 +161,7 @@ function render(){
  if(current&&navEl.scrollWidth>navEl.clientWidth)navEl.scrollLeft=current.offsetLeft-navEl.clientWidth/2+current.offsetWidth/2;
  tick();
 }
-function navigate(k){resetFit();lock();fitDate='';page=k;filter='';search='';sub='';cal=date();location.hash=k;render();scrollTo(0,0)}
+function navigate(k){resetFit();lock();fitDate='';page=k;filter='';search='';sub='';resetFilmFilters();cal=date();location.hash=k;render();scrollTo(0,0)}
 function head(k,buttons=''){if(space||!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
 function tick(){
  const n=Date.now();
@@ -735,29 +735,113 @@ function libraryShelf(){
  }).join('')||empty('Нет книг для этой полки|No books on this shelf')}</div></section>`;
 }
 
+const hasPoster=r=>/^data:image\/(jpeg|png|webp);base64,/.test(r.cover);
 function cover(r){
  const x=r.art??(r.kind==='book'?0:4);
- return /^data:image\/(jpeg|png|webp);base64,/.test(r.cover)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
+ return hasPoster(r)?`<img class="cover" alt="" src="${esc(r.cover)}">`:`<span class="cover" style="background-position:${x%4*100/3}% ${Math.floor(x/4)*100}%"></span>`;
 }
 const stars=n=>`<span class="rating" style="--score:${n*20}%" aria-label="${n}/5">★★★★★</span>`;
+const filmGenreNames=['Драма|Drama','Комедия|Comedy','Детектив|Mystery','Триллер|Thriller','Фантастика|Sci-fi','Фэнтези|Fantasy','Мистика|Supernatural','Мелодрама|Romance','Приключения|Adventure','Боевик|Action','Криминал|Crime','Ужасы|Horror','Исторический|Historical','Биография|Biography','Документальный|Documentary','Анимация|Animation','Семейный|Family','Мюзикл|Musical'];
+const genreKey=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+function filmGenres(value){
+ const names=new Map();
+ for(const part of String(value||'').split(/[,;#]/)){
+  const key=genreKey(part);
+  if(key&&!names.has(key))names.set(key,part.trim());
+ }
+ return names;
+}
+function genreEditor(value){
+ const selected=filmGenres(value),choices=filmGenres(filmGenreNames.map(T).join(','));
+ for(const f of films)for(const [key,name] of filmGenres(f.genre))if(!choices.has(key))choices.set(key,name);
+ return input('genre','Жанры · выберите или введите свои через запятую|Genres · select or enter your own, separated by commas',value)+
+ '<div class="genreChoices">'+[...choices].map(([key,name])=>`<button type="button" class="small" data-a="toggleGenre" data-id="${esc(name)}" aria-pressed="${selected.has(key)}">${esc(name)}</button>`).join('')+'</div>';
+}
+function syncGenreChoices(field,name){
+ const selected=filmGenres(field.value);
+ if(name){
+  const key=genreKey(name);
+  if(!selected.delete(key))selected.set(key,name);
+  field.value=[...selected.values()].join(', ');
+ }
+ for(const button of field.form.querySelectorAll('[data-a="toggleGenre"]'))button.setAttribute('aria-pressed',selected.has(genreKey(button.dataset.id)));
+}
+let filmGenre='',filmOrder='recent';
+function resetFilmFilters(){filmGenre='';filmOrder='recent'}
+function genreFilter(data){
+ const choices=new Map();
+ for(const f of data)for(const [key,name] of filmGenres(f.genre))if(!choices.has(key))choices.set(key,name);
+ if(!choices.has(filmGenre))filmGenre='';
+ if(!choices.size)return '';
+ const options=[...choices].sort((a,b)=>a[1].localeCompare(b[1],lang));
+ return `<select name="filmGenre" aria-label="${T('Жанр|Genre')}"><option value="">${T('Все жанры|All genres')}</option>${options.map(([key,name])=>`<option value="${esc(key)}" ${filmGenre===key?'selected':''}>${esc(name)}</option>`).join('')}</select>`;
+}
+function matchesMedia(r){
+ return (!filter||filter==='all'||r.status===filter||r.type===filter)&&
+ (!filmGenre||r.kind!=='film'||filmGenres(r.genre).has(filmGenre))&&
+ [r.title,r.author,r.tags,r.language,r.series,r.genre].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+}
+const filmMinutes=f=>+(f.type==='series'?f.episodeMinutes:f.total)||0;
+function shelfPoster(f){
+ const series=f.type==='series',done=f.status==='finished',waiting=f.status==='planned'||f.status==='paused';
+ const minutes=filmMinutes(f),genres=[...filmGenres(f.genre).values()].join(' · ');
+ const runtime=minutes?dur(minutes*min).trim():'';
+ const detail=f.status==='planned'?(series&&f.total&&minutes?f.total+' × '+runtime:
+  series&&f.total?T('Серий · |Episodes · ')+f.total:series&&minutes?runtime+T(' / серия| / episode'):runtime):
+  done?[f.finished?dstr(f.finished,{day:'numeric',month:'short',year:'numeric'}):'',f.rating?'★ '+f.rating:''].filter(Boolean).join(' · '):
+  mediaMeta({...f,pos:f.pos||0,season:f.season||1});
+ const poster=hasPoster(f)?cover(f):
+  `<span aria-hidden="true" class="reelArt" style="--hue:${[...String(f.title)].reduce((h,c)=>(h*31+c.codePointAt(0))%360,0)}"><span>${esc([...String(f.title||'✦')][0])}</span></span>`;
+ const action=waiting?btn('startFilm',f.status==='paused'?'Продолжить|Resume':'Начать смотреть|Start watching',f.id,'small'):
+  done?'':btn('progress','Записать просмотр|Log viewing',f.id,'small')+btn('finishFilm',filmStates.finished,f.id,'small');
+ return `<article class="filmCase"><button class="filmPoster" data-a="edit" data-id="${esc(f.id)}" title="${esc([f.title,f.author,genres].filter(Boolean).join(' · '))}">
+  <span class="filmFrame">${poster}<span class="filmType">${T(series?movies.series:movies.film)}</span></span>
+  <strong>${esc(f.title)}</strong>${genres?`<span class="filmGenres">${esc(genres)}</span>`:''}
+  ${detail?`<span class="filmDetail">${esc(detail)}</span>`:''}</button>${action?`<div class="shelfActions">${action}</div>`:''}</article>`;
+}
+function cinemaShelf(planned){
+ const data=films.filter(f=>(f.status==='planned')===planned),picker=genreFilter(data);
+ const selected=data.filter(matchesMedia).sort((a,b)=>{
+  const byName=()=>String(a.title).localeCompare(b.title,lang);
+  if(filmOrder==='title')return byName();
+  if(filmOrder==='short')return (filmMinutes(a)||Infinity)-(filmMinutes(b)||Infinity)||byName();
+  return String(b.finished||'').localeCompare(a.finished||'')||(b.updated||0)-(a.updated||0)||byName();
+ });
+ const order={recent:'Сначала новые|Newest first',title:'По названию|By title',short:'Сначала короткие|Shortest first'};
+ const groups=planned?['planned']:['watching','finished','paused'];
+ const racks=groups.map(status=>{
+  const items=selected.filter(f=>f.status===status);
+  if(!items.length)return '';
+  return `<section class="filmRack" data-shelf="${status}"><h2>${T(filmStates[status])} <small>${items.length}</small></h2><div class="filmGrid">${items.map(shelfPoster).join('')}</div></section>`;
+ }).join('');
+ const none=data.length?empty('Нет совпадений|No matches')+btn('clearFilms','Сбросить фильтры|Clear filters'):
+  planned?empty('Здесь появятся фильмы и сериалы со статусом «Хочу посмотреть».|Titles marked Watchlist will appear here.'):
+  empty('Здесь появятся начатые, просмотренные и отложенные фильмы и сериалы.|Watching, watched and paused titles will appear here.')+btn('sub',filmStates.planned,'watchlist');
+ return `<section class="parchment libraryHall cinemaHall">
+  <div class="filmTools">${tabs(filmScopes,filter||'all','filter')}${searchBar()}${picker}
+  <select name="filmOrder" aria-label="${T('Сортировка|Sort by')}">${Object.entries(order).map(([k,v])=>`<option value="${k}" ${k===filmOrder?'selected':''}>${T(v)}</option>`).join('')}</select></div>
+  ${racks||none}</section>`;
+}
 function mediaPage(){
  const b=page==='library',data=b?books:films,states=b?bookStates:filmStates;
- const selected=data.filter(r=>(!filter||filter==='all'||r.status===filter||r.type===filter)&&[r.title,r.author,r.tags,r.language,r.series].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.updated-a.updated);
+
  const current=data.filter(r=>['reading','listening','watching'].includes(r.status));
  const finished=data.filter(r=>['finished','heard'].includes(r.status)&&r.finished?.startsWith(today.slice(0,4)));
  const target=(b?preferences.bookTarget:preferences.filmTarget)||24;
  const top=head(page,add(b?'book':'film',b?'Добавить книгу|Add book':'Добавить в список|Add to list'))+
- (b?tabs({catalog:'Библиотека|Library',quotes:'Цитатник|Quotes',stats:'Статистика|Statistics',shelf:'Книжная полка|Bookshelf'},sub||'catalog','sub'):tabs({catalog:'Коллекция|Collection',stats:'Статистика|Statistics'},sub||'catalog','sub'));
+ (b?tabs({catalog:'Библиотека|Library',quotes:'Цитатник|Quotes',stats:'Статистика|Statistics',shelf:'Книжная полка|Bookshelf'},sub||'catalog','sub'):tabs({catalog:'Коллекция|Collection',shelf:'Кинополка|Film shelf',watchlist:filmStates.planned,stats:'Статистика|Statistics'},sub||'catalog','sub'));
  if(b&&sub==='quotes')return top+card(title('Цитатник|Quotes',books.length?add('quote','Цитата|Quote'):'')+searchBar()+
  (all('quote').filter(q=>[q.title,q.notes,get(q.book)?.title,get(q.book)?.author].join(' ').toLowerCase().includes(search.toLowerCase())).map(q=>row(`<blockquote>${esc(q.title)}</blockquote>`+item(get(q.book)?.title||'',q.notes),edit(q))).join('')||empty('Цитат пока нет|No quotes yet')));
  if(b&&sub==='shelf')return top+libraryShelf();
+ if(!b&&(sub==='shelf'||sub==='watchlist'))return top+cinemaShelf(sub==='watchlist');
  if(sub==='stats')return top+statistics();
+ const picker=b?'':genreFilter(data),selected=data.filter(matchesMedia).sort((a,b)=>b.updated-a.updated);
  return top+`<div class="grid currentMedia">${current.slice(0,2).map(r=>card(`<div class="media">${cover(r)}<div class="grow">${item(r.title,mediaMeta(r))}${bar(bookPercent(r)??r.pos,bookPercent(r)==null?r.total:100)}<div class="actions">${b?'':btn('bump',r.percent!=null?'+ 1%':r.type==='series'?'+ 1':'+ 10',r.id,'small')}${btn('progress',b?'Указать позицию|Update position':'Записать|Log',r.id,'small')}</div></div></div>`)).join('')}
  ${card(title('Цель на год|Yearly goal',btn('go','','settings','quiet','settings','Изменить|Edit'))+`<h2>${finished.length} / ${target}</h2>`+bar(finished.length,target))}</div>`+
- `<div class="line page">${searchBar()}${btn('list',listMode?'Карточки|Cards':'Список|List')}</div>`+tabs({all:'Все|All',...(b?{}:movies),...states},filter||'all','filter')+
- `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,r.tags].filter(Boolean).join(' · '))}</small>${b?'<small>'+esc(mediaMeta(r))+'</small>'+bar(bookPercent(r)??0,100):''}<div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
+ `<div class="line page${b?'':' filmTools'}">${searchBar()}${picker}${btn('list',listMode?'Карточки|Cards':'Список|List')}</div>`+tabs({all:'Все|All',...(b?{}:movies),...states},filter||'all','filter')+
+ `<div class="${listMode?'list':'pair'}">${selected.map(r=>card(`<div class="media">${cover(r)}<div class="grow"><div class="line">${chip(T(states[r.status]),'ok')}${chip(r.language||'')}</div><button class="text serif" data-a="edit" data-id="${r.id}">${esc(r.title)}</button><small>${esc([r.author,r.series,b?'':r.genre,r.tags].filter(Boolean).join(' · '))}</small>${b?'<small>'+esc(mediaMeta(r))+'</small>'+bar(bookPercent(r)??0,100):''}<div class="line">${chip(T((b?formats:movies)[r.format||r.type]))}${stars(r.rating||0)}</div><div class="actions">${edit(r)}${btn('progress','Прогресс|Progress',r.id,'small')}${b?btn('quote','Цитата|Quote',r.id,'small'):''}${link(r.link)}</div></div></div>`)).join('')||empty('Записей нет|No entries')}</div>`;
 }
-function searchBar(){return `<label class="search">${icon('search')}<input type="search" value="${esc(search)}" id="search" placeholder="${T(page==='notes'?'Заголовок или текст заметки|Note title or text':page==='cinema'?'Название, режиссёр, язык или тег|Title, director, language or tag':'Название, автор, язык или тег|Title, author, language or tag')}"></label>`}
+function searchBar(){return `<label class="search">${icon('search')}<input type="search" value="${esc(search)}" id="search" placeholder="${T(page==='notes'?'Заголовок или текст заметки|Note title or text':page==='cinema'?'Название, жанр, режиссёр|Title, genre, director':'Название, автор, язык или тег|Title, author, language or tag')}"></label>`}
 function configPage(){
  const apple=all('icloud').sort((a,b)=>b.updated-a.updated)[0];
  return head(page)+card(title('Google Диск · дневник|Google Drive · journal',btn('driveConfig','Настроить|Configure'))+item(T('Фото и аудио из записи дневника|Photos and audio from journal entries'),T('Прямая загрузка по желанию. Доступ только к файлам приложения.|Optional direct uploads with per-file access.')))+pair(card(title('Личные настройки|Personal settings',btn('prefs','Изменить|Edit'))+
@@ -824,7 +908,7 @@ function fields(r){
  const b=k==='book';
  return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
  pair(b?input('series','Серия книг|Book series',r.series):'<div id="seasonFields" '+(r.type==='series'?'':'hidden')+'>'+num('season','Сезон|Season',r.season||1,1)+'</div>',input('tags','Теги|Tags',r.tags))+
- input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+(b?select('direction','Направление книги|Book category',r.direction||'auto',bookDirections):'')+(b?bookFields(r):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+(b?'':pair(num('pos','Последняя серия / минута|Last episode or minute',r.pos),num('total','Всего серий / минут|Total episodes or minutes',r.total)))+
+ (b?input('genre','Жанры через запятую|Genres, comma-separated',r.genre)+select('direction','Направление книги|Book category',r.direction||'auto',bookDirections):genreEditor(r.genre))+(b?bookFields(r):'<div id="episodeFields" '+(r.type==='series'?'':'hidden')+'>'+num('episodeMinutes','Обычная длина серии, мин · 0, если неизвестна|Typical episode length in minutes · 0 if unknown',r.episodeMinutes||0,0,1440)+'</div>')+(b?'':pair(num('pos','Последняя серия / минута|Last episode or minute',r.pos),num('total','Всего серий / минут|Total episodes or minutes',r.total)))+
  pair(input('began','Начало|Started',r.began,'date'),input('finished','Завершено|Completed',r.finished,'date'))+
  `<label>${T('Моя оценка|My rating')}<div class="actions">${stars(r.rating||0)}<input type="range" min="0" max="5" step=".5" value="${r.rating||0}" name="rating"><output>${r.rating||0}</output></div></label>`+
  area('review','Мой отзыв · по желанию|Review · optional',r.review)+linkField+
@@ -1004,6 +1088,7 @@ function openForm(r){
  if(k==='healthlog'){fitDate=o.day;fitKey=o.exercise}if(k==='healthlog')o.id='h_'+o.exercise+'_'+o.day;
  if(k==='book'||k==='film'){
   if(k==='film'&&r.type&&r.type!==o.type&&all('progress').some(p=>p.book===r.id))return warn('Сначала удалите сеансы просмотра. У фильмов и сериалов разные единицы учёта.|Remove viewing sessions before changing type. Films and series use different units.');
+  if(k==='film'&&o.genre!==r.genre)o.genre=[...filmGenres(o.genre).values()].join(', ');
   if(o.clearCover)o.cover='';
   try{o.cover=await imageData($('#cover').files[0])||o.cover||''}catch{return warn('Проверьте изображение, максимум 15 МБ.|Check image, maximum 15 MB.')}
   o.art=o.art??Math.floor(Math.random()*4)+(k==='film'?4:0);
@@ -1306,11 +1391,14 @@ function filmReport(){
  const wall=[...seen.values()].sort((a,b)=>a.firstDay.localeCompare(b.firstDay)||(a.updated||0)-(b.updated||0));
  const latest=[...wall].sort((a,b)=>a.lastDay.localeCompare(b.lastDay)).at(-1);
  const ratings=wall.map(f=>+f.rating).filter(n=>n>0);
- const genre=new Map(),authors=new Map(),mix=[0,0];
+ const genre=new Map(),genreLabels=new Map(),authors=new Map(),mix=[0,0];
  const count=(m,v)=>{if(v)m.set(v,1+(m.get(v)||0))};
  for(const f of wall){
   count(authors,f.author?.trim());
-  for(const g of new Set(String(f.genre||f.tags||'').split(/[,;#]/).map(g=>g.trim())))count(genre,g);
+  for(const [key,name] of filmGenres(f.genre||f.tags)){
+   if(!genreLabels.has(key))genreLabels.set(key,name);
+   count(genre,genreLabels.get(key));
+  }
   mix[f.type==='series'?1:0]++;
  }
  const top=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,6);
@@ -3043,6 +3131,17 @@ function action(a,k,el){
  case 'timePNG':timePNG().catch(()=>toast('Ошибка PNG|PNG error'));return;
  case 'period':period=k;break;
  case 'reportDate':case 'healthDate':selectReportDay(k,a==='healthDate');break;
+ case 'toggleGenre':syncGenreChoices(el.form.elements.namedItem('genre'),k);return;
+ case 'filmGenre':filmGenre=k;break;
+ case 'filmOrder':filmOrder=k;break;
+ case 'clearFilms':filter='';search='';resetFilmFilters();break;
+ case 'finishFilm':
+  if(r?.kind==='film'&&r.status==='watching')openForm({...r,status:'finished',finished:today});
+  return;
+ case 'startFilm':
+  if(r?.kind!=='film'||!['planned','paused'].includes(r.status))return;
+  change({...r,status:'watching',began:r.began||today,finished:'',updated:Date.now()});
+  toast('Теперь на кинополке «Смотрю»|Now on the Watching shelf');return;
  case 'filmScope':filmScope=k;break;
  case 'filmGraph':filmGraph=k;break;
  case 'png':exportPNG(k).catch(()=>toast('Ошибка PNG. Выберите более короткий период.|PNG export failed. Try a shorter period.'));return;
@@ -3168,7 +3267,7 @@ function action(a,k,el){
  case 'go':modal.close();navigate(k);return;
  case 'sky':sky={auto:'day',day:'night',night:'auto'}[sky];break;
  case 'filter':filter=k;break;
- case 'sub':resetFit();if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';break;
+ case 'sub':resetFit();if(page==='plans'){page='tasks';location.hash='tasks'}sub=k;filter='';search='';resetFilmFilters();break;
  case 'list':listMode=!listMode;break;
  case 'quick':show('Добавить|Quick add',`<div class="grid">${['task','event','project','publication','training','note','memo','book','film','goal','log','exercise'].map(x=>add(x,kinds[x])).join('')}</div>`);return;
  case 'createProject':openForm({kind:'project',type:Object.hasOwn(learningTypes,filter)?filter:'course'});return;
@@ -3274,11 +3373,13 @@ document.addEventListener('click',e=>{const el=e.target.closest('button[data-a]'
 document.addEventListener('input',e=>{
  const el=e.target;
  if(el.id==='search'){const pos=el.selectionStart;search=el.value;render();$('#search').focus({preventScroll:true});$('#search').setSelectionRange(pos,pos)}
+ if(el.name==='genre'&&el.form?.querySelector('.genreChoices'))syncGenreChoices(el);
  if(el.name==='rating'){$('output').value=el.value;$('#edit .rating').style.setProperty('--score',el.value*20+'%')}
 });
 document.addEventListener('change',async e=>{
  const x=e.target;
  if(x.dataset.record){if(x.checked)portfolioSelection.add(x.dataset.record);else portfolioSelection.delete(x.dataset.record);render();return}
+ if(x.name==='filmGenre'||x.name==='filmOrder'){action(x.name,x.value);return}
  if(x.name==='portfolioYear'){portfolioYear=x.value;render();return}
  if(x.id==='characterFile'&&x.files[0])return saveRig(x.files[0]);
  if(x.name==='cadence'||x.name==='metric')syncQuestFields(x.form);

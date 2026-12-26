@@ -1465,3 +1465,42 @@ test('Talent pictures have a usable size and a valid image in both worlds',()=>{
   for(const [,icon] of nodes)verify(icon,1);
  }
 });
+test('Film shelves group statuses, keep plans separate and combine type, genre and duration',()=>{
+ const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();
+ const film={kind:'film',type:'film',status:'planned',pos:0,genre:'Драма;  Фэнтези # драма'};
+ x.change({...film,id:'long',title:'Long',total:121},{...film,id:'short',title:'Short',total:77},
+  {...film,id:'tv',title:'Episodes',type:'series',episodeMinutes:43,total:8,genre:'драма'},
+  {...film,id:'other',title:'Different',genre:'Комедия'},{...film,id:'u',title:'Unknown'},
+  {...film,id:'a',title:'Active',status:'watching'},{...film,id:'b',title:'Done',status:'finished'},
+  {...film,id:'c',title:'Paused',status:'paused',pos:15,began:'2026-03-01'});
+ x.action('sub','shelf');
+ for(const s of ['watching','finished','paused'])assert.match(x.content(),new RegExp('data-shelf="'+s+'"'));
+ assert.doesNotMatch(x.content(),/data-shelf="planned"|>Long</);
+ x.action('startFilm','c');assert.equal(x.get('c').pos,15);assert.equal(x.get('c').began,'2026-03-01');
+ x.action('sub','watchlist');x.action('filmGenre','драма');x.action('filmOrder','short');
+ const titles=()=>Array.from(x.content().matchAll(/<strong>([^<]+)<\/strong>/g),m=>m[1]);
+ assert.deepEqual(titles(),['Episodes','Short','Long','Unknown']);
+ assert.match(x.content(),/8 × 43 мин/);assert.doesNotMatch(x.content(),/data-shelf="watching"/);
+ x.action('filter','film');assert.deepEqual(titles(),['Short','Long','Unknown']);
+ x.action('filmGenre','комедия');assert.deepEqual(titles(),['Different']);
+ x.action('clearFilms');assert.equal(titles().length,5);
+ x.action('startFilm','long');assert.equal(x.get('long').status,'watching');assert.equal(x.get('long').began,date());
+ assert.equal(x.get('long').pos,0);assert.equal(x.all('progress').length,0);assert.doesNotMatch(x.content(),/>Long</);
+ x.action('sub','shelf');assert.match(x.content(),/>Long</);
+ x.action('finishFilm','long');assert.equal(x.get('long').status,'watching');assert.match(x.form().innerHTML,/value="finished" selected/);
+ x.action('language');x.action('world');x.action('sub','watchlist');assert.match(x.content(),/Start watching/);
+ x.go('library');x.action('sub','shelf');assert.doesNotMatch(x.content(),/filmGenre|filmCase/);
+});
+test('Film genre picker preserves custom labels, escapes text and counts a genre once per title',async()=>{
+ const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();x.stub.files=[];
+ const f={kind:'film',type:'film',title:'One',id:'f',genre:'Драма, <noir>',status:'finished',finished:date(),total:90};
+ x.change(f,{...f,id:'two',title:'Two',genre:'драма'});
+ const html=x.fields(f);assert.match(html,/data-id="Драма" aria-pressed="true"/);assert.match(html,/&lt;noir&gt;/);assert.doesNotMatch(html,/<noir>/);
+ const field={value:f.genre,form:{querySelectorAll:()=>[]}},el={form:{elements:{namedItem:()=>field}}};
+ x.action('toggleGenre','драма',el);assert.equal(field.value,'<noir>');
+ x.action('toggleGenre','Драма',el);assert.equal(field.value,'<noir>, Драма');
+ await submitRow(x,f,{genre:field.value+'; драма # Новый жанр'});
+ assert.equal(x.get('f').genre,'<noir>, Драма, Новый жанр');assert.equal(x.filmReport().genre[0][1],2);
+ x.action('filmGenre','новый жанр');assert.match(x.content(),/>One</);assert.doesNotMatch(x.content(),/>Two</);
+ x.action('sub','shelf');assert.equal(x.content().match(/class="filmCase"/g).length,2);assert.doesNotMatch(x.content(),/<noir>/);
+});
