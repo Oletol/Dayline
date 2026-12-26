@@ -1604,7 +1604,7 @@ function lifeWheel({axes,score}){
  }).join('');
  const rings=seq(11).map(i=>`<circle cx="290" cy="290" r="${end(i)}" fill="none" stroke="currentColor" stroke-width="${i===10?1.5:.85}" opacity="${i===10?.7:.35}"/>`).join('');
  const spokes=axes.map((_,i)=>`<path d="M${atPoint(41,i*step)} L${atPoint(223,i*step)}" stroke="currentColor" stroke-width="1" opacity=".52"/>`).join('');
- return `<svg class="lifeWheel" viewBox="0 0 580 580" role="img" aria-label="${T('Колесо баланса|Wheel of life')}"><circle cx="290" cy="290" r="223" fill="var(--soft)"/>${parts}${rings}${spokes}<polygon points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.6" fill="var(--ink)" stroke="var(--paper)" stroke-width="1.5"/>`).join('')}<circle cx="290" cy="290" r="40" fill="#19273b"/><text x="290" y="300" fill="#fffbed" font-family="Georgia" font-size="32" text-anchor="middle">${score==null?'–':+score.toFixed(1)}</text></svg>`;
+ return `<svg class="lifeWheel" viewBox="0 0 580 580" role="img" aria-label="${T('Колесо баланса|Wheel of life')}"><circle cx="290" cy="290" r="223" fill="var(--soft)"/>${parts}${rings}${spokes}<polygon fill="black" points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.6" fill="var(--ink)" stroke="var(--paper)" stroke-width="1.5"/>`).join('')}<circle cx="290" cy="290" r="40" fill="#19273b"/><text x="290" y="300" fill="#fffbed" font-family="Georgia" font-size="32" text-anchor="middle">${score==null?'–':+score.toFixed(1)}</text></svg>`;
 }
 function balance(){
  const report=lifeDetails(),{axes,from,total,work,science,life}=report;
@@ -2790,7 +2790,7 @@ function spaceAction(a,k){
  wear({['space_'+type]:off?-1:i,...(type==='ship'?{flightSince:off?0:Date.now()}:{})});
 }
 // Both worlds use one catalog of mechanics and separate inventories.
-const spaceSlots={...gearSlots,head:'Гарнитуры|Headsets',shoulders:'Наплечники|Pauldrons',chest:'Бронежилеты|Vests',arms:'Перчатки|Gloves',boots:'Магнитные ботинки|Mag boots',charm:'Знаки миссий|Mission pins',cape:'Ранцы|Jetpacks',belt:'Пояса|Belts',ring:'Кольца|Rings',weapon:'Инструменты|Tools',friend:'Роботы-питомцы|Robot pets',scene:'Локации|Locations',tome:'Планшеты|Tablets'};
+const spaceSlots={...gearSlots,head:'Гарнитуры|Headsets',shoulders:'Наплечники|Pauldrons',chest:'Бронежилеты|Vests',arms:'Наручи|Arm guards',boots:'Магнитные ботинки|Mag boots',charm:'Знаки миссий|Mission pins',cape:'Ранцы|Jetpacks',belt:'Пояса|Belts',ring:'Кольца|Rings',weapon:'Инструменты|Tools',friend:'Роботы-питомцы|Robot pets',scene:'Локации|Locations',tome:'Планшеты|Tablets'};
 const orbitalNames={
  weapon:['Плазменный зонд|Plasma probe','Лазерный резак|Laser cutter','Сканер|Scanner','Антенна|Antenna','Коллектор|Collector','Двойная призма|Twin prism','Бур|Drill','УФ-лампа|UV lamp','Радар|Radar','Гайковёрт|Wrench','Звёздный жезл|Star rod','Горелка|Torch','Биозонд|Bio probe','Телескоп|Telescope'],
  scene:['Мостик|Bridge','Лунная база|Moon base','Марс|Mars','Обсерватория|Observatory','Европа|Europa','Биосфера|Biosphere','Сатурн|Saturn','Туманность|Nebula','Звёздный архив|Star archive','Океан|Ocean','Полярная станция|Polar outpost','Гелиополис|Heliopolis','Орбита|Orbit'],
@@ -2853,30 +2853,99 @@ function orbitalJewel(o){
  const col=['head','shoulders','chest','arms','boots','cape'].indexOf(k);
  return orbitalIcon('rig',col>=0?6*j+col:({belt:24,ring:28,tome:32})[k]+j);
 }
-function crewStyle(i){
- const silver=i>=15,j=i%15,c=j%5,r=Math.floor(j/5);
- const x=(silver?[150,387,623,858,1095]:[138,384,627,873,1118])[c]-117;
- return 'background-image:url(assets/space/'+(silver?'silver':'crew')+'.png);background-size:'+125400/234+'% 300%;background-position:'+x*100/1020+'% '+r*50+'%';
+// Artwork and clipping contours share a 1024 x 1536 coordinate system.
+// Each uniform uses a cut and a dye. Only cool fabric changes colour,
+// so brass embroidery, skin and the cream lining keep their highlights.
+const uniforms=[
+ ['pilot-hd'],['jacket',.26,1.35,.32],['eva',1.72,.35,-.84],['coat'],['eva',1.38,1.04,.22],
+ ['eva',.7,-.05,-.13],['coat',.04,-.23,-.88],['pilot-hd',.87,-.36,-.63],['eva',2.2,1,-.82],['jacket'],
+ ['coat',.05,.69,-.21],['jacket',2.2,.42,-.57],['pilot-hd',.62,.65,.46],['eva',.95,.13,-.77],['coat',2.45,1.53,.1],
+ ['pilot-hd',-.28,-.45,-.38],['jacket',.04,.91,.2],['eva',1.13,-.33,-.74],['coat',1.65,1.18,.53],['eva',.18,-.21,-.78],
+ ['coat',.11,1.22,.43],['coat',1.31,-.15,-.65],['jacket',1.85,.89,-.42],['eva',1.82,-.24,-.81],['coat',.54,.6,.44],
+ ['pilot-hd',1.23,1.06,.87],['pilot-hd',.27,.19,-.84],['coat',2.05,1.12,1.41],['jacket',.82,.05,-.82],['coat',3.3,2.42,1.16]
+];
+const flightDyes=[[],[.05,-.49,-.13],[.76,-.38,.05],[1.3,-.67,-.71]];
+// Front edges only. Paired pieces follow each limb separately.
+const flightCuts={
+ head:['399,138 411,90 428,53 453,24 477,11 505,5 535,9 560,20 584,42 600,76 607,114 612,143 605,166 588,181 577,195 554,208 534,218 515,218 511,209 518,202 545,200 565,191 574,179 555,175 551,150 554,120 564,107 580,103 574,79 561,53 543,38 520,32 498,31 477,38 456,55 442,80 432,105 443,109 451,131 451,171 441,178 415,179 400,165'],
+ shoulders:['302,392 307,337 323,303 351,282 378,270 392,274 400,285 404,317 398,328 383,338 367,339 355,364 334,368 319,380 317,393',
+ '619,302 626,275 636,271 663,281 686,301 699,329 705,382 698,393 691,388 687,377 677,369 657,364 646,338 628,333 620,322'],
+ chest:['379,371 399,281 432,274 469,317 491,350 512,412 536,352 557,316 588,274 619,279 639,367 628,428 604,465 596,498 615,556 576,570 512,576 444,570 403,557 423,498 398,449'],
+ belt:['365,586 380,572 405,567 409,578 471,589 501,589 517,586 553,589 600,577 615,566 628,571 637,609 627,627 609,636 602,656 583,663 568,658 562,640 535,641 514,649 487,648 467,643 432,641 426,657 386,654 368,645'],
+ arms:['143,571 156,561 163,546 160,529 149,516 184,517 224,510 253,499 268,518 279,553 270,572 253,582 215,574',
+ '666,604 681,588 701,578 722,574 734,578 753,642 764,676 769,719 759,711 747,704 733,707 723,723 706,691 701,663'],
+ boots:['251,1535 255,1440 288,1390 287,1230 301,1235 312,1250 368,1251 386,1246 405,1235 406,1535',
+ '582,1233 609,1249 680,1249 701,1230 750,1518 606,1533']
+};
+// Atlas bounds, vertical handle axis and first contact with the fist.
+const flightTools=[
+ [54,383,198,579,129,527],[248,392,443,579,319,502],[458,388,608,579,530,526],
+ [656,388,818,579,737,516],[873,386,1004,579,936,522],[1088,386,1202,579,1144,519],
+ [32,583,201,777,122,713],[271,580,382,777,327,722],[455,583,610,777,523,716],
+ [639,582,819,777,753,701],[862,580,1009,777,937,702],[1055,582,1244,777,1114,705],
+ [58,787,176,996,109,952],[221,787,432,997,321,933]
+];
+let pilotSequence=0;
+function pilotArt(suit,v={}){
+ const id='flight'+(++pilotSequence)+'-',silver=suit>=15,[cut,...dye]=uniforms[suit];
+ let defs='',layers='',serial=0;
+ const picture=(file,rect='',attrs='')=>'<image href="assets/space/'+file+'.png" '+(rect||'width="1024" height="1536"')+' '+attrs+'/>';
+ function mask(points,art){
+  const key=id+'m'+serial++;
+  defs+='<clipPath id="'+key+'"><polygon points="'+points+'"/></clipPath>';
+  return '<g clip-path="url(#'+key+')">'+art+'</g>';
+ }
+ function tint(key,values,art){
+  if(!values.length)return art;
+  // Add signed multiples of max(blue - red, 0), preserving warm pixels.
+  const [r,g,b]=values;
+  const matrix=[1-r,0,r,0,0, -g,1,g,0,0, -b,0,1+b,0,0, -20,0,20,0,0];
+  if(!defs.includes('id="'+id+key+'"'))defs+='<filter color-interpolation-filters="sRGB" id="'+id+key+'">'+
+   '<feColorMatrix values="'+matrix.join(' ')+'"/><feComposite in2="SourceGraphic" operator="atop"/></filter>';
+  return '<g filter="url(#'+id+key+')">'+art+'</g>';
+ }
+ function add(slot,art){layers+='<g class="orbLayer orbital-'+slot+'">'+art+'</g>'}
+ function sprite(file,x,y,w,h,l,t,r,b){
+  const sx=w/(r-l),sy=h/(b-t);
+  return mask([x+','+y,(x+w)+','+y,(x+w)+','+(y+h),x+','+(y+h)].join(' '),
+   picture(file,'x="'+(x-l*sx)+'" y="'+(y-t*sy)+'" width="'+1254*sx+'" height="'+1254*sy+'"','preserveAspectRatio="none"'));
+ }
+ const kit=slot=>{
+  const item=selectedGear(v,slot);
+  if(item)for(const edge of flightCuts[slot])add(slot,tint('gear'+item.j,flightDyes[item.j],mask(edge,picture('flight-kit'))));
+ };
+ if(selectedGear(v,'cape')){
+  add('cape',tint('gear'+v.cape,flightDyes[v.cape],picture('jetpack','x="228" y="229" width="552" height="418"','preserveAspectRatio="none"')));
+ }
+ if(selectedGear(v,'weapon')){
+  const [l,t,r,b,axis,grip]=flightTools[v.weapon],s=v.weapon===13?1.02:1.16;
+  defs+='<linearGradient id="'+id+'grip"><stop stop-color="#553018"/><stop offset=".35" stop-color="#ffe4a0"/><stop offset=".75" stop-color="#aa6928"/><stop offset="1" stop-color="#422113"/></linearGradient>';
+  add('weapon','<rect x="85" y="458" width="31" height="121" rx="8" fill="url(#'+id+'grip)"/>'+
+   sprite('tools',100-(axis-l)*s,493-(grip-t)*s,(r-l)*s,(b-t)*s,l,t,r,b));
+ }
+ if(selectedGear(v,'tome'))add('tome','<g transform="rotate(-9 750 790)">'+
+  (v.tome?sprite('rig',714,745,156,195,640,1020,817,1215):sprite('rig',714,745,156,195,418,1020,616,1254))+'</g>');
+ const shod=!!selectedGear(v,'boots'),body=picture(cut);
+ const neckline='0,270 398,270 416,263 446,235 460,219 477,229 520,230 550,216 566,243 604,271 653,287 677,315 690,365 692,400 704,468 1024,483';
+ if(silver)layers+=mask('0,0 1024,0 1024,486 704,471 689,401 687,365 674,317 651,290 601,275 562,246 548,221 519,234 477,233 461,226 446,239 415,267 397,275 0,275',picture('braid-hd'));
+ const figure=silver||shod?mask((silver?neckline:'0,0 1024,0')+' 1024,'+(shod?1264:1536)+' 0,'+(shod?1264:1536),body):body;
+ layers+=tint('suit',dye,figure);
+ kit('chest');kit('shoulders');kit('belt');kit('boots');kit('arms');kit('head');
+ if(selectedGear(v,'charm')){
+  const i=v.charm,x=[10,230,432,632,831,1038,1250],c=i%6,y=i<6?0:199;
+  add('charm',sprite('tools',564,323,67,65,x[c],y,x[c+1],i<6?198:380));
+ }
+ if(selectedGear(v,'ring')){
+  const [x,y]=[[875,862],[1073,862],[22,1048],[228,1048]][v.ring];
+  add('ring','<g transform="rotate(10 762 806)">'+sprite('rig',751,794,23,17,x,y,x+161,y+103)+'</g>');
+ }
+ return '<svg class="pilotArt" viewBox="0 0 1024 1536" aria-hidden="true"><defs>'+defs+'</defs>'+layers+'</svg>';
 }
 function spaceDoll(h,v){
- const suit=selectedSpace(h,'suit'),silver=suit>=15;
- const layer=(slot,x,y,w,height,rotation=0,flip=false)=>{
-  const o=selectedGear(v,slot);
-  if(!o)return '';
-  return '<span class="orbLayer orbital-'+slot+'" style="left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+height+'%;transform:translate(-50%,-50%) rotate('+rotation+'deg) scaleX('+(flip?-1:1)+')">'+orbitalJewel(o)+'</span>';
- };
- const pairLayer=(slot,dx,y,w,height,angle=0)=>layer(slot,50-dx,y,w,height,angle)+layer(slot,50+dx,y,w,height,-angle,true);
- const hand=silver?30:31;
- return '<div class="doll pilotDoll zoom-'+zoom+'" aria-hidden="true">'+
- layer('cape',50,34,65,34)+'<span class="crewFigure" style="'+crewStyle(suit)+'"></span>'+
- layer('chest',50,31,34,22)+pairLayer('shoulders',16,26,17,9,5)+
- layer('belt',50,41,38,12)+layer('charm',50,27,9,5)+
- pairLayer('boots',20,silver?89:91,23,14)+layer('head',49,11,30,16)+
- layer('weapon',50-hand,48,30,22,-12)+layer('tome',50+hand,58,18,14,9)+
- pairLayer('arms',hand-1,51,14,12,202)+layer('ring',50+hand,54,5,3)+
- (zoom?'':layer('friend',92,84,38,21))+'</div>';
+ const friend=selectedGear(v,'friend');
+ return '<div class="doll pilotDoll zoom-'+zoom+'" aria-hidden="true">'+pilotArt(selectedSpace(h,'suit'),v)+
+  (zoom||!friend?'':'<span class="orbLayer orbital-friend">'+orbitalJewel(friend)+'</span>')+'</div>';
 }
-
 function astronaut(h,mini=false){
  const i=selectedSpace(h,'suit'),v=loadout(h);
  const body='<div class="orbPortrait" style="'+portStyle(v.scene)+'">'+spaceDoll(h,v)+'</div>';
@@ -2895,7 +2964,7 @@ function suitShop(h){
   const own=available(h,o),active=o.i===current;
   const action=own?(active?chip(T('Надето|Equipped'),'ok'):btn('wearSpace','Надеть|Equip',o.key,'small')):
    h.level<o.level?chip(T('С уровня |From level ')+o.level):h.gold<o.cost?chip(T('Не хватает ✦ |Short ✦ ')+(o.cost-h.gold)):btn('purchaseSpace','Купить|Buy',o.key,'gold small');
-  return '<article class="styleCell '+(active?'worn':own?'':'unowned')+'"><span class="crewSample" style="'+crewStyle(o.i)+'"></span><strong>'+T(o.name)+'</strong><small>'+(own?T('В гардеробе|Owned'):o.cost+' ✦')+'</small><div>'+action+'</div></article>';
+  return '<article class="styleCell '+(active?'worn':own?'':'unowned')+'"><span class="crewSample">'+pilotArt(o.i)+'</span><strong>'+T(o.name)+'</strong><small>'+(own?T('В гардеробе|Owned'):o.cost+' ✦')+'</small><div>'+action+'</div></article>';
  }).join('');
  return card(title('Лавка образов|Outfit shop',chip('✦ '+h.gold))+row(item(T('Сейчас надето|Wearing'),T(suitNames[current])),chip(count+' / 30'))+'<div class="tabs">'+options+'</div><div class="crewGrid">'+cells+'</div>'+btn('sub','Мой персонаж|My character','character'));
 }

@@ -1287,7 +1287,7 @@ test('Space reuses the full character, equipment, talents and finds screens',()=
  x.action('sub','talents');assert.equal(count(/data-a="inspectTalent"/g),27);
  x.action('sub','relics');assert.equal(count(/data-a="talisman"/g),50);
  x.action('sub','looks');assert.equal(count(/class="crewSample"/g),15);
- x.action('previewHair','silver');assert.equal(count(/silver.png/g),15);
+ x.action('previewHair','silver');assert.equal(count(/braid-hd[.]png/g),15);
  x.action('sub','gear');
  for(const slot of new Set(x.inventoryList.map(o=>o.slot))){
   x.action('shopSlot',slot);
@@ -1319,7 +1319,10 @@ test('Each of the 30 flight uniforms supports all ten wearable layers plus compa
  for(let i=0;i<30;i++){
   x.action('wearSpace','suit-'+i);
   assert.equal((x.content().match(/class="orbLayer /g)||[]).length,15);
-  assert.ok(x.content().includes(i<15?'crew.png':'silver.png'));
+  assert.equal(x.content().includes('braid-hd.png'),i>=15);
+  assert.match(x.content(),/viewBox="0 0 1024 1536"/);
+  assert.match(x.content(),/flight-kit.png/);
+  assert.doesNotMatch(x.content(),/space\/(crew|silver)[.]png/);
  }
 });
 
@@ -1358,4 +1361,46 @@ test('Space scenery covers navigation, nested tabs and all deck choices without 
  for(let i=0;i<13;i++)assert.ok(x.content().includes('scenery/deck'+i+'.jpg')&&fs.existsSync(file('deck'+i)));
  x.action('world');x.go('library');assert.equal(x.stub.documentElement.dataset.scenery,'');
  assert.doesNotMatch(x.content(),/class="chapter|space\/scenery/);
+});
+
+test('Space fitting previews each layer independently and preserves the saved loadout until Apply',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world');
+ const rig={head:1,charm:0,shoulders:2,chest:0,arms:0,boots:2,belt:3,cape:0,weapon:0,ring:2,tome:1};
+ const items=Object.entries(rig).map(([k,j])=>k+':'+j);
+ x.change({id:'gear',kind:'gear',orbital:rig},{id:'wallet',kind:'wallet',orbital:items});
+ x.action('sub','character');
+ const worn=k=>x.content().includes('orbital-'+k+'"');
+ for(const [slot,j] of Object.entries(rig)){
+  assert.ok(worn(slot),slot);
+  x.action('fit',slot+':'+j);
+  assert.equal(worn(slot),false,slot);
+  assert.equal(x.get('gear').orbital[slot],j);
+  for(const other of Object.keys(rig))if(other!==slot)assert.ok(worn(other),other);
+  x.action('cancelFit');assert.ok(worn(slot));
+ }
+ x.action('fit','boots:2');x.action('fit','head:1');x.action('keepFit');
+ assert.equal(x.get('gear').orbital.boots,-1);assert.equal(x.get('gear').orbital.head,-1);
+ assert.ok(worn('chest'));assert.ok(worn('belt'));
+ for(const focus of ['head','grip','boots','ring']){
+  x.action('zoomFit',focus);assert.ok(x.content().includes('pilotDoll zoom-'+focus+'"'));x.action('zoomFit');
+ }
+ x.action('world');assert.doesNotMatch(x.content(),/pilotArt|flight-kit|orbLayer/);
+});
+test('Space art uses a transparent HD grid, valid masks and tool handles behind the fingers',()=>{
+ const dir=__dirname+'/../docs/assets/space/';
+ for(const file of ['pilot-hd','braid-hd','jacket','coat','eva','flight-kit']){
+  const b=fs.readFileSync(dir+file+'.png');
+  assert.deepEqual([b.readUInt32BE(16),b.readUInt32BE(20),b[25]],[1024,1536,6]);
+ }
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world');
+ x.change({id:'wallet',kind:'wallet',orbital:Array.from({length:14},(_,n)=>'weapon:'+n)});
+ x.action('sub','character');
+ for(let i=0;i<14;i++){
+  x.action('fit','weapon:'+i);
+  const html=x.content(),svg=html.match(/<svg class="pilotArt".*?<\/svg>/s)[0];
+  assert.ok(svg.includes('orbital-weapon')&&svg.indexOf('orbital-weapon')<svg.indexOf('pilot-hd.png'));
+  assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+  for(const [,id] of svg.matchAll(/url\(#([^)]+)\)/g))assert.ok(svg.includes('id="'+id+'"'));
+  x.action('cancelFit');
+ }
 });

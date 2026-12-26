@@ -798,7 +798,6 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .brand [data-a=world]{color:#a7f3e7;border:1px solid #8ccbc583;background:#163747;border-radius:20px;padding:6px 12px}
 .brand [data-a=world]:before{content:'✧';color:#ffda8a}
 .astroArt{display:block;width:100%;border-radius:14px;background-repeat:no-repeat;overflow:hidden}
-.pilotArt{background:#f9eee2 url(assets/space/pilot.jpg) center/contain no-repeat;aspect-ratio:2/3}
 .suitArt{background-image:url(assets/space/suits.jpg);background-size:300% auto;aspect-ratio:418/575}
 .fleetArt{background-image:url(assets/space/fleet.jpg);background-size:400% auto;aspect-ratio:1}
 .astroFrame{position:relative;max-width:380px;margin:0 auto 16px}
@@ -829,18 +828,19 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 [data-world=space] .meadow{background:#0b172b;aspect-ratio:1}
 [data-world=space] .meadow:before{display:none}
 [data-world=space] .meadow .fleetArt{width:100%;height:100%}
-.pilotDoll{aspect-ratio:234/418}
-.pilotDoll.zoom-grip{transform:translate(-19%,-52%)}
-.pilotDoll.zoom-ring{transform:translate(-81%,-54%)}
-.crewFigure,.orbLayer{display:block;position:absolute;pointer-events:none}
-.crewFigure{inset:0;background-repeat:no-repeat}
-.orbLayer .piece{position:absolute;inset:0;width:100%;height:100%}
+.pilotDoll{aspect-ratio:2/3}
+.pilotArt{display:block;width:100%;height:100%;stroke:none;overflow:visible}
+.pilotDoll .pilotArt{position:absolute;inset:0}
+.pilotDoll.zoom-grip{transform:translate(-10%,-31%)}
+.pilotDoll.zoom-ring{transform:translate(-74.5%,-52.5%)}
+.pilotDoll.zoom-ring:has(.orbital-tome){height:min(285%,260cqw);transform:translate(-78%,-55%)}
+.orbital-friend{display:block;position:absolute;left:75%;top:75%;width:24%;aspect-ratio:1;pointer-events:none}
 .orbital-friend .fleetArt{border-radius:50%;box-shadow:0 0 0 1px #e2bd78,0 0 13px #72d9df66}
 .orbPortrait{position:relative;overflow:hidden;isolation:isolate;border-radius:14px;aspect-ratio:1;margin-bottom:14px}
 .orbPortrait .pilotDoll{height:97%;bottom:1%}
 .astroMini .orbPortrait{width:108px;flex-shrink:0;align-self:center;margin:0}
 .crewGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0}
-.crewSample{display:block;width:94%;aspect-ratio:234/418;background-repeat:no-repeat;filter:drop-shadow(0 4px 5px #0e233749)}
+.crewSample{display:block;width:94%;aspect-ratio:2/3;filter:drop-shadow(0 4px 5px #0e233749)}
 .unowned .crewSample{filter:grayscale(1);opacity:.69}
 .crewGrid .worn{box-shadow:inset 0 0 0 2px var(--gold)}
 [data-world=space] .specimen{width:80px;max-width:100%;background:#081528 url(assets/space/finds.jpg) no-repeat;background-size:1000% 512%;filter:none;border-radius:15px}
@@ -848,7 +848,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 [data-world=space] .questline .specimen{width:52px}
 
 @media(max-width:900px){.crewGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:570px){.crewGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.astroMini .orbPortrait{width:80px}.pilotDoll[class$="zoom-"]{height:min(78%,108cqw)}}
+@media(max-width:570px){.crewGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.astroMini .orbPortrait{width:80px}}
 
 /* Space illustrations. Each panorama is a separate image to allow natural cropping. */
 :root[data-world=space][data-scenery="dawn"]{--land:url(assets/space/scenery/dawn.jpg)}
@@ -914,7 +914,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 [data-world=space] .gallery:after{
  background:linear-gradient(180deg,#040c20d9,transparent 23%,transparent 87%,#061123df),linear-gradient(90deg,#07172e66,transparent 26%,transparent 74%,#07172e66)
 }
-[data-world=space] .gallery .pilotDoll.zoom-{bottom:7.6%;height:80%;filter:drop-shadow(0 3px 4px #07122cb0)}
+[data-world=space] .gallery .pilotDoll.zoom-{bottom:7.6%;height:min(81%,96cqw);filter:drop-shadow(0 3px 4px #07122cb0)}
 [data-world=space] .pilotDoll:before{bottom:.1%;height:5.8%;left:10%;width:80%;background:radial-gradient(ellipse,#020817d6,transparent 70%)}
 [data-world=space] .orbPortrait .pilotDoll{height:92%;bottom:4%}
 [data-world=space] .gallery .embers{opacity:.45}
@@ -936,6 +936,6 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  [data-world=space] .chapter h1,[data-world=space] .season h1{max-width:100%;font-size:26px;margin:6px 0}
  [data-world=space] .chapter .actions button{padding:8px 11px}
  [data-world=space] .hero{background-position:center,60% center}
- [data-world=space] .gallery .pilotDoll.zoom-{height:min(78%,110cqw);bottom:9%}
+ [data-world=space] .gallery .pilotDoll.zoom-{height:min(78%,96cqw);bottom:9%}
 }
 
