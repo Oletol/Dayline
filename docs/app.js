@@ -2983,6 +2983,14 @@ const flightArms={
  driver:{dx:-52,dy:-22,outline:head=>(head?'181,692 219,660 247,646 265,584 294,492':'54,492')+' 407,492 406,540 385,580 330,651 310,789 '+(head?'194,765':'40,789'),guard:[716,646,307,606,65,.93]},
  scan:{dx:-38,dy:-9,outline:head=>(head?'212,350 262,343 262,332 296,328 302,337 314,344':'170,248 320,248')+' 329,440 330,479 404,479 402,544 374,592 172,592',guard:[212,541,316,477,69,.76]}
 };
+// Tuck the silver braid behind the nape. Each uniform must cover the
+// hair at its own collar without showing the original brunette layer.
+const flightCollars={
+ 'pilot-hd':'0,269 413,269 446,237 459,228 467,224 478,229 520,230 544,224 556,230 574,243 608,272 602,280 620,288 654,291',
+ jacket:'0,268 414,268 411,263 446,231 464,220 478,229 520,230 545,219 560,227 605,267 598,273 630,283 655,291',
+ eva:'0,273 420,271 420,265 446,237 465,225 478,229 520,230 544,225 565,236 595,264 591,270 609,278 654,292',
+ coat:'0,284 394,279 426,268 447,256 454,240 457,224 461,219 478,229 520,230 550,219 556,225 558,242 564,257 582,268 606,278 661,294'
+};
 let pilotSequence=0;
 function pilotArt(suit,v={}){
  const id='flight'+(++pilotSequence)+'-',silver=suit>=15,[cut,...dye]=uniforms[suit];
@@ -3034,8 +3042,8 @@ function pilotArt(suit,v={}){
  if(selectedGear(v,'tome'))add('tome','<g transform="rotate(-9 750 790)">'+
   (v.tome?sprite('rig',714,745,156,195,640,1020,817,1215):sprite('rig',714,745,156,195,418,1020,616,1254))+'</g>');
  const shod=!!selectedGear(v,'boots'),body=picture(cut);
- const neckline='0,270 398,270 416,263 446,235 460,219 477,229 520,230 550,216 566,243 604,271 653,287 677,315 690,365 692,400 704,468 1024,483';
- if(silver)layers+=mask('0,0 1024,0 1024,486 704,471 689,401 687,365 674,317 651,290 601,275 562,246 548,221 519,234 477,233 461,226 446,239 415,267 397,275 0,275',picture('braid-hd'));
+ const neckline=flightCollars[cut]+' 673,310 685,352 690,401 693,461 704,490 1024,500';
+ if(silver)layers+=mask('390,0 620,0 620,168 584,181 582,193 579,201 574,210 567,219 562,228 559,237 554,244 546,235 520,234 477,234 460,232 447,220 390,220',picture('braid-hd'));
  const figure=silver||shod?mask((silver?neckline:'0,0 1024,0')+' 1024,'+(shod?1264:1536)+' 0,'+(shod?1264:1536),body):body;
  // Exclude the old forearm even when the character is unarmed.
  layers+=tint('suit',dye,mask('0,0 1024,0 1024,1536 0,1536 0,603 379,603 380,526 359,526 350,512 330,498 306,485 289,483 0,483',figure));
