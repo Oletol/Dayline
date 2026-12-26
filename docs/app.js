@@ -2877,14 +2877,23 @@ const flightCuts={
  boots:['251,1535 255,1440 288,1390 287,1230 301,1235 312,1250 368,1251 386,1246 405,1235 406,1535',
  '582,1233 609,1249 680,1249 701,1230 750,1518 606,1533']
 };
-// Atlas bounds, vertical handle axis and first contact with the fist.
-const flightTools=[
- [54,383,198,579,129,527],[248,392,443,579,319,502],[458,388,608,579,530,526],
- [656,388,818,579,737,516],[873,386,1004,579,936,522],[1088,386,1202,579,1144,519],
- [32,583,201,777,122,713],[271,580,382,777,327,722],[455,583,610,777,523,716],
- [639,582,819,777,753,701],[862,580,1009,777,937,702],[1055,582,1244,777,1114,705],
- [58,787,176,996,109,952],[221,787,432,997,321,933]
+// The fingers and the handle are painted together. Fit the working end
+// of each device onto that handle, with its own pivot in the tools atlas.
+const instrumentHeads=[
+ [54,383,198,544,129,527,.87],[248,392,443,488,316,483,.88],
+ null,[656,388,818,539,737,516,.9],[873,386,1004,541,936,522,.88],
+ [1088,386,1202,537,1144,519,.94],null,[271,580,382,740,327,722,.89],
+ [455,583,610,732,523,716,.85],[639,582,819,685,753,686,.98],
+ [862,580,1009,726,937,702,.92],[1055,582,1244,708,1114,705,1],
+ [58,787,176,960,109,950,.84],[221,787,432,903,321,899,.82]
 ];
+const flightPose=v=>!selectedGear(v,'weapon')?'rest':[1,6,9,11].includes(v.weapon)?'driver':'scan';
+// Position at the rolled cuff. The wrist guard follows the forearm.
+const flightArms={
+ rest:{dx:-6,dy:-37,outline:()=>'170,501 371,501 372,529 358,590 316,704 300,890 157,890',guard:[716,646,274,637,44,1]},
+ driver:{dx:-52,dy:-22,outline:head=>(head?'181,692 219,660 247,646 265,584 294,492':'54,492')+' 407,492 406,540 385,580 330,651 310,789 '+(head?'194,765':'40,789'),guard:[716,646,307,606,65,.93]},
+ scan:{dx:-38,dy:-9,outline:head=>(head?'212,350 262,343 262,332 296,328 302,337 314,344':'170,248 320,248')+' 329,440 330,479 404,479 402,544 374,592 172,592',guard:[212,541,316,477,69,.76]}
+};
 let pilotSequence=0;
 function pilotArt(suit,v={}){
  const id='flight'+(++pilotSequence)+'-',silver=suit>=15,[cut,...dye]=uniforms[suit];
@@ -2917,20 +2926,38 @@ function pilotArt(suit,v={}){
  if(selectedGear(v,'cape')){
   add('cape',tint('gear'+v.cape,flightDyes[v.cape],picture('jetpack','x="228" y="229" width="552" height="418"','preserveAspectRatio="none"')));
  }
- if(selectedGear(v,'weapon')){
-  const [l,t,r,b,axis,grip]=flightTools[v.weapon],s=v.weapon===13?1.02:1.16;
-  defs+='<linearGradient id="'+id+'grip"><stop stop-color="#553018"/><stop offset=".35" stop-color="#ffe4a0"/><stop offset=".75" stop-color="#aa6928"/><stop offset="1" stop-color="#422113"/></linearGradient>';
-  add('weapon','<rect x="85" y="458" width="31" height="121" rx="8" fill="url(#'+id+'grip)"/>'+
-   sprite('tools',100-(axis-l)*s,493-(grip-t)*s,(r-l)*s,(b-t)*s,l,t,r,b));
+ const pose=flightPose(v),{dx,dy,outline,guard}=flightArms[pose];
+ const transform=(matrix,art)=>'<g transform="matrix('+matrix.join(' ')+')">'+art+'</g>';
+ const offset=art=>transform([1,0,0,1,dx,dy],art);
+ const turn=(art,angle,x,y)=>'<g transform="rotate('+angle+' '+x+' '+y+')">'+art+'</g>';
+ const head=instrumentHeads[v.weapon];
+ let arm=mask(outline(head),picture('arm-'+pose));
+ if(head){
+  const [l,t,r,b,axis,base,s]=head,low=pose==='driver';
+  const x=low?209:281,y=low?671:332;
+  let end=sprite('tools',x-(axis-l)*s,y-(base-t)*s,(r-l)*s,(b-t)*s,l,t,r,b);
+  if(v.weapon===1||v.weapon===11)end=transform([-1,0,0,1,x*2,0],end);
+  arm=turn(end,low?-40:-15,x,y)+arm;
  }
+ const bent=offset(arm);
+ if(pose==='rest')layers+=bent;
+ else add('weapon',bent);
  if(selectedGear(v,'tome'))add('tome','<g transform="rotate(-9 750 790)">'+
   (v.tome?sprite('rig',714,745,156,195,640,1020,817,1215):sprite('rig',714,745,156,195,418,1020,616,1254))+'</g>');
  const shod=!!selectedGear(v,'boots'),body=picture(cut);
  const neckline='0,270 398,270 416,263 446,235 460,219 477,229 520,230 550,216 566,243 604,271 653,287 677,315 690,365 692,400 704,468 1024,483';
  if(silver)layers+=mask('0,0 1024,0 1024,486 704,471 689,401 687,365 674,317 651,290 601,275 562,246 548,221 519,234 477,233 461,226 446,239 415,267 397,275 0,275',picture('braid-hd'));
  const figure=silver||shod?mask((silver?neckline:'0,0 1024,0')+' 1024,'+(shod?1264:1536)+' 0,'+(shod?1264:1536),body):body;
- layers+=tint('suit',dye,figure);
- kit('chest');kit('shoulders');kit('belt');kit('boots');kit('arms');kit('head');
+ // Exclude the old forearm even when the character is unarmed.
+ layers+=tint('suit',dye,mask('0,0 1024,0 1024,1536 0,1536 0,603 379,603 380,526 359,526 350,512 330,498 306,485 289,483 0,483',figure));
+ kit('chest');kit('shoulders');kit('belt');kit('boots');kit('head');
+ if(selectedGear(v,'arms')){
+  const dye=flightDyes[v.arms],piece=i=>mask(flightCuts.arms[i],picture('flight-kit'));
+  const [x,y,u,w,angle,size]=guard;
+  const guardArt=transform([size,0,0,size,u-size*x,w-size*y],piece(pose==='scan'?0:1));
+  add('arms',tint('gear'+v.arms,dye,offset(turn(guardArt,angle,u,w))));
+  add('arms',tint('gear'+v.arms,dye,piece(1)));
+ }
  if(selectedGear(v,'charm')){
   const i=v.charm,x=[10,230,432,632,831,1038,1250],c=i%6,y=i<6?0:199;
   add('charm',sprite('tools',564,323,67,65,x[c],y,x[c+1],i<6?198:380));
@@ -2943,7 +2970,7 @@ function pilotArt(suit,v={}){
 }
 function spaceDoll(h,v){
  const friend=selectedGear(v,'friend');
- return '<div class="doll pilotDoll zoom-'+zoom+'" aria-hidden="true">'+pilotArt(selectedSpace(h,'suit'),v)+
+ return '<div class="doll pose-'+flightPose(v)+' pilotDoll zoom-'+zoom+'" aria-hidden="true">'+pilotArt(selectedSpace(h,'suit'),v)+
   (zoom||!friend?'':'<span class="orbLayer orbital-friend">'+orbitalJewel(friend)+'</span>')+'</div>';
 }
 function astronaut(h,mini=false){

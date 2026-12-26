@@ -831,7 +831,9 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .pilotDoll{aspect-ratio:2/3}
 .pilotArt{display:block;width:100%;height:100%;stroke:none;overflow:visible}
 .pilotDoll .pilotArt{position:absolute;inset:0}
-.pilotDoll.zoom-grip{transform:translate(-10%,-31%)}
+.pilotDoll.zoom-grip{transform:translate(-23%,-44%)}
+.pilotDoll.pose-driver.zoom-grip{transform:translate(-17%,-42%)}
+.pilotDoll.pose-scan.zoom-grip{transform:translate(-24%,-23%)}
 .pilotDoll.zoom-ring{transform:translate(-74.5%,-52.5%)}
 .pilotDoll.zoom-ring:has(.orbital-tome){height:min(285%,260cqw);transform:translate(-78%,-55%)}
 .orbital-friend{display:block;position:absolute;left:75%;top:75%;width:24%;aspect-ratio:1;pointer-events:none}

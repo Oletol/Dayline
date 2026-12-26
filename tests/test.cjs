@@ -1388,7 +1388,7 @@ test('Space fitting previews each layer independently and preserves the saved lo
 });
 test('Space art uses a transparent HD grid, valid masks and tool handles behind the fingers',()=>{
  const dir=__dirname+'/../docs/assets/space/';
- for(const file of ['pilot-hd','braid-hd','jacket','coat','eva','flight-kit']){
+ for(const file of ['pilot-hd','braid-hd','jacket','coat','eva','flight-kit','arm-rest','arm-driver','arm-scan']){
   const b=fs.readFileSync(dir+file+'.png');
   assert.deepEqual([b.readUInt32BE(16),b.readUInt32BE(20),b[25]],[1024,1536,6]);
  }
@@ -1398,9 +1398,27 @@ test('Space art uses a transparent HD grid, valid masks and tool handles behind 
  for(let i=0;i<14;i++){
   x.action('fit','weapon:'+i);
   const html=x.content(),svg=html.match(/<svg class="pilotArt".*?<\/svg>/s)[0];
+  assert.ok(svg.includes('arm-'+([1,6,9,11].includes(i)?'driver':'scan')+'.png'));
   assert.ok(svg.includes('orbital-weapon')&&svg.indexOf('orbital-weapon')<svg.indexOf('pilot-hd.png'));
   assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
   for(const [,id] of svg.matchAll(/url\(#([^)]+)\)/g))assert.ok(svg.includes('id="'+id+'"'));
   x.action('cancelFit');
  }
+});
+test('Journey shows the saved space outfit and hand pose, never an unfinished fitting',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world');
+ x.change({id:'gear',kind:'gear',orbital:{head:1,arms:0,weapon:1,boots:2}},
+  {id:'wallet',kind:'wallet',orbital:['arms:0','head:1','weapon:1','boots:2','weapon:2']});
+ const art=()=>x.content().match(/<svg class="pilotArt".*?<\/svg>/s)[0].replace(/flight\d+-/g,'flight-');
+ x.action('sub','character');
+ const saved=art();
+ for(const slot of ['head','arms','weapon','boots'])assert.ok(saved.includes('orbital-'+slot));
+ assert.match(saved,/arm-driver\.png/);
+ x.action('fit','weapon:2');const scan=art();assert.match(scan,/arm-scan\.png/);
+ x.action('sub','journey');assert.equal(art(),saved);
+ x.action('sub','character');x.action('fit','weapon:2');x.action('keepFit');
+ x.action('sub','journey');assert.equal(art(),scan);
+ x.action('sub','character');x.action('fit','weapon:2');x.action('keepFit');
+ x.action('sub','journey');assert.match(art(),/arm-rest\.png/);
+ assert.doesNotMatch(art(),/orbital-weapon/);assert.match(art(),/orbital-arms/);
 });
