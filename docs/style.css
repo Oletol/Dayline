@@ -786,3 +786,38 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
  .item:has(.logAdd) .actions{max-width:100%;flex-shrink:0}
  .item:has(.logAdd) .grow{min-width:min(100%,100px)}
 }
+
+/* Dayline 6.5 · Orbital expedition */
+:root[data-world=space]{--land:url(assets/space/orbit.jpg);--pine:#156f78;--focus:70%;--nav:#0d2034;--accent:#11666d;--tint:#dff1ed;--bg:#edf3f4;--soft:#f4f8fa;--edge:#d4e2e5}
+:root[data-world=space][data-mode=dark]{--bg:#091325;--paper:#102338;--soft:#162d43;--accent:#8be3d3;--tint:#173d49;--edge:#29445b;--nav:#081629}
+[data-world=space] .hero,[data-world=space] .gate,[data-world=space] .seasonArt,[data-world=space] .chapter,[data-world=space] .treePage,[data-world=space] .rareBooks{background:linear-gradient(90deg,#05142ccd,transparent 85%),var(--land) center 50%/cover;color:#fff}
+[data-world=space] .hero.night{background-image:linear-gradient(#02163670,#02163670),var(--land)}
+[data-world=space] .dragon,[data-world=space] .runes,[data-world=space] .season select,[data-world=space] .season label{display:none}
+[data-world=space] .gate .login{color:var(--ink)}
+.brand .line,.line.brand{flex-wrap:wrap}
+.brand [data-a=world]{color:#a7f3e7;border:1px solid #8ccbc583;background:#163747;border-radius:20px;padding:6px 12px}
+.brand [data-a=world]:before{content:'✧';color:#ffda8a}
+.astroArt{display:block;width:100%;border-radius:14px;background-repeat:no-repeat;overflow:hidden}
+.pilotArt{background:#f9eee2 url(assets/space/pilot.jpg) center/contain no-repeat;aspect-ratio:2/3}
+.suitArt{background-image:url(assets/space/suits.jpg);background-size:300% auto;aspect-ratio:418/575}
+.fleetArt{background-image:url(assets/space/fleet.jpg);background-size:400% auto;aspect-ratio:1}
+.astroFrame{position:relative;max-width:380px;margin:0 auto 16px}
+.astroFrame .fleetArt{position:absolute;width:24%;bottom:3%;right:2%;border-radius:50%;border:2px solid #eccb88;box-shadow:0 3px 14px #2c201855}
+.astroMini .astroFrame{width:98px;flex-shrink:0;margin:0}
+.astroGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr));gap:14px;margin-bottom:16px}
+.moduleCard{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:11px;background:var(--soft);border:1px solid var(--edge);border-radius:20px}
+.moduleCard .bar{width:100%;margin:0}
+.moduleCard strong{margin-bottom:auto}
+.moduleCard.aboard{border-color:var(--accent);background:var(--tint)}
+.waitingSpace .astroArt,.dimSpec{filter:grayscale(1);opacity:.68}
+.specimen{display:inline-grid;place-items:center;min-width:55px;aspect-ratio:1;border-radius:50%;background:radial-gradient(#25536d,#091329);font-size:30px;color:#99f8ff;text-shadow:0 0 13px #86ffff;filter:hue-rotate(var(--h))}
+.specimen.dimSpec{filter:grayscale(1)}
+.orbitMap.card{background:#0d2037;color:#fff}
+.orbitMap .heading h2,.orbitMap small{color:#d4e4f6}
+.orbitTrack{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px;font-size:13px;text-align:center}
+.orbitTrack>div{border-radius:14px;padding:10px 0;color:#ccdaee}
+.orbitTrack .here{box-shadow:inset 0 0 0 1px #eec986;color:#ffe4a3;background:#213957}
+.orbitTrack small{display:block;font-size:11px}
+.orbitTrack i{display:block;margin:0 auto 7px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fdf1be,transparent 38%),repeating-linear-gradient(156deg,#509aaa 0 5px,#83e7e2 6px 8px);box-shadow:inset -6px -4px 8px #000b,0 0 13px #8afcfd59;filter:hue-rotate(var(--h))}
+.orbitTrack div:not(.visited,.here) i{opacity:.55}
+@media(max-width:600px){.astroGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.moduleCard{padding:7px;font-size:13px}.moduleCard button,.moduleCard .chip{white-space:normal;max-width:100%}.orbitTrack{grid-template-columns:repeat(3,1fr)}.line.brand>.actions{flex-wrap:wrap;gap:4px}.astroMini .astroFrame{width:76px}}

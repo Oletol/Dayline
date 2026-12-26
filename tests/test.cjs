@@ -1240,3 +1240,40 @@ test('The previous stable is carried forward once after confirmed sync, never fr
  x.receive([...data,grant],'saving',[grant.id]);x.receive(null,'saved');
  assert.equal(x.stub.saved.length,1);assert.match(x.content(),/2\/12/);
 });
+
+test('Space and fantasy retain XP, gold and separate equipment across every tab',()=>{
+ const x=sandbox();x.action('demo');x.go('quests');
+ const before=x.heroData();
+ x.action('world');assert.match(x.content(),/Карта экспедиции/);
+ for(const tab of ['character','mounts','gear','looks','relics','talents','skills','stats','journey']){
+  x.action('sub',tab);assert.match(x.content(),/Звёздный путь/);
+  if(tab==='mounts'){assert.equal((x.content().match(/moduleCard waitingSpace/g)||[]).length,12)}
+ }
+ x.action('wearSpace','bot-0');assert.equal(x.get('gear').space_bot,-1);
+ x.action('wearSpace','ship-0');assert.equal(x.get('gear').space_ship,undefined);
+ x.action('world');assert.equal(x.heroData().xp,before.xp);assert.equal(x.heroData().gold,before.gold);
+ assert.doesNotMatch(x.content(),/Звёздный путь/);
+ x.action('world');assert.equal(x.get('gear').space_bot,-1);
+ x.action('language');assert.match(x.content(),/Star journey/);
+ for(const k of Object.keys(x.nav))x.go(k);
+});
+test('Space purchases share one wallet, ignore duplicates and preserve the elf loadout',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();
+ x.change({id:'gear',kind:'gear',mount:7,style:'old'},...Array.from({length:220},(_,i)=>({id:'task'+i,kind:'task',title:'a',status:'done',completedDay:shift(date(),-i%35)})));
+ x.action('world');const h=x.heroData();assert.ok(h.level>=5);
+ x.action('purchaseSpace','suit-1');x.action('purchaseSpace','suit-1');
+ assert.equal(x.heroData().gold,h.gold-150);
+ x.action('wearSpace','suit-1');assert.equal(x.get('gear').space_suit,1);
+ x.action('world');assert.equal(x.get('gear').mount,7);assert.equal(x.get('gear').style,'old');
+ assert.equal(x.heroData().gold,h.gold-150);
+});
+test('Space flight is stamped only on new trips and does not multiply XP across worlds',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.action('world');
+ x.change({id:'wallet',kind:'wallet',spaceItems:['ship-0']});
+ x.action('wearSpace','ship-0');
+ const t=x.get('gear').flightSince;
+ const trip={cat:'road',start:t+1};x.tagTrip(trip,{});
+ assert.equal(trip.flight,true);assert.equal(trip.ride,3);
+ const old={cat:'road',start:t-60000};x.tagTrip(old,{});assert.equal(old.ride,undefined);
+ x.action('world');const other={cat:'road',start:t+2};x.tagTrip(other,{});assert.equal(other.ride,undefined);
+});
