@@ -362,6 +362,27 @@ test('An untimed task has no block, stays visible and can be deleted without los
  x.action('delete',task.id);assert.ok(!x.get('active')&&!x.get(task.id));
  assert.equal(x.all('log')[0].task,task.id);
 });
+test('Balance keeps a transparent outline over the six sectors in both worlds and themes',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('time');x.action('sub','balance');
+ const end=Date.now()-min;
+ x.change({id:'job',kind:'log',cat:'work',start:end-60*min,end});
+ assert.equal(x.lifeDetails().score.toFixed(1),'1.7');
+ for(const world of ['fantasy','space']){
+  if(world==='space')x.action('world');
+  for(let theme=0;theme<2;theme++){
+   x.action('theme');
+   for(const span of ['day','week','month']){
+    x.action('balanceSpan',span);
+    const wheel=x.content().match(/<svg class="lifeWheel".*?<\/svg>/s)[0];
+    const outline=wheel.match(/<polygon [^>]+>/)[0];
+    assert.deepEqual(outline.match(/\bfill="[^"]*"/g),['fill="none"']);
+    assert.match(outline,/stroke="var\(--ink\)"/);
+    assert.equal(wheel.match(/<textPath/g).length,6);
+    assert.doesNotMatch(wheel,/NaN|Infinity/);
+   }
+  }
+ }
+});
 test('Sleep stays outside the six-area wheel and stays last even when it is the longest log',()=>{
  const x=sandbox();x.action('demo');x.go('time');x.setEmpty();x.action('period','all');
  const end=Date.now()-min;
