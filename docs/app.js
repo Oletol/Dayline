@@ -1715,7 +1715,7 @@ function heroData(){
  const level=journeyLevel(xp,c.daysActive),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
  const styles=classic?new Set([startingStyle]):wardrobe(),style=classic?startingStyle:equippedStyle(styles);
  const styleSpent=[...styles].reduce((n,k)=>n+styleOffer(k).cost,0);
- const bought=!classic&&Array.isArray(get('wallet')?.bought)?[...new Set(get('wallet').bought.filter(k=>itemPrice(k)>0))]:[],spaceOwned=cargo(),spent=spaceOwned.reduce((total,k)=>total+spaceOffer(k).cost,0)+styleSpent+bought.reduce((n,k)=>n+itemPrice(k),0),gold=Math.max(0,Math.floor(xp/2)-spent);
+ const bought=!classic&&Array.isArray(get('wallet')?.bought)?[...new Set(get('wallet').bought.filter(k=>itemPrice(k)>0))]:[],spaceOwned=cargo(),orbital=gearPurchases(),spent=orbital.reduce((n,k)=>n+itemPrice(k),0)+spaceOwned.reduce((total,k)=>total+spaceOffer(k).cost,0)+styleSpent+bought.reduce((n,k)=>n+itemPrice(k),0),gold=Math.max(0,Math.floor(xp/2)-spent);
  const stats=statDefs.map(([sid],i)=>{
   const points=c.stats.total[i],level=statLevel(points),last=c.stats.last[i]||'';
   const idle=last?Math.round((at(today)-at(last))/86400000):null;
@@ -1736,7 +1736,7 @@ function heroData(){
   if(collection[relic].earned&&!open.includes('tome:'+j))open.push('tome:'+j);
  });
  const pin=space?gear.spacePin:gear.talisman,talisman=Number.isInteger(pin)&&collection[pin]?.earned?pin:-1;
- return {cargo:spaceOwned,quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
+ return {orbital,cargo:spaceOwned,quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
 }
 function validSheet(key){const r=get(key);return r?.kind==='portrait'&&typeof r.picture==='string'&&r.picture.startsWith('data:image/jpeg;base64,')?r:null}
 // An outfit is a full illustration. Its price and ownership are independent of its matching colourway.
@@ -1911,7 +1911,7 @@ function relicState(i,c,personal){
  return {skill,n,target,custom:matches[0],earned:count>0,count};
 }
 function relicIcon(i,active=true){
- if(space)return '<span aria-hidden="true" class="specimen '+(active?'':'dimSpec')+'" style="--h:'+i*53+'deg">'+['◆','✧','❖','◈','✦'][i%5]+'</span>';
+ if(space)return '<span aria-hidden="true" class="specimen '+(active?'':'dimSpec')+'" style="background-position:'+((i/5|0)*100/9)+'% '+[0,25,48,70.5,95][i%5]+'%"></span>';
  return '<span class="relicIcon gem'+i+(active?' sparkle':' locked')+'" title="'+esc(T(relics[i]))+'" aria-hidden="true"></span>';
 }
 function customQuests(h){
@@ -2399,7 +2399,7 @@ function creatureArt(o){
  return `<i class="piece creature ${extra?'steed rareSteed':ride?'steed':'pet'}" aria-hidden="true" style="--aspect:${512/height};background-size:300% ${102400/height}%;background-position:${i%3*50}% ${top?100:0}%"></i>`;
 }
 function stablePage(h){
- const current=activeMount(h),travel=h.travel;
+ const current=space?findMount(flightIds[selectedSpace(h,'ship')]):activeMount(h),travel=h.travel;
  const list=mounts.map(findMount).sort((a,b)=>rideGoals[a.j][1]-rideGoals[b.j][1]);
  const have=list.filter(o=>owns(h,o.key)).length;
  const cards=list.map(o=>{
@@ -2408,18 +2408,18 @@ function stablePage(h){
   const requirements=[[T('Дни|Days'),travel.days,progress.days],[T('Недели|Weeks'),travel.weeks,progress.weeks],[T('Часы|Hours'),Math.floor(travel.minutes/60),progress.hours]]
    .map(([name,value,goal])=>'<div class="rideGoal"><span>'+name+'</span>'+bar(value,goal)+'<span>'+Math.min(value,goal)+' / '+goal+'</span></div>').join('');
   return `<article class="steedCard ${own?'acquired':'unowned'} ${selected?'saddled':''}">
-   <div class="meadow">${jewel(o)}</div><h2>${T(o.name)}</h2>
-   ${own?`<small>${selected?T('В пути с вами|Your travel companion'):h.bought.includes(o.key)?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
-   ${btn('ride',selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
+   <div class="meadow">${jewel(o)}</div><h2>${gearName(o)}</h2>
+   ${own?`<small>${selected?T('В пути с вами|Your travel companion'):(space?h.cargo.includes('ship-'+flightIds.indexOf(o.j)):h.bought.includes(o.key))?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
+   ${btn('ride',space?(selected?'В ангар|Dock':'Выбрать корабль|Select ship'):selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
    `<div class="rideGoals">${requirements}</div>
    <button data-a="buy" data-id="${o.key}" ${!progress.eligible||h.gold<cost?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}
   </article>`;
  }).join('');
- return `<section class="parchment bazaar stable"><div class="line"><h2>${T('Эльфийская конюшня|Elven stables')} · ${have}/${list.length}</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
- <div class="trail"><strong>${current?T(current.name):T('Пешком|On foot')}</strong>
+ return `<section class="parchment bazaar stable"><div class="line"><h2>${T(space?'Ангар|Hangar':'Эльфийская конюшня|Elven stables')} · ${have}/${list.length}</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
+ <div class="trail"><strong>${current?gearName(current):T(space?'Без корабля|No ship':'Пешком|On foot')}</strong>
  <span>${T('В дороге|Travel')} · ${dur(travel.minutes*min)}</span><span>${T('Дней |Days ')+travel.days} · ${T('Недель |Weeks ')+travel.weeks}</span><span>+${travel.xp} XP</span></div>
- <p>${T('Каждый день с 20 минутами в «Дороге» засчитывается один раз. В зачёт идёт каждая неделя с таким днём. Дни и недели обязательны даже для покупки. Наберите ещё и нужное число часов, чтобы получить маунта бесплатно.|Each day with at least 20 minutes in Travel counts once. Each week with such a day counts once. Both targets apply to purchases too. Meet the hours target as well to earn the mount for free.')}</p>
- <small>${T('Выберите маунта до поездки. Каждые 30 минут с ним дают 2 XP, до 12 XP в день. Учитываются завершённые таймеры и ручные записи.|Choose a mount before the trip. Every 30 minutes riding earns 2 XP, up to 12 XP a day. Completed timers and manual entries count.')}</small>
+ <p>${T(space?'День засчитывается от 20 минут в дороге. Наберите дни и недели для покупки. Выполните также норму часов, чтобы получить корабль бесплатно.|Travel for at least 20 minutes in a day. Meet day and week targets to buy a ship or meet all three targets to earn it.':'Каждый день с 20 минутами в «Дороге» засчитывается один раз. В зачёт идёт каждая неделя с таким днём. Дни и недели обязательны даже для покупки. Наберите ещё и нужное число часов, чтобы получить маунта бесплатно.|Each day with at least 20 minutes in Travel counts once. Each week with such a day counts once. Both targets apply to purchases too. Meet the hours target as well to earn the mount for free.')}</p>
+ <small>${T(space?'Выберите корабль до поездки. За каждые 30 минут начисляется 2 XP, до 12 XP в день на оба мира.|Select a ship before travel. Earn 2 XP per 30 minutes, up to 12 XP per day across both worlds.':'Выберите маунта до поездки. Каждые 30 минут с ним дают 2 XP, до 12 XP в день. Учитываются завершённые таймеры и ручные записи.|Choose a mount before the trip. Every 30 minutes riding earns 2 XP, up to 12 XP a day. Completed timers and manual entries count.')}</small>
  <div class="mountGrid">${cards}</div><div class="bagFoot">${btn('sub','Персонаж|Character','character')}${go('time',nav.time)}</div></section>`;
 }
 
@@ -2450,10 +2450,10 @@ for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
 tomes.forEach(({relic,level,stat},j)=>register('tome',j,relics[relic],level,relic,stat));
 newSteeds.forEach((name,i)=>register('friend',12+i,name,[85,62,100,72,115,130][i],null,-1));
 const catalog=new Map(inventoryList.map(o=>[o.key,o]));
-const owns=(h,key)=>catalog.has(key)&&(h.open.includes(key)||(!isMount(catalog.get(key))&&catalog.get(key).level<=h.level));
+const owns=(h,key)=>space?orbitalOwns(h,key):catalog.has(key)&&(h.open.includes(key)||(!isMount(catalog.get(key))&&catalog.get(key).level<=h.level));
 const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
 const rigSlots=Object.keys(gearSlots);
-function loadout(h,saved=get('gear')||{}){
+function loadout(h,saved=flightGear()){
  return Object.fromEntries(rigSlots.map(k=>{
   const j=saved[k],start=k==='scene'?12:-1;
   if(classic)return [k,Number.isInteger(j)&&j>=0&&j<12&&h.level>=artifactLevel(Object.keys(slots).indexOf(k),j)?j:0];
@@ -2463,7 +2463,7 @@ function loadout(h,saved=get('gear')||{}){
 }
 const selectedGear=(v,k)=>catalog.get(k+':'+v[k]);
 const bonuses=v=>statDefs.map((_,i)=>rigSlots.reduce((s,k)=>s+(selectedGear(v,k)?.bonus[i]||0),0));
-const savedSets=()=>{const sets=get('gear')?.sets;return Array.isArray(sets)?sets.filter(s=>typeof s?.name==='string'&&s.items&&typeof s.items==='object'):[]};
+const savedSets=()=>{const sets=flightGear().sets;return Array.isArray(sets)?sets.filter(s=>typeof s?.name==='string'&&s.items&&typeof s.items==='object'):[]};
 let fitting=null,zoom='',shopSlot='head';
 function resetFit(){fitting=null;zoom=''}
 const changedSlots=(v,next)=>rigSlots.filter(s=>next[s]!==v[s]);
@@ -2490,16 +2490,16 @@ function fitAction(a,k){
   if(!fitting)return;
   const next=fitState(h,v);
   if(!Object.entries(fitting.patch).every(([slot,j])=>next[slot]===j))return toast('Часть набора недоступна|Some items are unavailable');
-  return wear(fitting.patch);
+  return fitWear(fitting.patch);
  }else if(a==='saveSet'){
   const name=$('#setName').value.trim().slice(0,40);
   if(!name||fitting)return;
   const prev=sets.find(s=>s.name===name);
   if(prev&&!confirm(T('Заменить комплект?|Replace saved set?')))return;
-  return wear({sets:[...sets.filter(s=>s.name!==name),{name,items:v}]});
+  return fitWear({sets:[...sets.filter(s=>s.name!==name),{name,items:v}]});
  }else if(a==='loadSet'||a==='dropSet'){
   const set=sets.find(s=>s.name===k);if(!set)return;
-  if(a==='dropSet'){if(confirm(T('Удалить комплект?|Delete saved set?')))wear({sets:sets.filter(s=>s!==set)});return}
+  if(a==='dropSet'){if(confirm(T('Удалить комплект?|Delete saved set?')))fitWear({sets:sets.filter(s=>s!==set)});return}
   // A 6.1 set may contain a riding animal. Keep the stable selection separate.
   const patch=Object.fromEntries(rigSlots.map(slot=>[slot,set.items[slot]??(slot==='scene'?12:-1)]));
   if(findMount(patch.friend))patch.friend=-1;
@@ -2522,16 +2522,17 @@ const cropBoxes=[
  [21,118,74,111],[132,117,79,112],[247,116,81,113],[363,116,78,112]
 ];
 function sprite(n,deg=0){
+ if(space)return orbitalIcon('tools',26+((n-24)%10+10)%10);
  const [x,y,w,h]=n>=48?[n%4*115+2,Math.floor((n-48)/4)*460/3+1,111,150]:cropBoxes[n]||[n%4*115+1,Math.floor(n%16/4)*115+1,113,113];
  const file=['items','magic','more','pendants'][Math.floor(n/16)];
  return `<i class="piece" aria-hidden="true" style="--aspect:${w/h};background-image:url(assets/${file}.webp);background-size:${46000/w}% ${46000/h}%;background-position:${x*100/(460-w)}% ${y*100/(460-h)}%;filter:hue-rotate(${deg}deg)"></i>`;
 }
-const sceneStyle=o=>`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
-const jewel=o=>o.slot==='tome'?`<i class="piece bookCover gem${o.art}" aria-hidden="true"></i>`:o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
+const sceneStyle=o=>space?portStyle(o.j):`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
+const jewel=o=>space?orbitalJewel(o):o.slot==='tome'?`<i class="piece bookCover gem${o.art}" aria-hidden="true"></i>`:o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
 const tier=o=>T(['Обычный|Common','Редкий|Rare','Эпический|Epic','Легендарный|Legendary'][o.rank]);
 const effects=o=>o.bonus.map((v,i)=>v?'+'+v+' '+T(statDefs[i][1]):'').filter(Boolean).join(' · ');
 function slotButton(o,worn=false){
- const tip=[Object.hasOwn(armor,o.slot)?null:T(gearSlots[o.slot]),T(o.name),tier(o),effects(o),worn?T('Надето|Equipped'):''].filter(Boolean).join(' · ');
+ const tip=[Object.hasOwn(armor,o.slot)?null:T(slotNames()[o.slot]),gearName(o),tier(o),effects(o),worn?T('Надето|Equipped'):''].filter(Boolean).join(' · ');
  return `<button type="button" class="socket q${o.rank}${worn?' hasGear':''}${fitting?.key===o.key?' inspecting':''}" title="${esc(tip)}" aria-label="${esc(tip)}" data-a="fit" data-id="${o.key}">${jewel(o)}</button>`;
 }
 function privateRig(){
@@ -2604,7 +2605,7 @@ function drawElf(v){
 function roomScene(h,v){
  const column=(a,b)=>rigSlots.slice(a,b).map(k=>{
   const o=selectedGear(v,k);
-  const tip=T(gearSlots[k])+(fitting&&Object.hasOwn(fitting.patch,k)?T(' · вернуть| · undo removal'):T(' · свободно| · empty'));
+  const tip=T(slotNames()[k])+(fitting&&Object.hasOwn(fitting.patch,k)?T(' · вернуть| · undo removal'):T(' · свободно| · empty'));
   return o?slotButton(o):`<button class="socket vacant" title="${tip}" aria-label="${tip}" data-a="pickSlot" data-id="${k}">${jewel(catalog.get(k+':0'))}</button>`;
  }).join('');
  const owned=inventoryList.filter(o=>!isMount(o)&&owns(h,o.key));
@@ -2612,15 +2613,15 @@ function roomScene(h,v){
  return `<div class="parchment stage">
  <div class="gallery"><div class="landscape" style="${sceneStyle(selectedGear(v,'scene'))}"></div>
  <div class="embers">${seq(15).map(i=>`<i style="left:${(i*41+8)%91+4}%;top:${(i*17+10)%80+8}%;animation-delay:-${i*.39}s"></i>`).join('')}</div>
- <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T('Эльфийка-учёная|Elven Scholar')}</div>
- ${drawElf(v)}
+ <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T(space?'Космонавт-исследователь|Space Scientist':'Эльфийка-учёная|Elven Scholar')}</div>
+ ${space?spaceDoll(h,v):drawElf(v)}
  <div class="rack leftRack">${column(0,5)}</div><div class="rack rightRack">${column(5,10)}</div>
- <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip',selectedGear(v,'tome')?'Книга|Book':'Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
+ <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip',selectedGear(v,'tome')?(space?'Планшет|Tablet':'Книга|Book'):'Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
  </div>
  <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
  <small>${T('Нажмите на надетую вещь, чтобы снять её. Примерьте несколько вещей и сохраните выбор.|Tap equipped gear to remove it. Try several changes and save them together.')}</small>
  <div class="owned">${owned.map(o=>slotButton(o,v[o.slot]===o.j)).join('')}</div>
- <div class="bagFoot">${fitting?'':btn('baseFit','Базовый комплект|Basic outfit','','small')}${fitting?'':btn('pickSlot','Книги|Books','tome','small')}${fitting?'':btn('pickSlot','Питомцы|Pets','friend','small')}${fitting?fitButtons(loadout(h),v):btn('sub','Лавка снаряжения|Equipment shop','gear','small')+btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
+ <div class="bagFoot">${fitting?'':btn('baseFit','Базовый комплект|Basic outfit','','small')}${fitting?'':btn('pickSlot',slotNames().tome,'tome','small')}${fitting?'':btn('pickSlot',slotNames().friend,'friend','small')}${fitting?fitButtons(loadout(h),v):btn('sub','Лавка снаряжения|Equipment shop','gear','small')+btn('sub','Образы|Outfits','looks','small')}</div></div></div>`;
 }
 
 function fitButtons(v,next){
@@ -2631,7 +2632,7 @@ function fittingPanel(v,next){
  const changes=changedSlots(v,next),before=bonuses(v),delta=bonuses(next).map((n,i)=>n-before[i]);
  const summary=changes.map(k=>{
   const to=selectedGear(next,k),from=selectedGear(v,k);
-  return '<small>'+(to?'+ ':'− ')+esc(T((to||from).name))+'</small>';
+  return '<small>'+(to?'+ ':'− ')+esc(gearName(to||from))+'</small>';
  }).join('');
  return `<section class="parchment compare" aria-live="polite">
  <h2>${fitting.name?esc(fitting.name):T('Примерка|Equipment preview')}</h2>
@@ -2664,12 +2665,12 @@ function armory(h){
  const v=loadout(h);
  return `<section class="parchment bazaar"><div class="line"><h2>${T('Лавка снаряжения|Equipment shop')}</h2><b>✦ ${h.gold}</b></div>
  <p>${T('Предмет можно заработать или купить заранее. Уровень героини и уровни характеристик учитываются отдельно.|Earn gear or buy it early. Hero levels and attribute levels are counted separately.')}</p>
- ${tabs(gearSlots,shopSlot,'shopSlot')}
- ${shopSlot==='tome'?'<p>'+T('Героиня держит закрытую книгу в руке с кольцом. Оружие остаётся в другой руке. Книги, полученные в сокровищнице, уже доступны бесплатно. Покупка открывает только предмет экипировки.|Your character carries a closed book in her ring hand and keeps her weapon in the other. Books earned in the treasury are already available for free. Buying a book unlocks the equipment only.')+'</p>':''}
+ ${tabs(slotNames(),shopSlot,'shopSlot')}
+ ${shopSlot==='tome'?'<p>'+T(space?'Планшет в одной руке, инструмент в другой. Находки открывают планшеты бесплатно.|Carry a tablet opposite your tool. Expedition finds also unlock tablets.':'Героиня держит закрытую книгу в руке с кольцом. Оружие остаётся в другой руке. Книги, полученные в сокровищнице, уже доступны бесплатно. Покупка открывает только предмет экипировки.|Your character carries a closed book in her ring hand and keeps her weapon in the other. Books earned in the treasury are already available for free. Buying a book unlocks the equipment only.')+'</p>':''}
  <div class="market">${inventoryList.filter(o=>o.slot===shopSlot&&!isMount(o)).map(o=>{
  const own=owns(h,o.key),gate=statGates[o.key],cost=itemPrice(o.key);
  const reward=o.slot==='tome'&&h.collection[o.art];
- return `<article class="${own?'acquired':'unowned'}"><span class="socket q${o.rank}">${jewel(o)}</span><strong>${T(o.name)}</strong>
+ return `<article class="${own?'acquired':'unowned'}"><span class="socket q${o.rank}">${jewel(o)}</span><strong>${gearName(o)}</strong>
  <small>${tier(o)} · ${effects(o)||T('Пейзаж|Scenery')}</small>
  ${reward&&!own?'<small>'+T(o.j===0?'Дни чтения|Reading days':'Дни с записями в дневнике|Journal days')+' · '+reward.n+' / '+reward.target+T(' или| or')+'</small>':''}
  ${own?btn('fit',v[o.slot]===o.j?'Надето|Equipped':'Примерить|Try on',o.key):`<small>${T('Уровень |Level ')}${o.level}${gate?T(' или | or ')+statName(gate[0])+' '+gate[1]:''}</small><button data-a="buy" data-id="${o.key}" ${cost>h.gold?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}</article>`;
@@ -2729,13 +2730,15 @@ function journeyExtras(h,tab){
 
 
 // Space shares activity and XP. Cosmetics and flight selection have their own keys.
-const suitNames=['Исследовательница|Explorer','Пилот|Pilot','Марсианский десант|Mars lander','Капитан|Captain','Лунная экспедиция|Lunar expedition','Туманность|Nebula','Адмирал|Admiral'];
-const bots=['Линза|Lens','Искра|Spark','Минерва|Minerva','Гелиос|Helios'];
+const suitNames=['Исследовательница|Explorer','Пилот|Pilot','Марсианский десант|Mars lander','Капитан|Captain','Лунная экспедиция|Lunar expedition','Туманность|Nebula','Адмирал|Admiral','Техник|Technician','Спасатель|Rescuer','Навигатор|Navigator','Биолог|Biologist','Орбитальный пилот|Orbital pilot','Полярник|Polar explorer','Инженер|Engineer','Дипломат|Diplomat',
+ 'Кадет|Cadet','Радист|Radio officer','Геолог|Geologist','Командир|Commander','Лунный патруль|Lunar patrol','Аврора|Aurora','Маршал|Marshal','Разведчица|Scout','Медик|Medic','Штурман|Flight officer','Арктика|Arctic','Рейнджер|Ranger','Селена|Selene','Механик|Mechanic','Императрица|Empress'];
+const bots=['Линза|Lens','Искра|Spark','Минерва|Minerva','Гелиос|Helios','Фотон|Photon','Кварк|Quark'];
 const ships=['Вега|Vega','Импульс|Impulse','Близнецы|Gemini','Стриж|Swift','Солнечный парус|Solar sail','Кеплер|Kepler','Горизонт|Horizon','Аметист|Amethyst','Арго|Argo','Затмение|Eclipse','Атлантида|Atlantis','Феникс|Phoenix'];
 const flightIds=[...mounts].sort((a,b)=>rideGoals[a][1]-rideGoals[b][1]);
 const destinations=['Земля|Earth','Луна|Moon','Марс|Mars','Церера|Ceres','Европа|Europa','Ганимед|Ganymede','Титан|Titan','Энцелад|Enceladus','Тритон|Triton','Плутон|Pluto','Эрида|Eris','Проксима b|Proxima b'];
-const suitLevels=[1,5,10,20,35,55,80];
-const botLevels=[1,8,24,48];
+// Preserve the seven original identifiers and prices, sort the display by unlock level.
+const suitLevels=[1,5,10,20,35,55,80,15,25,30,40,45,50,60,65,...unlockAt.map(n=>n+2)];
+const botLevels=[1,8,24,48,32,55];
 function spaceOffer(key){
  const [type,n]=String(key).split('-'),i=Number(n);
  if(!Number.isInteger(i)||i<0||key!==type+'-'+i)return;
@@ -2769,38 +2772,117 @@ function spaceAction(a,k){
  if(off&&type==='suit')return;
  wear({['space_'+type]:off?-1:i,...(type==='ship'?{flightSince:off?0:Date.now()}:{})});
 }
-function astroArt(type,i){
- if(type==='suit'){
-  if(!i)return '<span class="astroArt pilotArt" role="img" aria-label="'+T(suitNames[0])+'"></span>';
-  const y=i<=3?'0%':'85%';
-  return '<span class="astroArt suitArt" role="img" aria-label="'+T(suitNames[i])+'" style="background-position:'+((i-1)%3*50)+'% '+y+'"></span>';
- }
- const n=type==='bot'?12+i:i;
- return '<span class="astroArt fleetArt" role="img" aria-label="'+T((type==='bot'?bots:ships)[i])+'" style="background-position:'+n%4*100/3+'% '+[0,32,63,94][Math.floor(n/4)]+'%"></span>';
+// Both worlds use one catalog of mechanics and separate inventories.
+const spaceSlots={...gearSlots,head:'Гарнитуры|Headsets',shoulders:'Наплечники|Pauldrons',chest:'Бронежилеты|Vests',arms:'Перчатки|Gloves',boots:'Магнитные ботинки|Mag boots',charm:'Знаки миссий|Mission pins',cape:'Ранцы|Jetpacks',belt:'Пояса|Belts',ring:'Кольца|Rings',weapon:'Инструменты|Tools',friend:'Роботы-питомцы|Robot pets',scene:'Локации|Locations',tome:'Планшеты|Tablets'};
+const orbitalNames={
+ weapon:['Плазменный зонд|Plasma probe','Лазерный резак|Laser cutter','Сканер|Scanner','Антенна|Antenna','Коллектор|Collector','Двойная призма|Twin prism','Бур|Drill','УФ-лампа|UV lamp','Радар|Radar','Гайковёрт|Wrench','Звёздный жезл|Star rod','Горелка|Torch','Биозонд|Bio probe','Телескоп|Telescope'],
+ scene:['Мостик|Bridge','Лунная база|Moon base','Марс|Mars','Обсерватория|Observatory','Европа|Europa','Биосфера|Biosphere','Сатурн|Saturn','Туманность|Nebula','Звёздный архив|Star archive','Океан|Ocean','Полярная станция|Polar outpost','Гелиополис|Heliopolis','Орбита|Orbit'],
+ tome:['Атлас|Atlas','Бортовой журнал|Ship log'],
+ charm:gearMap.charm
+};
+const orbitalSets=['Полярная звезда|Polaris','Орион|Orion','Андромеда|Andromeda','Антарес|Antares'];
+function gearName(o){
+ if(!space)return T(o.name);
+ if(isMount(o))return T(ships[flightIds.indexOf(o.j)]);
+ if(isPet(o))return T(bots[pets.indexOf(o.j)]);
+ return orbitalNames[o.slot]?T(orbitalNames[o.slot][o.j]):T(spaceSlots[o.slot])+' · '+T(orbitalSets[o.j]);
 }
+const slotNames=()=>space?spaceSlots:gearSlots;
+function flightGear(){
+ const g=get('gear')||{};
+ if(!space)return g;
+ return {friend:pets[g.space_bot??0]??-1,...g.orbital};
+}
+function gearPurchases(){
+ const ids=get('wallet')?.orbital;
+ return [...new Set(Array.isArray(ids)?ids:[])].filter(k=>itemPrice(k)>0&&!isMount(catalog.get(k)));
+}
+function orbitalOwns(h,key){
+ const o=catalog.get(key);
+ if(!o)return false;
+ if(isMount(o))return available(h,spaceOffer('ship-'+flightIds.indexOf(o.j)));
+ if(isPet(o)&&available(h,spaceOffer('bot-'+pets.indexOf(o.j))))return true;
+ const gate=statGates[key];
+ return h.level>=o.level||h.orbital.includes(key)||!!(gate&&h.stats[statDefs.findIndex(d=>d[0]===gate[0])]?.level>=gate[1])||
+  (o.slot==='tome'&&!!h.collection[o.art]?.earned);
+}
+function fitWear(values){
+ if(!space)return wear(values);
+ const orbital={...flightGear(),...values};
+ return wear({orbital,space_bot:pets.indexOf(orbital.friend)});
+}
+function portStyle(i){
+ if(i===12)return 'background-image:url(assets/space/orbit.jpg);background-position:76% center;background-size:cover';
+ return 'background-image:url(assets/space/ports.jpg);background-size:304% 406%;background-position:'+[.4,50,99.6][i%3]+'% '+[.3,33.4,66.6,99.7][Math.floor(i/3)]+'%';
+}
+// Coordinates in the artwork's native grid, inset to avoid neighbouring icons.
+function orbitalIcon(file,n){
+ const row=Math.floor(n/6),col=n%6;
+ const xs=file==='tools'?[8,227,430,628,830,1036,1250]:[3,220,425,634,848,1049,1253];
+ const ys=file==='tools'?[0,198,381,579,779,991,1230]:[0,215,428,636,848,1017,1254];
+ const x=xs[col]+1,y=ys[row]+1,w=xs[col+1]-x-1,h=ys[row+1]-y-1;
+ const H=1254;
+ return '<i class="piece" aria-hidden="true" style="background-image:url(assets/space/'+file+'.png);background-size:'+125400/w+'% '+H*100/h+'%;background-position:'+x*100/(1254-w)+'% '+y*100/(H-h)+'%"></i>';
+}
+function orbitalJewel(o){
+ const {slot:k,j}=o;
+ if(k==='scene')return '<i class="piece place" style="'+portStyle(j)+'"></i>';
+ if(k==='friend'){
+  const i=isMount(o)?flightIds.indexOf(j):pets.indexOf(j)+12;
+  if(i>=16)return orbitalIcon('rig',34+i-16);
+  return '<i class="piece fleetArt" style="background-position:'+i%4*100/3+'% '+[0,32,63,94][Math.floor(i/4)]+'%"></i>';
+ }
+ if(k==='weapon'||k==='charm')return orbitalIcon('tools',k==='weapon'?12+j:j);
+ const col=['head','shoulders','chest','arms','boots','cape'].indexOf(k);
+ return orbitalIcon('rig',col>=0?6*j+col:({belt:24,ring:28,tome:32})[k]+j);
+}
+function crewStyle(i){
+ const silver=i>=15,j=i%15,c=j%5,r=Math.floor(j/5);
+ const x=(silver?[150,387,623,858,1095]:[138,384,627,873,1118])[c]-117;
+ return 'background-image:url(assets/space/'+(silver?'silver':'crew')+'.png);background-size:'+125400/234+'% 300%;background-position:'+x*100/1020+'% '+r*50+'%';
+}
+function spaceDoll(h,v){
+ const suit=selectedSpace(h,'suit'),silver=suit>=15;
+ const layer=(slot,x,y,w,height,rotation=0,flip=false)=>{
+  const o=selectedGear(v,slot);
+  if(!o)return '';
+  return '<span class="orbLayer orbital-'+slot+'" style="left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+height+'%;transform:translate(-50%,-50%) rotate('+rotation+'deg) scaleX('+(flip?-1:1)+')">'+orbitalJewel(o)+'</span>';
+ };
+ const pairLayer=(slot,dx,y,w,height,angle=0)=>layer(slot,50-dx,y,w,height,angle)+layer(slot,50+dx,y,w,height,-angle,true);
+ const hand=silver?30:31;
+ return '<div class="doll pilotDoll zoom-'+zoom+'" aria-hidden="true">'+
+ layer('cape',50,34,65,34)+'<span class="crewFigure" style="'+crewStyle(suit)+'"></span>'+
+ layer('chest',50,31,34,22)+pairLayer('shoulders',16,26,17,9,5)+
+ layer('belt',50,41,38,12)+layer('charm',50,27,9,5)+
+ pairLayer('boots',20,silver?89:91,23,14)+layer('head',49,11,30,16)+
+ layer('weapon',50-hand,48,30,22,-12)+layer('tome',50+hand,58,18,14,9)+
+ pairLayer('arms',hand-1,51,14,12,202)+layer('ring',50+hand,54,5,3)+
+ (zoom?'':layer('friend',92,84,38,21))+'</div>';
+}
+
 function astronaut(h,mini=false){
- const i=selectedSpace(h,'suit'),b=selectedSpace(h,'bot'),s=selectedSpace(h,'ship');
- const body='<div class="astroFrame">'+astroArt('suit',i)+(b>=0?astroArt('bot',b):'')+'</div>';
+ const i=selectedSpace(h,'suit'),v=loadout(h);
+ const body='<div class="orbPortrait" style="'+portStyle(v.scene)+'">'+spaceDoll(h,v)+'</div>';
  if(mini)return card('<div class="media">'+body+'<div class="grow">'+title('Звёздная экспедиция|Star expedition')+chip(T('Ур. |Lv ')+h.level+' · '+h.xp+' XP')+levelProgress(h,true)+go('quests','Миссии|Missions','small')+'</div></div>','astroMini');
  return card(body+title(suitNames[i],chip(T('Ур. |Lv ')+h.level))+levelProgress(h)+
- (b>=0?row(T('Спутник|Companion'),T(bots[b])):'')+(s>=0?row(T('Корабль|Ship'),T(ships[s])):'')+
- (h.talisman>=0?row(relicIcon(h.talisman),T(spaceRelic(h.talisman))):'')+
- btn('sub','Сменить образ|Change suit','looks','small'),'profile');
+ (v.friend>=0?row(T('Спутник|Companion'),T(bots[pets.indexOf(v.friend)])):'')+
+ (selectedSpace(h,'ship')>=0?row(T('Корабль|Ship'),T(ships[selectedSpace(h,'ship')])):'')+
+ (h.talisman>=0?row(relicIcon(h.talisman),spaceRelic(h.talisman)):'')+
+ btn('sub','Персонаж|Character','character','small'),'profile');
 }
-function spaceShop(h,type,ownedOnly=false){
- const names={suit:suitNames,bot:bots,ship:ships}[type],current=selectedSpace(h,type);
- const cards=names.map((name,i)=>{
-  const key=type+'-'+i,o=spaceOffer(key),own=available(h,o),active=current===i;
-  if(!own&&ownedOnly)return '';
-  const p=type==='ship'?rideProgress(h.travel,flightIds[i]):null;
-  const eligible=p?p.eligible:h.level>=o.level;
-  const need=p?[[T('Дни|Days'),h.travel.days,p.days],[T('Недели|Weeks'),h.travel.weeks,p.weeks],[T('Часы|Hours'),Math.floor(h.travel.minutes/60),p.hours]].map(([label,v,n])=>'<small>'+label+' · '+v+' / '+n+'</small>'+bar(v,n)).join(''):'<small>'+T('Уровень |Level ')+o.level+'</small>';
-  const action=own?(active&&type==='suit'?chip(T('На героине|Equipped'),'ok'):btn('wearSpace',active?(p?'В ангар|Dock':'Отключить|Deactivate'):'Выбрать|Select',key,active?'small':'gold')):need+
-   (eligible&&h.gold>=o.cost?btn('purchaseSpace',T('Купить · |Buy · ')+o.cost+' ✦',key,'small'):chip(o.cost+' ✦'+(eligible?T(' · не хватает | · short ')+(o.cost-h.gold):'')));
-  return '<article class="moduleCard '+(active?'aboard':own?'':'waitingSpace')+'">'+astroArt(type,i)+'<strong>'+T(name)+'</strong>'+action+'</article>';
+function suitShop(h){
+ const current=selectedSpace(h,'suit'),hair=previewHair||(current>=15?'silver':'dark');
+ const suits=suitNames.map((name,i)=>spaceOffer('suit-'+i)),count=suits.filter(o=>available(h,o)).length;
+ const options=['dark','silver'].map((key,j)=>btn('previewHair',T(j?'Серебряная коса|Silver braid':'Тёмные волосы|Dark hair')+' · '+suits.slice(j*15,j*15+15).filter(o=>available(h,o)).length+'/15',key,key===hair?'selected':'')).join('');
+ const cells=suits.filter(o=>(o.i>=15)===(hair==='silver')).sort((a,b)=>a.level-b.level).map(o=>{
+  const own=available(h,o),active=o.i===current;
+  const action=own?(active?chip(T('Надето|Equipped'),'ok'):btn('wearSpace','Надеть|Equip',o.key,'small')):
+   h.level<o.level?chip(T('С уровня |From level ')+o.level):h.gold<o.cost?chip(T('Не хватает ✦ |Short ✦ ')+(o.cost-h.gold)):btn('purchaseSpace','Купить|Buy',o.key,'gold small');
+  return '<article class="styleCell '+(active?'worn':own?'':'unowned')+'"><span class="crewSample" style="'+crewStyle(o.i)+'"></span><strong>'+T(o.name)+'</strong><small>'+(own?T('В гардеробе|Owned'):o.cost+' ✦')+'</small><div>'+action+'</div></article>';
  }).join('');
- return '<div class="astroGrid">'+cards+'</div>';
+ return card(title('Лавка образов|Outfit shop',chip('✦ '+h.gold))+row(item(T('Сейчас надето|Wearing'),T(suitNames[current])),chip(count+' / 30'))+'<div class="tabs">'+options+'</div><div class="crewGrid">'+cells+'</div>'+btn('sub','Мой персонаж|My character','character'));
 }
+
 function routeMap(h){
  const reached=Math.min(11,Math.floor((h.level-1)/5));
  return card(title('Карта экспедиции|Expedition map',chip(T(destinations[reached])))+
@@ -2812,18 +2894,21 @@ function spaceRelic(i){
  return T(objects[i%5])+' · '+T(sites[Math.floor(i/5)]);
 }
 function spacePage(h,tab){
- const top='<section class="chapter"><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; '+T('ЭКСПЕДИЦИЯ|EXPEDITION')+'</small><h1>'+T('Звёздный путь|Star journey')+'</h1><p>'+T('Уровень |Level ')+h.level+' · '+h.xp+' XP · ✦ '+h.gold+'</p>'+btn('new','Новая миссия|New mission','quest','gold','add')+'</div></section>'+
- tabs({journey:'Миссии|Missions',character:'Персонаж|Character',looks:'Гардероб|Wardrobe',gear:'Роботы|Robots',mounts:'Ангар|Hangar',skills:'Навыки|Skills',stats:'Характеристики|Attributes',talents:'Таланты|Talents',relics:'Находки|Finds'},tab,'sub');
+ const top=(['character','gear','talents','mounts'].includes(tab)?'':'<section class="chapter"><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; '+T('ЭКСПЕДИЦИЯ|EXPEDITION')+'</small><h1>'+T('Звёздный путь|Star journey')+'</h1><p>'+T('Уровень |Level ')+h.level+' · '+h.xp+' XP · ✦ '+h.gold+'</p>'+btn('new','Новая миссия|New mission','quest','gold','add')+'</div></section>')+
+ tabs({journey:'Путь|Journey',character:'Персонаж|Character',mounts:'Ангар|Hangar',skills:'Навыки и печати|Skills and seals',stats:'Характеристики|Attributes',talents:'Таланты|Talents',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
  if(tab==='skills')return top+journeyExtras(h,tab);
  if(tab==='stats')return top+statsPage(h);
  if(tab==='talents')return top+talentPage(h);
  if(tab==='relics')return top+treasure(h);
- if(tab==='character')return top+pair(astronaut(h),card(title('Мой гардероб|My wardrobe')+spaceShop(h,'suit',true)+title('Мои спутники|My companions')+spaceShop(h,'bot',true)+title('Мои корабли|My ships')+(ships.some((_,i)=>available(h,spaceOffer('ship-'+i)))?spaceShop(h,'ship',true):btn('sub','Открыть ангар|Visit hangar','mounts'))),'questLayout');
- if(tab==='mounts')return top+card(title('Ангар|Hangar',chip('+'+h.travel.xp+' XP'))+
- '<p>'+T('Корабли открываются за время в дороге. День засчитывается от 20 минут в дороге. Нужны поездки в разные недели. Золотом можно заменить только часы. Выберите корабль до начала поездки. Каждые 30 минут дают 2 XP, до 12 XP в день на оба мира.|Ships unlock with travel time. Each day requires 20 minutes of travel. Meet both day and week targets. Gold can replace hours only. Select a ship before travelling. Every 30 minutes earns 2 XP, capped at 12 XP a day across both worlds.')+'</p>'+spaceShop(h,'ship'));
- if(tab==='looks'||tab==='gear')return top+card(title(tab==='looks'?'Полётные костюмы|Flight suits':'Роботы-спутники|Robot companions',chip('✦ '+h.gold))+'<p>'+T('После достижения нужного уровня комплект можно купить за золото. Кошелёк общий для двух миров.|Reach the required level to buy an item with gold. Both worlds share one wallet.')+'</p>'+spaceShop(h,tab==='looks'?'suit':'bot'));
+ if(tab==='character')return top+characterPage(h);
+ if(tab==='gear')return top+armory(h);
+ if(tab==='mounts')return top+stablePage(h);
+ if(tab==='looks')return top+suitShop(h);
+
+
+
  const badges=card(title('Миссии экспедиции|Expedition missions')+h.quests.map(([mark,s,v,n])=>row('<strong>'+T(s)+'</strong>'+bar(v%n,n)+'<small>'+v+' / '+(Math.floor(v/n)+1)*n+' · +25 XP</small>',chip(awardText(rewardCount(v,n,true))))).join(''));
- return top+pair(astronaut(h),'<div class="questColumn">'+routeMap(h)+customQuests(h)+badges+streakCard(h)+'</div>','questLayout');
+ return top+pair(astronaut(h),'<div class="questColumn">'+routeMap(h)+customQuests(h)+badges+streakCard(h)+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача приносит 10 XP, подзадача 5 XP, книга 30 XP. Для повышения уровня нужны опыт и семь дней активности. За каждые три повышения даётся очко таланта. Общий запас золота равен половине опыта за вычетом покупок в обоих мирах.|Earn 10 XP per task, 5 per subtask and 30 per book. Each level requires XP and seven active days. Three levels grant one talent point. Gold equals half your XP minus purchases in both worlds.')+'</p></details>');
 }
 function flightLabel(timer){
  if(timer)return findMount(timer.ride);
@@ -2880,7 +2965,7 @@ function action(a,k,el){
  case 'previewHair':if(!classic&&['dark','silver'].includes(k))previewHair=k;break;
  case 'buyStyle':case 'wearStyle':styleAction(a,k);return;
  case 'world':
-  resetFit();space=!space;
+  resetFit();previewHair="";space=!space;
   if(space&&classic){classic=false;prefsStore.setItem('dl.quests','full')}
   prefsStore.setItem('dl.world',space?'space':'fantasy');
   if(page==='quests'){sub='';filter=''}
@@ -2916,6 +3001,7 @@ function action(a,k,el){
   resetFit();sub='gear';shopSlot=k;break}
  case 'ride':{
   const o=catalog.get(k),h=heroData();
+  if(space&&isMount(o))return spaceAction('wearSpace','ship-'+flightIds.indexOf(o.j));
   if(classic||!isMount(o)||!owns(h,k))return;
   const off=activeMount(h)===o;
   return wear({mount:off?-1:o.j,mountSince:off?0:Date.now()})}
@@ -2923,9 +3009,11 @@ function action(a,k,el){
   const h=heroData(),cost=itemPrice(k);
   if(classic||!cost||owns(h,k))return;
   const offer=catalog.get(k);
+  if(space&&isMount(offer))return spaceAction('purchaseSpace','ship-'+flightIds.indexOf(offer.j));
   if(isMount(offer)&&!rideProgress(h.travel,offer.j).eligible)return toast('Сначала наберите нужное число дней и недель в дороге.|Meet the travel day and week targets first.');
   if(h.gold<cost){toast('Не хватает золота|Not enough gold');return}
-  if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+T(catalog.get(k).name)))return;
+  if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+gearName(offer)))return;
+  if(space)return change({...get('wallet'),id:'wallet',kind:'wallet',orbital:[...h.orbital,k]});
   change({...get('wallet'),id:'wallet',kind:'wallet',bought:[...h.bought,k]});
   toast(T('Куплено за |Bought for ')+cost+T(' золота| gold'));return}
  case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',[space?'spacePin':'talisman']:h.talisman===+k?-1:+k});return}

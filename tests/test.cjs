@@ -1241,13 +1241,14 @@ test('The previous stable is carried forward once after confirmed sync, never fr
  assert.equal(x.stub.saved.length,1);assert.match(x.content(),/2\/12/);
 });
 
+
 test('Space and fantasy retain XP, gold and separate equipment across every tab',()=>{
  const x=sandbox();x.action('demo');x.go('quests');
  const before=x.heroData();
  x.action('world');assert.match(x.content(),/Карта экспедиции/);
  for(const tab of ['character','mounts','gear','looks','relics','talents','skills','stats','journey']){
-  x.action('sub',tab);assert.match(x.content(),/Звёздный путь/);
-  if(tab==='mounts'){assert.equal((x.content().match(/moduleCard waitingSpace/g)||[]).length,12)}
+  x.action('sub',tab);assert.match(x.content(),/Снаряжение/);
+  if(tab==='mounts'){assert.equal((x.content().match(/steedCard unowned/g)||[]).length,12)}
  }
  x.action('wearSpace','bot-0');assert.equal(x.get('gear').space_bot,-1);
  x.action('wearSpace','ship-0');assert.equal(x.get('gear').space_ship,undefined);
@@ -1276,4 +1277,48 @@ test('Space flight is stamped only on new trips and does not multiply XP across 
  assert.equal(trip.flight,true);assert.equal(trip.ride,3);
  const old={cat:'road',start:t-60000};x.tagTrip(old,{});assert.equal(old.ride,undefined);
  x.action('world');const other={cat:'road',start:t+2};x.tagTrip(other,{});assert.equal(other.ride,undefined);
+});
+
+test('Space reuses the full character, equipment, talents and finds screens',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world');
+ const count=re=>(x.content().match(re)||[]).length;
+ x.action('sub','character');assert.equal(count(/data-a="pickSlot" data-id="(head|shoulders|chest|arms|boots|belt|ring|weapon|charm|cape)"/g),10);
+ for(const cl of ['fittingRoom','progressPanel','schools','numbersGear','favorites','pilotDoll','owned','zoomKeys'])assert.ok(x.content().includes(cl),cl);
+ x.action('sub','talents');assert.equal(count(/data-a="inspectTalent"/g),27);
+ x.action('sub','relics');assert.equal(count(/data-a="talisman"/g),50);
+ x.action('sub','looks');assert.equal(count(/class="crewSample"/g),15);
+ x.action('previewHair','silver');assert.equal(count(/silver.png/g),15);
+ x.action('sub','gear');
+ for(const slot of new Set(x.inventoryList.map(o=>o.slot))){
+  x.action('shopSlot',slot);
+  const items=x.inventoryList.filter(o=>o.slot===slot&&!x.isMount(o));
+  assert.equal(count(/<article class="(unowned|acquired)"/g),items.length,slot);
+ }
+});
+test('Orbital fitting, bonuses, presets and shopping are isolated from fantasy',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');
+ x.change({id:'gear',kind:'gear',head:2,sets:[{name:'Wood',items:{head:2}}],space_bot:1},{id:'wallet',kind:'wallet',spaceItems:['bot-1','suit-1'],bought:['head:2']},
+ ...Array.from({length:260},(_,i)=>({id:'mission'+i,kind:'task',title:'a',status:'done',completedDay:date()})));
+ x.action('world');const before=x.heroData();
+ assert.equal(x.loadout(before).friend,2);assert.equal(x.loadout(before).head,-1);
+ assert.ok(before.gold>=x.itemPrice('head:0'));x.action('buy','head:0');x.action('buy','head:0');assert.equal(x.heroData().gold,before.gold-x.itemPrice('head:0'));
+ x.action('fit','head:0');assert.match(x.content(),/orbital-head/);x.action('keepFit');
+ x.stub.value='Flight';x.action('saveSet');assert.equal(x.get('gear').orbital.sets[0].name,'Flight');
+ x.action('fit','head:0');x.action('fit','friend:2');x.action('keepFit');
+ assert.equal(x.loadout(x.heroData()).friend,-1);assert.equal(x.loadout(x.heroData()).head,-1);
+ x.action('loadSet','Flight');x.action('keepFit');assert.equal(x.loadout(x.heroData()).head,0);
+ x.action('world');assert.equal(x.loadout(x.heroData()).head,2);assert.equal(x.get('gear').sets[0].name,'Wood');
+});
+
+test('Each of the 30 flight uniforms supports all ten wearable layers plus companion and tablet',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world');
+ const rig={head:1,charm:0,shoulders:2,chest:0,arms:0,boots:2,belt:3,cape:0,weapon:12,ring:2,tome:1,friend:11,scene:7};
+ const items=Object.entries(rig).map(([k,j])=>k+':'+j);
+ x.change({id:'gear',kind:'gear',orbital:rig},{id:'wallet',kind:'wallet',orbital:items,spaceItems:Array.from({length:29},(_,i)=>'suit-'+(i+1))});
+ x.action('sub','character');
+ for(let i=0;i<30;i++){
+  x.action('wearSpace','suit-'+i);
+  assert.equal((x.content().match(/class="orbLayer /g)||[]).length,15);
+  assert.ok(x.content().includes(i<15?'crew.png':'silver.png'));
+ }
 });

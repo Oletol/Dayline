@@ -821,3 +821,31 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .orbitTrack i{display:block;margin:0 auto 7px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fdf1be,transparent 38%),repeating-linear-gradient(156deg,#509aaa 0 5px,#83e7e2 6px 8px);box-shadow:inset -6px -4px 8px #000b,0 0 13px #8afcfd59;filter:hue-rotate(var(--h))}
 .orbitTrack div:not(.visited,.here) i{opacity:.55}
 @media(max-width:600px){.astroGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.moduleCard{padding:7px;font-size:13px}.moduleCard button,.moduleCard .chip{white-space:normal;max-width:100%}.orbitTrack{grid-template-columns:repeat(3,1fr)}.line.brand>.actions{flex-wrap:wrap;gap:4px}.astroMini .astroFrame{width:76px}}
+
+/* 6.6 · shared fitting room */
+[data-world=space] .fittingRoom .gallery{background:#0b1c34}
+[data-world=space] .characterName{line-height:1.12}
+[data-world=space] .parchment.stage{border-color:#b99b62}
+[data-world=space] .meadow{background:#0b172b;aspect-ratio:1}
+[data-world=space] .meadow:before{display:none}
+[data-world=space] .meadow .fleetArt{width:100%;height:100%}
+.pilotDoll{aspect-ratio:234/418}
+.pilotDoll.zoom-grip{transform:translate(-19%,-52%)}
+.pilotDoll.zoom-ring{transform:translate(-81%,-54%)}
+.crewFigure,.orbLayer{display:block;position:absolute;pointer-events:none}
+.crewFigure{inset:0;background-repeat:no-repeat}
+.orbLayer .piece{position:absolute;inset:0;width:100%;height:100%}
+.orbital-friend .fleetArt{border-radius:50%;box-shadow:0 0 0 1px #e2bd78,0 0 13px #72d9df66}
+.orbPortrait{position:relative;overflow:hidden;isolation:isolate;border-radius:14px;aspect-ratio:1;margin-bottom:14px}
+.orbPortrait .pilotDoll{height:97%;bottom:1%}
+.astroMini .orbPortrait{width:108px;flex-shrink:0;align-self:center;margin:0}
+.crewGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0}
+.crewSample{display:block;width:94%;aspect-ratio:234/418;background-repeat:no-repeat;filter:drop-shadow(0 4px 5px #0e233749)}
+.unowned .crewSample{filter:grayscale(1);opacity:.69}
+.crewGrid .worn{box-shadow:inset 0 0 0 2px var(--gold)}
+[data-world=space] .specimen{width:80px;max-width:100%;background:#081528 url(assets/space/finds.jpg) no-repeat;background-size:1000% 512%;filter:none;border-radius:15px}
+[data-world=space] .specimen.dimSpec{filter:grayscale(1)}
+[data-world=space] .questline .specimen{width:52px}
+[data-world=space] .treePage{background:linear-gradient(#02112488,#06132c99),url(assets/space/orbit.jpg) center/cover}
+@media(max-width:900px){.crewGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:570px){.crewGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.astroMini .orbPortrait{width:80px}.pilotDoll[class$="zoom-"]{height:min(78%,108cqw)}}
