@@ -33,7 +33,24 @@ const card=(body,cl='')=>`<section class="card ${cl}">${body}</section>`,pair=(a
 const row=(a,b='',c='')=>`<div class="line item ${c}"><div class="grow">${a}</div><div class="actions">${b}</div></div>`;
 const item=(name,meta='')=>`<strong>${esc(name)}</strong><small>${esc(meta)}</small>`;
 function toast(message){$('#toast').textContent=T(message);clearTimeout(toastHandle);toastHandle=setTimeout(()=>$('#toast').textContent='',5000)}
+// Illustration keys are chosen only from known screen names.
+function spaceScenery(){
+ if(!ready)return 'login';
+ switch(page){
+  case 'today':return 'dawn';
+  case 'calendar':return view==='month'?'month':'calendar';
+  case 'tasks':return ['plans','projects'].includes(sub)?sub:'tasks';
+  case 'health':return ['step','drinks','weight','archive'].includes(filter)?filter:'health';
+  case 'time':return sub==='stats'?'time-stats':sub==='balance'?'balance':'time';
+  case 'library':return sub==='stats'?'reading-stats':['quotes','shelf'].includes(sub)?sub:'library';
+  case 'cinema':return sub==='stats'?'film-stats':'cinema';
+  case 'quests':return ['character','skills','mounts','gear','stats','talents','looks','relics'].includes(sub)?sub:'journey';
+  default:return page;
+ }
+}
 function settings(){
+ document.documentElement.dataset.scenery=space?spaceScenery():'';
+
  document.documentElement.dataset.world=space?'space':'fantasy';
  nav.quests=space?'Миссии|Missions':'Квесты|Quests';
  document.documentElement.dataset.section=ready?page:'login';
@@ -145,7 +162,7 @@ function render(){
  tick();
 }
 function navigate(k){resetFit();lock();fitDate='';page=k;filter='';search='';sub='';cal=date();location.hash=k;render();scrollTo(0,0)}
-function head(k,buttons=''){if(!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
+function head(k,buttons=''){if(space||!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
 function tick(){
  const n=Date.now();
  const point=document.querySelector('.dial g');
@@ -2812,8 +2829,8 @@ function fitWear(values){
  return wear({orbital,space_bot:pets.indexOf(orbital.friend)});
 }
 function portStyle(i){
- if(i===12)return 'background-image:url(assets/space/orbit.jpg);background-position:76% center;background-size:cover';
- return 'background-image:url(assets/space/ports.jpg);background-size:304% 406%;background-position:'+[.4,50,99.6][i%3]+'% '+[.3,33.4,66.6,99.7][Math.floor(i/3)]+'%';
+ const deck=Number.isInteger(i)&&i>=0&&i<=12?i:12;
+ return 'background-image:url(assets/space/scenery/deck'+deck+'.jpg);background-position:50% 80%;background-size:cover';
 }
 // Coordinates in the artwork's native grid, inset to avoid neighbouring icons.
 function orbitalIcon(file,n){
@@ -2894,8 +2911,11 @@ function spaceRelic(i){
  return T(objects[i%5])+' · '+T(sites[Math.floor(i/5)]);
 }
 function spacePage(h,tab){
- const top=(['character','gear','talents','mounts'].includes(tab)?'':'<section class="chapter"><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; '+T('ЭКСПЕДИЦИЯ|EXPEDITION')+'</small><h1>'+T('Звёздный путь|Star journey')+'</h1><p>'+T('Уровень |Level ')+h.level+' · '+h.xp+' XP · ✦ '+h.gold+'</p>'+btn('new','Новая миссия|New mission','quest','gold','add')+'</div></section>')+
- tabs({journey:'Путь|Journey',character:'Персонаж|Character',mounts:'Ангар|Hangar',skills:'Навыки и печати|Skills and seals',stats:'Характеристики|Attributes',talents:'Таланты|Talents',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'},tab,'sub');
+ const labels={journey:'Путь|Journey',character:'Персонаж|Character',mounts:'Ангар|Hangar',skills:'Навыки и печати|Skills and seals',stats:'Характеристики|Attributes',talents:'Таланты|Talents',relics:'Сокровищница|Treasury',looks:'Образы|Outfits',gear:'Снаряжение|Equipment'};
+ // The wardrobe scene is the header for the character tab.
+ const caption=tab==='journey'?'Звёздный путь|Star journey':labels[tab]||labels.journey;
+ const hero=tab==='character'?'':'<section class="chapter expeditionHero"><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; '+T('ЭКСПЕДИЦИЯ|EXPEDITION')+'</small><h1>'+T(caption)+'</h1><p>'+T('Уровень |Level ')+h.level+' · '+h.xp+' XP · ✦ '+h.gold+'</p></div><div class="actions">'+btn('new','Новая миссия|New mission','quest','gold','add')+'</div></section>';
+ const top=hero+tabs(labels,tab,'sub');
  if(tab==='skills')return top+journeyExtras(h,tab);
  if(tab==='stats')return top+statsPage(h);
  if(tab==='talents')return top+talentPage(h);

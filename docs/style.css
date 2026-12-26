@@ -788,7 +788,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 }
 
 /* Dayline 6.5 · Orbital expedition */
-:root[data-world=space]{--land:url(assets/space/orbit.jpg);--pine:#156f78;--focus:70%;--nav:#0d2034;--accent:#11666d;--tint:#dff1ed;--bg:#edf3f4;--soft:#f4f8fa;--edge:#d4e2e5}
+:root[data-world=space]{--land:url(assets/space/scenery/login.jpg);--pine:#156f78;--focus:70%;--nav:#0d2034;--accent:#11666d;--tint:#dff1ed;--bg:#edf3f4;--soft:#f4f8fa;--edge:#d4e2e5}
 :root[data-world=space][data-mode=dark]{--bg:#091325;--paper:#102338;--soft:#162d43;--accent:#8be3d3;--tint:#173d49;--edge:#29445b;--nav:#081629}
 [data-world=space] .hero,[data-world=space] .gate,[data-world=space] .seasonArt,[data-world=space] .chapter,[data-world=space] .treePage,[data-world=space] .rareBooks{background:linear-gradient(90deg,#05142ccd,transparent 85%),var(--land) center 50%/cover;color:#fff}
 [data-world=space] .hero.night{background-image:linear-gradient(#02163670,#02163670),var(--land)}
@@ -846,6 +846,96 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 [data-world=space] .specimen{width:80px;max-width:100%;background:#081528 url(assets/space/finds.jpg) no-repeat;background-size:1000% 512%;filter:none;border-radius:15px}
 [data-world=space] .specimen.dimSpec{filter:grayscale(1)}
 [data-world=space] .questline .specimen{width:52px}
-[data-world=space] .treePage{background:linear-gradient(#02112488,#06132c99),url(assets/space/orbit.jpg) center/cover}
+
 @media(max-width:900px){.crewGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:570px){.crewGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.astroMini .orbPortrait{width:80px}.pilotDoll[class$="zoom-"]{height:min(78%,108cqw)}}
+
+/* Space illustrations. Each panorama is a separate image to allow natural cropping. */
+:root[data-world=space][data-scenery="dawn"]{--land:url(assets/space/scenery/dawn.jpg)}
+:root[data-world=space][data-scenery="tasks"]{--land:url(assets/space/scenery/tasks.jpg)}
+:root[data-world=space][data-scenery="calendar"]{--land:url(assets/space/scenery/calendar.jpg)}
+:root[data-world=space][data-scenery="work"]{--land:url(assets/space/scenery/work.jpg)}
+:root[data-world=space][data-scenery="time"]{--land:url(assets/space/scenery/time.jpg)}
+:root[data-world=space][data-scenery="science"]{--land:url(assets/space/scenery/science.jpg)}
+:root[data-world=space][data-scenery="portfolio"]{--land:url(assets/space/scenery/portfolio.jpg)}
+:root[data-world=space][data-scenery="health"]{--land:url(assets/space/scenery/health.jpg)}
+:root[data-world=space][data-scenery="library"]{--land:url(assets/space/scenery/library.jpg)}
+:root[data-world=space][data-scenery="cinema"]{--land:url(assets/space/scenery/cinema.jpg)}
+:root[data-world=space][data-scenery="journal"]{--land:url(assets/space/scenery/journal.jpg)}
+:root[data-world=space][data-scenery="notes"]{--land:url(assets/space/scenery/notes.jpg)}
+:root[data-world=space][data-scenery="settings"]{--land:url(assets/space/scenery/settings.jpg)}
+:root[data-world=space][data-scenery="journey"]{--land:url(assets/space/scenery/journey.jpg)}
+:root[data-world=space][data-scenery="skills"]{--land:url(assets/space/scenery/skills.jpg)}
+:root[data-world=space][data-scenery="stats"]{--land:url(assets/space/scenery/stats.jpg)}
+:root[data-world=space][data-scenery="talents"]{--land:url(assets/space/scenery/talents.jpg)}
+:root[data-world=space][data-scenery="relics"]{--land:url(assets/space/scenery/relics.jpg)}
+:root[data-world=space][data-scenery="looks"]{--land:url(assets/space/scenery/looks.jpg)}
+:root[data-world=space][data-scenery="gear"]{--land:url(assets/space/scenery/gear.jpg)}
+:root[data-world=space][data-scenery="mounts"]{--land:url(assets/space/scenery/mounts.jpg)}
+:root[data-world=space][data-scenery="login"]{--land:url(assets/space/scenery/login.jpg)}
+:root[data-world=space][data-scenery="shelf"]{--land:url(assets/space/scenery/shelf.jpg)}
+:root[data-world=space][data-scenery="step"]{--land:url(assets/space/scenery/step.jpg)}
+:root[data-world=space][data-scenery="drinks"]{--land:url(assets/space/scenery/drinks.jpg)}
+:root[data-world=space][data-scenery="weight"]{--land:url(assets/space/scenery/weight.jpg)}
+:root[data-world=space][data-scenery="archive"]{--land:url(assets/space/scenery/archive.jpg)}
+:root[data-world=space][data-scenery="projects"]{--land:url(assets/space/scenery/projects.jpg)}
+:root[data-world=space][data-scenery="plans"]{--land:url(assets/space/scenery/plans.jpg)}
+:root[data-world=space][data-scenery="time-stats"]{--land:url(assets/space/scenery/time-stats.jpg)}
+:root[data-world=space][data-scenery="balance"]{--land:url(assets/space/scenery/balance.jpg)}
+:root[data-world=space][data-scenery="reading-stats"]{--land:url(assets/space/scenery/reading-stats.jpg)}
+:root[data-world=space][data-scenery="film-stats"]{--land:url(assets/space/scenery/film-stats.jpg)}
+:root[data-world=space][data-scenery="quotes"]{--land:url(assets/space/scenery/quotes.jpg)}
+:root[data-world=space][data-scenery="month"]{--land:url(assets/space/scenery/month.jpg)}
+[data-world=space] .hero.night{--land:url(assets/space/scenery/night.jpg)}
+[data-world=space] :is(.hero,.chapter,.seasonArt,.gate){
+ background-color:#0a172a;
+ background-image:linear-gradient(90deg,rgba(5,15,34,.79),rgba(7,19,40,.48) 31%,transparent 63%),var(--land);
+ background-position:center,65% 50%;
+ background-size:cover;
+ background-repeat:no-repeat;
+}
+[data-world=space] .hero.night{background-image:linear-gradient(90deg,#06162ba8,transparent 70%),var(--land)}
+[data-world=space] .hero:before{opacity:.36}
+[data-world=space] .hero .greeting,[data-world=space] .chapterCopy,[data-world=space] .sText{text-shadow:0 2px 6px #030d20}
+[data-world=space] .chapter,[data-world=space] .season{
+ min-height:clamp(218px,22vw,304px);padding:clamp(23px,3vw,42px);
+ border-radius:22px;border:1px solid #d4ae6a69;
+}
+[data-world=space] .chapter h1{max-width:18ch;font-size:clamp(29px,3.3vw,47px)}
+[data-world=space] .chapter p{margin:6px 0;font-weight:500;color:#fff4d9}
+[data-world=space] .chapter:after{border-radius:16px;border-color:#ffe2ae42}
+[data-world=space] .chapter .actions{max-width:60%;flex-wrap:wrap;justify-content:flex-start}
+[data-world=space] .seasonArt{width:100%;inset:0;transform:none}
+[data-world=space] .season:before{background:linear-gradient(90deg,#06132860,transparent 65%)}
+[data-world=space] .gate{background-position:center,63% center}
+[data-world=space] .shelf.rareBooks{background:linear-gradient(#04122ba6,#031128d1),url(assets/space/scenery/deck8.jpg) center/cover}
+[data-world=space] .treePage{background:linear-gradient(#061427c4,#0a1429e6),url(assets/space/scenery/deck7.jpg) center/cover}
+[data-world=space] .landscape,[data-world=space] .orbPortrait{background-repeat:no-repeat;background-color:#102036}
+[data-world=space] .gallery:after{
+ background:linear-gradient(180deg,#040c20d9,transparent 23%,transparent 87%,#061123df),linear-gradient(90deg,#07172e66,transparent 26%,transparent 74%,#07172e66)
+}
+[data-world=space] .gallery .pilotDoll.zoom-{bottom:7.6%;height:80%;filter:drop-shadow(0 3px 4px #07122cb0)}
+[data-world=space] .pilotDoll:before{bottom:.1%;height:5.8%;left:10%;width:80%;background:radial-gradient(ellipse,#020817d6,transparent 70%)}
+[data-world=space] .orbPortrait .pilotDoll{height:92%;bottom:4%}
+[data-world=space] .gallery .embers{opacity:.45}
+[data-world=space] .orbital-friend .fleetArt{border-radius:50%;box-shadow:0 0 0 1px #addfe578,0 0 15px #8cd8e94d}
+@media(max-width:800px){
+ [data-world=space] .chapter .actions{max-width:100%}
+ [data-world=space] .chapter h1{font-size:30px}
+ [data-world=space] .chapter,[data-world=space] .season{min-height:218px;background-position:50%,62% center}
+}
+@media(max-width:600px){
+ [data-world=space] .chapter,[data-world=space] .season{
+  align-content:end;align-items:end;min-height:255px;padding:92px 18px 20px;gap:4px;
+ }
+ [data-world=space] .chapter,[data-world=space] .seasonArt{
+  background-image:linear-gradient(0deg,#061327 0%,#061327ef 29%,#06132798 55%,transparent 80%),var(--land);
+  background-size:cover,auto 69%;background-position:center,69% top;
+ }
+ [data-world=space] .season:before{display:none}
+ [data-world=space] .chapter h1,[data-world=space] .season h1{max-width:100%;font-size:26px;margin:6px 0}
+ [data-world=space] .chapter .actions button{padding:8px 11px}
+ [data-world=space] .hero{background-position:center,60% center}
+ [data-world=space] .gallery .pilotDoll.zoom-{height:min(78%,110cqw);bottom:9%}
+}
+

@@ -1322,3 +1322,40 @@ test('Each of the 30 flight uniforms supports all ten wearable layers plus compa
   assert.ok(x.content().includes(i<15?'crew.png':'silver.png'));
  }
 });
+
+test('Space scenery covers navigation, nested tabs and all deck choices without leaking to Fantasy',()=>{
+ const x=sandbox();x.action('demo');x.action('world');
+ const css=fs.readFileSync(__dirname+'/../docs/style.css','utf8');
+ const file=name=>__dirname+'/../docs/assets/space/scenery/'+name+'.jpg';
+ const seen=new Set();
+ function check(name){
+  assert.equal(x.stub.documentElement.dataset.scenery,name);
+  assert.ok(css.includes('data-scenery="'+name+'"'),name);
+  assert.ok(fs.statSync(file(name)).size>5000,name);
+  assert.match(x.content(),/class="(hero |chapter|season")/);
+  seen.add(name);
+ }
+ for(const k of Object.keys(x.nav)){
+  x.go(k);check(({today:'dawn',quests:'journey'})[k]||k);
+ }
+ for(const [page,tabs,action='sub'] of [
+  ['tasks',['projects','plans']],['library',['shelf','quotes','stats']],['cinema',['stats']],
+  ['health',['step','drinks','weight','archive'],'filter'],['time',['stats','balance']],
+  ['calendar',['month'],'view'],['quests',['gear','mounts','talents','looks','stats','skills','relics']]
+ ]){
+  x.go(page);
+  for(const key of tabs){
+   x.action(action,key);
+   const report={library:'reading-stats',cinema:'film-stats',time:'time-stats'};
+   check(key==='stats'&&report[page]||key);
+  }
+ }
+ assert.equal(seen.size,34);
+ for(const name of ['login','night'])assert.ok(css.includes('scenery/'+name+'.jpg')&&fs.existsSync(file(name)));
+ x.action('sub','character');assert.match(x.content(),/scenery\/deck12\.jpg/);
+ assert.doesNotMatch(x.content(),/class="chapter/);
+ x.action('sub','gear');x.action('shopSlot','scene');
+ for(let i=0;i<13;i++)assert.ok(x.content().includes('scenery/deck'+i+'.jpg')&&fs.existsSync(file('deck'+i)));
+ x.action('world');x.go('library');assert.equal(x.stub.documentElement.dataset.scenery,'');
+ assert.doesNotMatch(x.content(),/class="chapter|space\/scenery/);
+});
