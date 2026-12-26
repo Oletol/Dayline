@@ -654,7 +654,7 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .runeNode .bar{width:74%;height:3px;margin:0;background:#233750}
 .runeNode .bar i{background:var(--shine)}
 .runeArt{position:relative;display:grid;place-items:center;width:54px;height:54px;border:1px solid #b2bad3;border-radius:12px;background:radial-gradient(#294e74,#070e1f);box-shadow:0 3px 8px #0007}
-.runeArt .piece{width:min(90%,90% * var(--aspect));height:auto;aspect-ratio:var(--aspect)}
+.runeArt .piece{width:min(90%,90% * var(--aspect,1));height:auto;aspect-ratio:var(--aspect,1)}
 .runeArt b{position:absolute;bottom:-4px;right:-7px;background:#061328;border-radius:6px;border:1px solid #987d46;padding:1px 3px;font-size:11px}
 .runeNode strong{margin-top:4px}
 .learnt .runeArt,.available .runeArt{border-color:var(--shine);box-shadow:0 0 13px color-mix(in srgb,var(--shine) 60%,transparent)}

@@ -2838,8 +2838,9 @@ function orbitalIcon(file,n){
  const xs=file==='tools'?[8,227,430,628,830,1036,1250]:[3,220,425,634,848,1049,1253];
  const ys=file==='tools'?[0,198,381,579,779,991,1230]:[0,215,428,636,848,1017,1254];
  const x=xs[col]+1,y=ys[row]+1,w=xs[col+1]-x-1,h=ys[row+1]-y-1;
- const H=1254;
- return '<i class="piece" aria-hidden="true" style="background-image:url(assets/space/'+file+'.png);background-size:'+125400/w+'% '+H*100/h+'%;background-position:'+x*100/(1254-w)+'% '+y*100/(H-h)+'%"></i>';
+ // Talent badges use auto height. Equipment stays in its fixed slot.
+ const H=1254,aspect=file==='tools'&&n>=26?'--aspect:'+w/h+';':'';
+ return '<i class="piece" aria-hidden="true" style="'+aspect+'background-image:url(assets/space/'+file+'.png);background-size:'+125400/w+'% '+H*100/h+'%;background-position:'+x*100/(1254-w)+'% '+y*100/(H-h)+'%"></i>';
 }
 function orbitalJewel(o){
  const {slot:k,j}=o;

@@ -1422,3 +1422,25 @@ test('Journey shows the saved space outfit and hand pose, never an unfinished fi
  x.action('sub','journey');assert.match(art(),/arm-rest\.png/);
  assert.doesNotMatch(art(),/orbital-weapon/);assert.match(art(),/orbital-arms/);
 });
+test('Talent pictures have a usable size and a valid image in both worlds',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');
+ for(const space of [false,true]){
+  if(space)x.action('world');
+  const verify=(html,expected)=>{
+   const icons=html.match(/<i class="piece"[^>]+>/g)||[];
+   assert.equal(icons.length,expected);
+   for(const icon of icons){
+    const aspect=Number(icon.match(/--aspect:([\d.]+)/)?.[1]);
+    assert.ok(aspect>0&&Number.isFinite(aspect),icon);
+    assert.match(icon,space?/url\(assets\/space\/tools\.png\)/:/url\(assets\/(magic|more|pendants)\.webp\)/);
+    assert.doesNotMatch(icon,/NaN|undefined|Infinity/);
+   }
+  };
+  x.action('sub','character');verify(x.content().match(/<div class="schools">.*?<\/div>/s)[0],3);
+  x.action('sub','talents');
+  verify(x.content().split('<div class="branches">')[1],30);
+  const nodes=[...x.content().matchAll(/<span class="runeArt">(.*?)<b>/g)];
+  assert.equal(nodes.length,27);
+  for(const [,icon] of nodes)verify(icon,1);
+ }
+});
