@@ -1716,49 +1716,62 @@ const outfits=['Странница|Wanderer','Травница|Herbalist','Хр�
 const oldLooks=[0,2,4,7,10,14];
 // Each school has three paths. A root unlocks two independent specialisations.
 // Original keys and XP streams remain valid for previously earned ranks.
+// Fixed atlas cells. Titles, ranks and the order of paths can change independently.
+const talentCells=Object.freeze({
+ scholar:0,thesis:1,method:2,paper:3,submission:4,author:5,
+ sources:6,academic:7,collector:8,polyglot:9,linguist:10,reader:11,
+ coder:12,algorithm:13,engineer:14,bookworm:15,fiction:16,chronicler:17,
+ workday:18,mentor:19,designer:20,diligence:21,questor:22,rhythm:23,
+ vigor:24,persist:25,rested:26,mind:27,word:28,order:29
+});
+function talentIcon(key){
+ const cell=talentCells[key];
+ if(!Number.isInteger(cell))throw Error('Missing talent artwork: '+key);
+ return '<i class="piece" data-talent-icon="'+key+'" aria-hidden="true" style="--aspect:1;background-image:url(assets/talent-art.jpg);background-size:600% 500%;background-position:'+cell%6*20+'% '+Math.floor(cell/6)*25+'%"></i>';
+}
 const schools=[
  ['mind','Школа исследований|Research',[
   ['Диссертация|Dissertation',[
-   ['scholar','Исследователь|Researcher',27,'Часы науки, научные задачи и подзадачи, публикации и защиты|Research hours, tasks, subtasks, publications and defences',[1,12,50],'science'],
-   ['thesis','Диссертант|Thesis writer',28,'Задачи и подзадачи по диссертации или защита|Thesis tasks, subtasks or defence',[1,10,40]],
-   ['method','Методолог|Methodologist',31,'Дни работы над задачами и подзадачами диссертации|Days with completed thesis tasks or subtasks',[3,15,60]]]],
+   ['scholar','Исследователь|Researcher','Часы науки, научные задачи и подзадачи, публикации и защиты|Research hours, tasks, subtasks, publications and defences',[1,12,50],'science'],
+   ['thesis','Диссертант|Thesis writer','Задачи и подзадачи по диссертации или защита|Thesis tasks, subtasks or defence',[1,10,40]],
+   ['method','Методолог|Methodologist','Дни работы над задачами и подзадачами диссертации|Days with completed thesis tasks or subtasks',[3,15,60]]]],
   ['Научные статьи|Papers',[
-   ['paper','Рукопись|Manuscript',25,'Задачи и подзадачи по статьям, отправленные рукописи|Paper tasks, subtasks and submitted manuscripts',[1,10,40]],
-   ['submission','Рецензирование|Peer review',17,'Статьи, отправленные в журнал, в том числе опубликованные|Submitted papers, including published ones',[1,5,15]],
-   ['author','Автор статей|Author',26,'Опубликованные статьи|Published papers',[1,4,10]]]],
+   ['paper','Рукопись|Manuscript','Задачи и подзадачи по статьям, отправленные рукописи|Paper tasks, subtasks and submitted manuscripts',[1,10,40]],
+   ['submission','Рецензирование|Peer review','Статьи, отправленные в журнал, в том числе опубликованные|Submitted papers, including published ones',[1,5,15]],
+   ['author','Автор статей|Author','Опубликованные статьи|Published papers',[1,4,10]]]],
   ['Научная литература|Academic reading',[
-   ['sources','Поиск источников|Sources',29,'Научные книги с прогрессом или завершённые|Academic books started or completed',[1,6,25]],
-   ['academic','Эрудит|Erudite',24,'Завершённые научные книги|Finished academic books',[1,5,20]],
-   ['collector','Картотека|Index cards',49,'Цитаты из научных книг|Quotes from academic books',[2,15,60]]]]]],
+   ['sources','Поиск источников|Sources','Научные книги с прогрессом или завершённые|Academic books started or completed',[1,6,25]],
+   ['academic','Эрудит|Erudite','Завершённые научные книги|Finished academic books',[1,5,20]],
+   ['collector','Картотека|Index cards','Цитаты из научных книг|Quotes from academic books',[2,15,60]]]]]],
  ['word','Слово и технологии|Language and technology',[
   ['Языки|Languages',[
-   ['polyglot','Полиглот|Polyglot',25,'Минуты языков и программирования|Language and coding minutes',[30,900,4500],'study'],
-   ['linguist','Лингвист|Linguist',17,'Минуты иностранных языков|Natural language minutes',[60,1200,6000]],
-   ['reader','В оригинале|In the original',51,'Книги на английском или французском|Books finished in English or French',[1,6,24]]]],
+   ['polyglot','Полиглот|Polyglot','Минуты языков и программирования|Language and coding minutes',[30,900,4500],'study'],
+   ['linguist','Лингвист|Linguist','Минуты иностранных языков|Natural language minutes',[60,1200,6000]],
+   ['reader','В оригинале|In the original','Книги на английском или французском|Books finished in English or French',[1,6,24]]]],
   ['Технологии|Technology',[
-   ['coder','Программист|Programmer',22,'Минуты программирования|Programming minutes',[30,600,3000]],
-   ['algorithm','Алгоритмы|Algorithms',31,'Дни с программированием|Days spent coding',[3,20,75]],
-   ['engineer','Инженер|Engineer',20,'Часы программирования|Hours of coding',[5,40,150]]]],
+   ['coder','Программист|Programmer','Минуты программирования|Programming minutes',[30,600,3000]],
+   ['algorithm','Алгоритмы|Algorithms','Дни с программированием|Days spent coding',[3,20,75]],
+   ['engineer','Инженер|Engineer','Часы программирования|Hours of coding',[5,40,150]]]],
   ['Книги и дневник|Books and journal',[
-   ['bookworm','Книжник|Bookworm',24,'Завершённые книги|Finished books',[1,12,45],'books'],
-   ['fiction','Сказитель|Storyteller',16,'Художественные книги|Finished fiction',[1,8,30]],
-   ['chronicler','Летописец|Chronicler',40,'Дни с записями в дневнике|Journal days',[1,14,60],'journal']]]]],
+   ['bookworm','Книжник|Bookworm','Завершённые книги|Finished books',[1,12,45],'books'],
+   ['fiction','Сказитель|Storyteller','Художественные книги|Finished fiction',[1,8,30]],
+   ['chronicler','Летописец|Chronicler','Дни с записями в дневнике|Journal days',[1,14,60],'journal']]]]],
  ['order','Порядок и выживание|Order and survival',[
   ['Работа|Work',[
-   ['workday','Мастер дела|Craft',26,'Часы работы|Hours of work',[1,40,180]],
-   ['mentor','Наставник|Mentor',17,'Прошедшие рабочие события|Completed work events',[3,30,120]],
-   ['designer','Методист|Course designer',28,'Завершённые курсы, лекции и пособия|Completed courses, lectures and textbooks',[1,5,15]]]],
+   ['workday','Мастер дела|Craft','Часы работы|Hours of work',[1,40,180]],
+   ['mentor','Наставник|Mentor','Прошедшие рабочие события|Completed work events',[3,30,120]],
+   ['designer','Методист|Course designer','Завершённые курсы, лекции и пособия|Completed courses, lectures and textbooks',[1,5,15]]]],
   ['Порядок|Order',[
-   ['diligence','Прилежность|Diligence',31,'Задачи и подзадачи|Tasks and subtasks',[1,10,50],'tasks'],
-   ['questor','Искатель|Questor',21,'Награды за личные квесты|Personal quest rewards',[1,12,50],'quests'],
-   ['rhythm','Ритм|Rhythm',50,'Квесты недели и печати|Weekly quests and seals',[1,12,50],'weekly']]],
+   ['diligence','Прилежность|Diligence','Задачи и подзадачи|Tasks and subtasks',[1,10,50],'tasks'],
+   ['questor','Искатель|Questor','Награды за личные квесты|Personal quest rewards',[1,12,50],'quests'],
+   ['rhythm','Ритм|Rhythm','Квесты недели и печати|Weekly quests and seals',[1,12,50],'weekly']]],
   ['Выживание|Survival',[
-   ['vigor','Движение|Vigor',30,'Дни с упражнениями|Exercise days',[1,14,60],'move'],
-   ['persist','Стойкость духа|Persistence',19,'Лучшая серия дней|Best day streak',[3,21,75],'streak'],
-   ['rested','Восстановление|Recovery',48,'Часы отдыха без сна|Leisure hours excluding sleep',[2,25,100]]]]]]
+   ['vigor','Движение|Vigor','Дни с упражнениями|Exercise days',[1,14,60],'move'],
+   ['persist','Стойкость духа|Persistence','Лучшая серия дней|Best day streak',[3,21,75],'streak'],
+   ['rested','Восстановление|Recovery','Часы отдыха без сна|Leisure hours excluding sleep',[2,25,100]]]]]]
 ];
 const talentMax=3,talentRate=.1;
-const talentTree=schools.map(([id,name,paths])=>({id,name,paths:paths.map(([label,entries])=>({label,nodes:entries.map(([key,title,icon,what,goals,stream],i)=>({key,title,icon,what,goals,stream,parent:i?entries[0][0]:null}))}))}));
+const talentTree=schools.map(([id,name,paths])=>({id,name,paths:paths.map(([label,entries])=>({label,nodes:entries.map(([key,title,what,goals,stream],i)=>({key,title,icon:talentCells[key],what,goals,stream,parent:i?entries[0][0]:null}))}))}));
 const nodesOf=b=>b.paths.flatMap(p=>p.nodes);
 const talentNodes=talentTree.flatMap(nodesOf);
 function talentMetrics(c,personal){
@@ -2761,7 +2774,7 @@ function characterPage(h){
  const v=loadout(h),next=fitState(h,v);
  const b=bonuses(next),t=h.talents;
  const meter=(key,n,m)=>`<div class="line"><small>${T(key)}</small><span>${Math.min(n,m)} / ${m}</span></div>${bar(n,m)}`;
- const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${sprite(24+i)}${T(['Наука|Research','Слово и код|Word & code','Порядок|Order'][i])}<small>${t.branch[id]} / ${nodesOf(talentTree[i]).length*talentMax}</small></button>`).join('');
+ const groups=talentTree.map(({id,name},i)=>`<button data-a="sub" data-id="talents" title="${T(name)}">${talentIcon(id)}${T(['Наука|Research','Слово и код|Word & code','Порядок|Order'][i])}<small>${t.branch[id]} / ${nodesOf(talentTree[i]).length*talentMax}</small></button>`).join('');
  return `<div class="fittingRoom">${roomScene(h,next)}
  <aside class="panels">
  ${fitting?fittingPanel(v,next):''}
@@ -2770,7 +2783,7 @@ function characterPage(h){
  ${meter('Дни активности|Active days',Math.max(0,h.chronicle.daysActive-(h.level-1)*daysPerLevel),daysPerLevel)}${powerBars(today)}</section>
  <section class="parchment"><h2>${T('Характеристики|Attributes')}</h2>
  <table class="numbersGear"><thead><tr><th></th><th>${T('База|Base')}</th><th>${T('Вещи|Gear')}</th><th>${T('Всего|Total')}</th></tr></thead><tbody>
- ${h.stats.map((s,i)=>`<tr><th>${sprite([24,30,27,25,31][i])}${T(statDefs[i][1])}</th><td>${s.points}</td><td class="plus">+${b[i]}</td><td>${s.points+b[i]}</td></tr>`).join('')}</tbody></table>
+ ${h.stats.map((s,i)=>`<tr><th>${talentIcon(['academic','vigor','chronicler','linguist','persist'][i])}${T(statDefs[i][1])}</th><td>${s.points}</td><td class="plus">+${b[i]}</td><td>${s.points+b[i]}</td></tr>`).join('')}</tbody></table>
  <small>${T('Бонусы вещей не влияют на XP и открытие наград.|Gear bonuses do not affect XP or unlocks.')}</small></section>
  ${fitting?'':`<section class="parchment"><div class="line"><h2>${T('Таланты|Talents')}</h2><span>${T('Очки · |Points · ')}${t.points}</span></div><div class="schools">${groups}</div>${btn('sub','Древо талантов|View talent tree','talents','treeLink')}</section>`}
  </aside></div>
@@ -2797,11 +2810,11 @@ let focusTalent='';
 function talentPage(h){
  const t=h.talents,spent=t.spent+t.points;
  const nodeTile=node=>{
-  const {key,title,icon,goals,what}=node,rank=t.ranks[key],goal=goals[Math.min(rank,2)],value=t.metrics[key]||0;
+  const {key,title,goals,what}=node,rank=t.ranks[key],goal=goals[Math.min(rank,2)],value=t.metrics[key]||0;
   const locked=!rank,can=canStudy(t,node),full=rank===3;
   const info=T(what)+' · '+value+' / '+goal;
   return `<button type="button" class="runeNode ${rank?'learnt':''} ${can?'available':''} ${locked?'dormant':''}" data-a="inspectTalent" data-id="${key}" title="${esc(info)}" aria-pressed="${focusTalent===key}">
-  <span class="runeArt">${sprite(icon)}<b>${rank}/3</b></span><strong>${T(title)}</strong>
+  <span class="runeArt">${talentIcon(key)}<b>${rank}/3</b></span><strong>${T(title)}</strong>
   <small>${full?T('Максимум|Max'):value+' / '+goal}</small>${bar(value,goal)}</button>`;
  };
  const detail=node=>{
@@ -2813,7 +2826,7 @@ function talentPage(h){
   ${rank===3?T('Максимум|Max'):can?btn('talent','Изучить за 1 очко|Learn for 1 point',key,'gold small'):'<small>'+need+'</small>'}</section>`;
  };
  const branches=talentTree.map((b,i)=>`<section class="parchment branch" style="--shine:${['#75c6ff','#de92ff','#ffd383'][i]}">
- ${sprite(24+i)}<h2>${T(b.name)}</h2><b>${t.branch[b.id]} / ${nodesOf(b).length*3}</b>
+ ${talentIcon(b.id)}<h2>${T(b.name)}</h2><b>${t.branch[b.id]} / ${nodesOf(b).length*3}</b>
  ${b.paths.map(({label,nodes})=>{
   const picked=nodes.find(node=>node.key===focusTalent);
   return `<div class="runePath ${t.ranks[nodes[0].key]?'lit':''}"><h3>${T(label)}</h3>

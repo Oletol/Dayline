@@ -499,8 +499,17 @@ function doll(look,v,only=''){
   html+=crop('M241 739L275 745L279 805L280 832L232 851L216 805Z',image('umbrella.jpg'));
   html+=crop('M280 805Q318 824 297 870Q272 881 282 858Q298 835 280 819Z M222 822L235 846L226 924L232 977L213 1024L190 1150L109 1468L99 1515L91 1514L100 1462L112 1364L151 1145L180 1013L179 968L206 914Z',image('umbrella.jpg',dye));
  }else if(tool===2){
-  html+=crop('M196 842L217 834L299 844L291 931L184 909Z',image('camera.jpg',dye));
-  html+=crop('M241 737L275 743L280 787L277 844L266 844L258 814L255 855L235 849L208 829L211 795Z',image('camera.jpg'));
+  // Separate wrist, straps and camera so metal finishes never tint skin.
+  const camera='camera.jpg?v=2';
+  if(!only){
+   defs+='<linearGradient id="'+id+'fade" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="716" y2="749"><stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/></linearGradient><mask id="'+id+'wrist" maskUnits="userSpaceOnUse" x="180" y="701" width="130" height="152"><rect x="180" y="701" width="130" height="152" fill="url(#'+id+'fade)"/></mask>';
+   html+='<g transform="matrix(1 0 -.085 1 68 0)"><g mask="url(#'+id+'wrist)">';
+   html+=crop('M241 713Q236 730 235 740Q230 759 210 784Q205 794 203 818Q205 836 224 839Q235 841 250 841L261 834L276 781Q277 771 273 738L278 713Z',image(camera))+'</g>';
+   html+=crop('M211 833L220 837L197 914L191 924L185 922L183 914Z M249 824L259 831L290 913L289 923L282 925L276 914Z',image(camera));
+  }
+  if(!only)html+='</g><g transform="translate(-10 0)">';
+  html+=crop('M182 934L188 921L194 923L191 930L195 926H208L212 929L214 925H230L233 932L238 925H244L246 928H253L255 925H260L262 928L265 925H278L284 929L282 925L289 923L294 935L292 951L290 998L285 1001H187L183 997Z',image(camera,dye));
+  if(!only)html+='</g>';
  }else if(on('weapon')){
   html+=crop('M245 744L277 750L290 777L279 826L265 850L247 861L230 884L217 877L231 850L222 805Z',image('extras.jpg'));
   const r=37+v.weapon%4*4,c=swatches[v.weapon%4];
@@ -512,7 +521,7 @@ function doll(look,v,only=''){
  }
  if(on('arms'))html+=art('M713 709Q734 694 755 689L759 710L748 718L740 713L716 726Z','arms');
  if(on('ring'))html+='<g transform="translate('+(on('tome')?'758 836':'765 820')+')"><path d="M-7 0L7 3" stroke="'+metal+'" stroke-width="8"/><circle r="5" fill="#fff5c8"/></g>';
- return '<svg class="ldArt" aria-hidden="true" viewBox="'+(only==='weapon'&&tool===1?'100 790 300 300':views[only]||'0 0 1024 1536')+'"><defs>'+defs+'</defs>'+html+'</svg>';
+ return '<svg class="ldArt" aria-hidden="true" viewBox="'+(only==='weapon'&&tool===1?'100 790 300 300':only==='weapon'&&tool===2?'167 891 142 142':views[only]||'0 0 1024 1536')+'"><defs>'+defs+'</defs>'+html+'</svg>';
 }
 return {catalog,scene,sheet,icon,doll};
 })();

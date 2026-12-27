@@ -1444,27 +1444,55 @@ test('Journey shows the saved space outfit and hand pose, never an unfinished fi
  x.action('sub','journey');assert.match(art(),/arm-rest\.png/);
  assert.doesNotMatch(art(),/orbital-weapon/);assert.match(art(),/orbital-arms/);
 });
-test('Talent pictures have a usable size and a valid image in both worlds',()=>{
+test('Each talent and school keeps one distinct illustration across worlds and locales',()=>{
  const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');
- for(const space of [false,true]){
-  if(space)x.action('world');
-  const verify=(html,expected)=>{
-   const icons=html.match(/<i class="piece"[^>]+>/g)||[];
-   assert.equal(icons.length,expected);
-   for(const icon of icons){
-    const aspect=Number(icon.match(/--aspect:([\d.]+)/)?.[1]);
-    assert.ok(aspect>0&&Number.isFinite(aspect),icon);
-    assert.match(icon,space?/url\(assets\/space\/tools\.png\)/:/url\(assets\/(magic|more|pendants)\.webp\)/);
-    assert.doesNotMatch(icon,/NaN|undefined|Infinity/);
-   }
-  };
-  x.action('sub','character');verify(x.content().match(/<div class="schools">.*?<\/div>/s)[0],3);
-  x.action('sub','talents');
-  verify(x.content().split('<div class="branches">')[1],30);
-  const nodes=[...x.content().matchAll(/<span class="runeArt">(.*?)<b>/g)];
-  assert.equal(nodes.length,27);
-  for(const [,icon] of nodes)verify(icon,1);
+ const keys='scholar thesis method paper submission author sources academic collector polyglot linguist reader coder algorithm engineer bookworm fiction chronicler workday mentor designer diligence questor rhythm vigor persist rested mind word order'.split(' ');
+ const art=fs.readFileSync(__dirname+'/../docs/assets/talent-art.jpg');
+ assert.equal(art.readUInt16BE(0),0xffd8);
+ function verify(html,expected){
+  const tags=html.match(/<i class="piece"[^>]+>/g)||[];
+  assert.equal(tags.length,expected);
+  const cells=new Set(),ids=[];
+  for(const tag of tags){
+   const key=tag.match(/data-talent-icon="(\w+)"/)?.[1],n=keys.indexOf(key);
+   assert.ok(n>=0,tag);
+   assert.match(tag,/--aspect:1;background-image:url\(assets\/talent-art\.jpg\);background-size:600% 500%/);
+   const pos=tag.match(/background-position:([\d.]+% [\d.]+%)/)?.[1];
+   assert.equal(pos,n%6*20+'% '+Math.floor(n/6)*25+'%',key);
+   cells.add(pos);ids.push(key);
+  }
+  assert.equal(cells.size,expected);
+  return ids;
  }
+ for(const world of ['fantasy','space','london']){
+  x.action('world',world);
+  for(let lang=0;lang<2;lang++){
+   x.action('sub','character');
+   assert.deepEqual(verify(x.content().match(/<div class="schools">.*?<\/div>/s)[0],3),keys.slice(-3));
+   x.action('sub','talents');
+   const tree=x.content().split('<div class="branches">')[1];
+   verify(tree,30);
+   const nodes=[...tree.matchAll(/data-a="inspectTalent" data-id="(\w+)"[^>]*>\s*<span class="runeArt">(.*?)<b>/g)];
+   assert.equal(nodes.length,27);
+   for(const [,key,icon] of nodes)assert.deepEqual(verify(icon,1),[key]);
+   x.action('language');
+  }
+ }
+});
+test('All four London cameras hang from a separate grip, with only the camera in the shop',()=>{
+ const L=require('node:vm').runInNewContext(fs.readFileSync(__dirname+'/../docs/london.js','utf8')+';London;');
+ for(const j of [2,5,8,11]){
+  for(const chest of [-1,0]){
+   const doll=L.doll(0,{weapon:j,chest});
+   assert.equal((doll.match(/camera\.jpg\?v=2/g)||[]).length,3);
+   assert.match(doll,/mask="url\(#ld\d+_wrist\)"/);
+   assert.equal(doll.includes('coat.jpg'),chest===0);
+  }
+  const shop=L.icon({slot:'weapon',j});
+  assert.equal((shop.match(/camera\.jpg/g)||[]).length,1);
+  assert.doesNotMatch(shop,/wrist|cutout/);
+ }
+ for(const weapon of [-1,0,1])assert.doesNotMatch(L.doll(0,{weapon}),/camera\.jpg|wrist/);
 });
 test('Film shelves group statuses, keep plans separate and combine type, genre and duration',()=>{
  const x=sandbox();x.action('demo');x.go('cinema');x.setEmpty();

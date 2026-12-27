@@ -588,7 +588,8 @@ main:has(.fittingRoom,.treePage,.bazaar)>.tabs{justify-content:center;margin-bot
 .treePage .parchment{background:#061226dc;text-align:center}
 .treePage p{margin:10px auto}
 .branches{margin-top:16px}
-.branch>.piece{margin:0 auto 10px;width:58px;box-shadow:0 0 25px color-mix(in srgb,var(--shine) 28%,transparent);border-radius:50%}
+.piece[data-talent-icon]{border-radius:16%;background-color:#030e16;box-shadow:0 0 0 1px #cab18155}
+.branch>.piece{margin:0 auto 10px;width:58px;box-shadow:0 0 25px color-mix(in srgb,var(--shine) 28%,transparent);border-radius:16%}
 @media(max-width:890px){
  .fittingRoom{grid-template-columns:1fr}
  .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
