@@ -1,0 +1,69 @@
+.worldChoice{width:auto;min-width:0;padding:6px 10px;font:inherit;font-size:13px;border-radius:20px}
+.brand .worldChoice{color:#ffebc5;background:#162d39;border:1px solid #dcb78399}
+:root[data-world=london]{--nav:#102430;--pine:#77404a;--gold:#a67333;--land:url(assets/london/journey.jpg)}
+:root[data-world=london][data-mode=light]{--accent:#743444;--tint:#f4e3df;--bg:#f4f0e9;--soft:#f5f2ee;--edge:#dbd4c7}
+:root[data-world=london][data-mode=dark]{--accent:#eab695;--tint:#432e39;--bg:#101e26;--soft:#162933;--edge:#344752;--gold:#deb77a}
+:root[data-world=london]:is([data-scenery=tasks],[data-scenery=stats],[data-scenery=plans],[data-scenery=projects]){--land:url(assets/london/stats.jpg)}
+:root[data-world=london]:is([data-scenery=work],[data-scenery=portfolio],[data-scenery=settings]){--land:url(assets/london/yard.jpg)}
+:root[data-world=london]:is([data-scenery=library],[data-scenery=talents],[data-scenery=reading-stats],[data-scenery=archive],[data-scenery=shelf]){--land:url(assets/london/talents.jpg)}
+:root[data-world=london]:is([data-scenery=health],[data-scenery=step],[data-scenery=weight],[data-scenery=balance]){--land:url(assets/london/park.jpg)}
+:root[data-world=london]:is([data-scenery=quotes],[data-scenery=journal],[data-scenery=drinks]){--land:url(assets/london/cafe.jpg)}
+:root[data-world=london]:is([data-scenery=calendar],[data-scenery=month],[data-scenery=character],[data-scenery=notes]){--land:url(assets/london/character.jpg)}
+:root[data-world=london]:is([data-scenery=cinema],[data-scenery=film-stats]){--land:url(assets/london/cinema.jpg)}
+:root[data-world=london]:is([data-scenery=time],[data-scenery=time-stats]){--land:url(assets/london/tube.jpg)}
+:root[data-world=london]:is([data-scenery=skills],[data-scenery=science]){--land:url(assets/london/skills.jpg)}
+:root[data-world=london][data-scenery=mounts]{--land:url(assets/london/mounts.jpg)}
+:root[data-world=london][data-scenery=looks]{--land:url(assets/london/looks.jpg)}
+:root[data-world=london][data-scenery=gear]{--land:url(assets/london/gear.jpg)}
+:root[data-world=london][data-scenery=relics]{--land:url(assets/london/relics.jpg)}
+[data-world=london] :is(.dragon,.runes,.stars,.embers,.weather,.season label){display:none}
+[data-world=london] :is(.hero,.chapter,.seasonArt,.gate){background:linear-gradient(90deg,#081625ed,#0a192aa3 38%,#142b3a12 82%),var(--land) 63% 45%/cover}
+[data-world=london] .hero.night{--land:url(assets/london/night.jpg)}
+[data-world=london] .seasonArt{width:100%;inset:0;transform:none}
+[data-world=london] .chapter{min-height:clamp(210px,21vw,290px);border-radius:16px;gap:8px;color:#fffbef}
+[data-world=london] .chapter:after{border-radius:11px}
+[data-world=london] .chapter h1{max-width:20ch;margin:5px 0;font:normal clamp(30px,3.8vw,52px)/1.07 Georgia,serif}
+[data-world=london] .chapter p{margin:8px 0;color:#ffe1a3}
+[data-world=london] .chapter small{color:#f3d9aa}
+[data-world=london] :is(.treePage,.filmGrid,.shelf.rareBooks){background:linear-gradient(#10242aa8,#071a24de),var(--land) center/cover}
+[data-world=london] .meadow{background:#020c2a;aspect-ratio:1}
+[data-world=london] .meadow:before{display:none}
+[data-world=london] .ldArt{width:100%;height:100%;display:block;max-width:none;fill:initial;stroke:none;pointer-events:none}
+.ldTile{aspect-ratio:1;border-radius:10%}
+[data-world=london] .gallery .detective.zoom-{height:min(79%,102cqw);bottom:8%}
+.detective.zoom-grip{transform:translate(-23%,-55%)}
+.detective.zoom-ring{transform:translate(-73%,-54%)}
+.orbPortrait .detective{height:92%;bottom:4%}
+.ldPet{position:absolute;width:30%;right:-6%;bottom:0;aspect-ratio:1;border:2px solid #cdab67;border-radius:50%;overflow:hidden;box-shadow:0 2px 6px #0007}
+.ldClue{display:inline-block;width:52px;aspect-ratio:1;flex:none}
+.treasury .ldClue{width:min(98px,100%);margin:auto}
+.ldClue.dimSpec,.ldLooks .unowned .ldSample{filter:grayscale(1);opacity:.73}
+.ldLooks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(175px,100%),1fr));gap:14px}
+.ldLooks article{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding-bottom:15px;border:1px solid var(--edge);border-radius:14px;overflow:hidden}
+.ldLooks strong{font:normal 17px Georgia,serif;margin:0 5px auto}
+.ldSample{width:100%;aspect-ratio:4/5;padding:10px;background:linear-gradient(#16242e5e,#2114145e),url(assets/london/character.jpg) center/cover}
+.leads{list-style:none;padding:0 0 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.leads li{position:relative;padding:6px 6px 6px 18px;border-left:1px solid var(--edge)}
+.leads li:before{content:'';position:absolute;left:-5px;top:13px;width:9px;height:9px;border-radius:50%;background:var(--edge)}
+.leads .current,.leads .solved{grid-column:1/-1}
+.leads .current:before,.leads .solved:before{background:#ac4243;box-shadow:0 0 0 3px #ab504729}
+.leads summary{cursor:pointer;font:normal 19px Georgia,serif}
+.leads p{margin:8px 0 14px;line-height:1.55}
+@media(max-width:600px){
+ .ldLooks{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ [data-world=london] .chapter{padding:21px;background-position:50%,72% center}
+ [data-world=london] .chapter h1{font-size:28px;max-width:12ch}
+ [data-world=london] .gallery .detective.zoom-{height:min(75%,104cqw);bottom:10%}
+ [data-world=london] .characterName{font-size:13px}
+ [data-world=london] .characterName h1{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){[data-world=london] *{animation:none!important;transition:none!important}}
+[data-world=london] .socket .ldArt{position:absolute;inset:8%;width:84%;height:84%}
+[data-world=london] .socket.vacant .ldArt{opacity:.52}
+[data-world=london] .stage .ldTile{border-radius:8px}
+[data-world=london] .ldSample{position:relative}
+[data-world=london] .ldSample .ldArt{position:absolute;left:5%;top:4%;height:92%;width:90%}
+[data-world=london] .numbersGear .ldTile{width:24px;height:24px}
+[data-world=london] #fall .ldRain{position:absolute;top:-30px;width:1px;height:21px;background:linear-gradient(transparent,#85aabc66);animation:ldDrizzle 2s linear infinite}
+@keyframes ldDrizzle{to{transform:translate(-5vw,110vh) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){[data-world=london] #fall .ldRain{display:none}}

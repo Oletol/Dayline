@@ -21,6 +21,7 @@ function sandbox(protocol='file:',config=null){
  const stub={classList:{toggle(){}},dataset:{},addEventListener(){},showModal(){},close(){},scrollIntoView(){},querySelector(){return stub},querySelectorAll(){return []},documentElement:{dataset:{},classList:{toggle(){}}}};
  stub.DAYLINE=config;
  const ctx={URL,URLSearchParams,Blob,Cloud:{save:async items=>{(stub.saved??=[]).push(items)}},Portfolio:require('../docs/portfolio.js'),document:stub,window:stub,localStorage:{getItem(){},setItem(){}},crypto:require('crypto'),location:{hash:'',protocol},scrollTo(){},confirm(){return true},setInterval(){},clearTimeout(){},setTimeout(){},console,Engine:E};
+ vm.runInNewContext(fs.readFileSync(__dirname+'/../docs/london.js','utf8'),ctx);
  const js=fs.readFileSync(__dirname+'/../docs/app.js','utf8');
  vm.runInNewContext(js.replace(/welcome\(\);\s*\}\)\(\);\s*$/,String.raw`
  welcome();
@@ -1503,4 +1504,100 @@ test('Film genre picker preserves custom labels, escapes text and counts a genre
  assert.equal(x.get('f').genre,'<noir>, Драма, Новый жанр');assert.equal(x.filmReport().genre[0][1],2);
  x.action('filmGenre','новый жанр');assert.match(x.content(),/>One</);assert.doesNotMatch(x.content(),/>Two</);
  x.action('sub','shelf');assert.equal(x.content().match(/class="filmCase"/g).length,2);assert.doesNotMatch(x.content(),/<noir>/);
+});
+
+test('London offers all screens and equipment in both languages and keeps new characters in starter clothes',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world','london');
+ const count=re=>(x.content().match(re)||[]).length;
+ assert.match(x.content(),/Дело о ласточке/);
+ assert.equal(x.loadout(x.heroData()).chest,-1);
+ assert.equal(x.loadout(x.heroData()).scene,12);
+ for(const language of ['ru','en']){
+  for(const key of Object.keys(x.nav))x.go(key);
+  x.go('quests');
+  for(const tab of ['journey','character','skills','mounts','gear','stats','talents','looks','relics']){
+   x.action('sub',tab);
+   assert.equal(x.stub.documentElement.dataset.scenery,tab);
+   assert.doesNotMatch(x.content(),/NaN|undefined|DRAFT|pilotDoll|elfFile|assets\/space\//);
+   if(tab==='journey')assert.equal(count(/<li class="(solved|current|)">/g),12);
+   if(tab==='relics')assert.equal(count(/data-a="talisman"/g),50);
+   if(tab==='looks')assert.equal(count(/class="ldSample"/g),30);
+   if(tab==='mounts')assert.equal(count(/class="steedCard/g),12);
+   if(tab==='talents')assert.equal(count(/data-a="inspectTalent"/g),27);
+   if(tab==='gear'){
+    let n=0;
+    for(const slot of new Set(x.inventoryList.map(o=>o.slot))){
+     x.action('shopSlot',slot);
+     const items=count(/<article class="(unowned|acquired)"/g);n+=items;
+     if(slot==='friend')assert.equal(items,6);
+    }
+    assert.equal(n,79);
+   }
+  }
+  x.action('theme');x.action('language');
+ }
+});
+test('London fitting, purchases and saves are isolated while XP and spending stay shared',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();
+ x.change({id:'gear',kind:'gear',head:2,sets:[{name:'Wood',items:{head:2}}],orbital:{arms:2}},...Array.from({length:220},(_,i)=>({id:'task'+i,kind:'task',title:'a',status:'done',completedDay:shift(date(),-i%35)})));
+ const before=x.heroData();x.go('quests');x.action('world','london');
+ assert.equal(x.heroData().xp,before.xp);
+ for(const k of ['chest:0','shoulders:0','weapon:0','tome:0','friend:1']){
+  if(!x.owns(x.heroData(),k))x.action('buy',k);
+  x.action('fit',k);
+ }
+ assert.equal(x.loadout(x.heroData()).chest,-1);
+ x.action('keepFit');
+ assert.equal(x.loadout(x.heroData()).chest,0);
+ x.action('fit','chest:0');x.action('fit','shoulders:0');x.action('cancelFit');
+ assert.equal(x.loadout(x.heroData()).shoulders,0);
+ x.action('fit','chest:0');x.action('fit','shoulders:0');x.action('keepFit');
+ for(const k of ['chest','shoulders'])assert.equal(x.loadout(x.heroData())[k],-1);
+ const gold=x.heroData().gold;
+ x.action('londonLook','look-1');x.action('londonLook','look-1');
+ assert.equal(x.heroData().gold,gold-90);
+ assert.equal(x.get('gear').londonLook,1);
+ x.action('world','space');assert.equal(x.get('gear').orbital.arms,2);
+ x.action('world','fantasy');assert.equal(x.get('gear').sets[0].name,'Wood');assert.equal(x.get('gear').head,2);
+ assert.equal(x.heroData().gold,gold-90);
+ x.action('world','london');assert.equal(x.loadout(x.heroData()).weapon,0);assert.equal(x.loadout(x.heroData()).chest,-1);
+});
+test('London travel starts after selection and the old worlds keep their own transport',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.action('world','london');
+ x.action('ride','friend:3');assert.equal(x.get('gear')?.londonRide,undefined);
+ x.change({id:'wallet',kind:'wallet',london:['friend:3','friend:3','bad']});
+ assert.equal(x.heroData().spent,x.itemPrice('friend:3'));
+ x.action('ride','friend:3');const since=x.get('gear').londonSince;
+ const trip=start=>{const o={cat:'road',start};x.tagTrip(o,{});return o};
+ assert.equal(trip(since-1).ride,undefined);assert.equal(trip(since).ride,3);assert.equal(trip(since).londonTrip,true);
+ x.action('world','space');assert.equal(trip(since+1).ride,undefined);
+ x.action('world','fantasy');assert.equal(trip(since+2).ride,undefined);
+});
+test('London can be opened by a direct link after login and the case route uses saved clothes only',()=>{
+ const x=sandbox();x.ctxLoc.hash='#quests';x.ctxLoc.search='?world=london&view=character';
+ x.receive([{kind:'wallet',id:'wallet',london:['chest:0']}],'saved');
+ assert.equal(x.stub.documentElement.dataset.world,'london');
+ assert.match(x.content(),/fittingRoom/);
+ x.action('fit','chest:0');x.action('sub','journey');
+ assert.doesNotMatch(x.content(),/coat\.jpg/);
+ x.action('fit','chest:0');x.action('keepFit'); const gear=x.stub.saved.flat().find(r=>r.id==='gear');assert.equal(gear.london.chest,0); x.receive([x.get('wallet'),gear],'saved',['gear']);x.action('sub','journey');
+ assert.match(x.content(),/coat\.jpg/);
+ x.action('world','space');assert.doesNotMatch(x.content(),/assets\/london/);
+});
+test('Each London slot and the final look render independently with a valid source file',()=>{
+ const x=sandbox();x.action('demo');x.setEmpty();x.go('quests');x.action('world','london');
+ const items=x.inventoryList.filter(o=>!x.isMount(o));
+ x.change({id:'wallet',kind:'wallet',london:[...items.map(o=>o.key),'look-29']});
+ x.action('londonLook','look-29');
+ assert.equal(x.get('gear').londonLook,29);
+ for(const o of items){
+  x.action('fit',o.key);
+  const html=x.content();
+  assert.match(html,/class="doll detective/);
+  assert.doesNotMatch(html,/undefined|NaN|DRAFT/);
+  const ids=[...html.matchAll(/<clipPath id="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(ids).size,ids.length);
+  for(const [,path] of html.matchAll(/(assets\/london\/[\w.-]+)/g))assert.ok(fs.existsSync(__dirname+'/../docs/'+path),path);
+  x.action('cancelFit');
+ }
 });

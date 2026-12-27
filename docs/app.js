@@ -8,7 +8,10 @@ const prefsStore={
  setItem(k,v){try{localStorage.setItem(k,v)}catch{}}
 };
 let space=prefsStore.getItem('dl.world')==='space'&&prefsStore.getItem('dl.quests')!=='classic';
-const worldToggle=()=>btn('world',space?'Фэнтези|Fantasy':'Космос|Space','','small');
+let london=prefsStore.getItem('dl.world')==='london'&&prefsStore.getItem('dl.quests')!=='classic';
+const worldId=()=>london?'london':space?'space':'fantasy';
+const worlds={fantasy:'Фэнтези|Fantasy',space:'Космос|Space',london:'Лондон|London'};
+const worldToggle=()=>'<select name="gameWorld" class="worldChoice" aria-label="'+T('Игровой мир|Game world')+'">'+Object.entries(worlds).map(([k,name])=>'<option value="'+k+'" '+(worldId()===k?'selected':'')+'>'+T(name)+'</option>').join('')+'</select>';
 let classic=prefsStore.getItem('dl.quests')==='classic';
 let lang=prefsStore.getItem('dl.lang')||'ru',dark=prefsStore.getItem('dl.theme')==='dark',motion=prefsStore.getItem('dl.motion')!=='no';
 let page='today',filter='',search='',rows=[],demo=false,ready=false,sync='',cal=date(),range='week',listMode=false,sky='auto',view='week',todo,agenda=[],preferences,now,today,projects,goals,activities=[],categories=[],logs,timers=[],running,books,films,tasks,icloud,records,toastHandle,sub='',quoteSearch='',pending=0;
@@ -49,10 +52,10 @@ function spaceScenery(){
  }
 }
 function settings(){
- document.documentElement.dataset.scenery=space?spaceScenery():'';
+ document.documentElement.dataset.scenery=space||london?spaceScenery():'';
 
- document.documentElement.dataset.world=space?'space':'fantasy';
- nav.quests=space?'Миссии|Missions':'Квесты|Quests';
+ document.documentElement.dataset.world=worldId();
+ nav.quests=london?'Расследования|Cases':space?'Миссии|Missions':'Квесты|Quests';
  document.documentElement.dataset.section=ready?page:'login';
  document.documentElement.dataset.season=seasonNow();
  updateSky();
@@ -162,7 +165,7 @@ function render(){
  tick();
 }
 function navigate(k){resetFit();lock();fitDate='';page=k;filter='';search='';sub='';resetFilmFilters();cal=date();location.hash=k;render();scrollTo(0,0)}
-function head(k,buttons=''){if(space||!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
+function head(k,buttons=''){if(space||london||!['library','cinema'].includes(k))return pageIntro('Личный планировщик|Personal planner',nav[k],buttons);return `<div class="line page"><h1>${T(nav[k])}</h1><div class="actions">${buttons}</div></div>`}
 function tick(){
  const n=Date.now();
  const point=document.querySelector('.dial g');
@@ -296,10 +299,11 @@ function seasonNow(){
  return seasonKeys.includes(seasonChoice)?seasonChoice:seasonKeys[Math.floor((+date().slice(5,7)%12)/3)];
 }
 function updateSky(){
- const sky=document.getElementById?.('fall'),season=ready&&motion?space?'space':seasonNow():'';
+ const sky=document.getElementById?.('fall'),season=ready&&motion?london?'rain':space?'space':seasonNow():'';
  if(!sky||sky.dataset.sky===season)return;
  sky.dataset.sky=season;
  sky.innerHTML=season?seq(42).map(i=>{
+  if(season==='rain')return '<i class="ldRain" style="left:'+((i*73+11)%100)+'%;animation-delay:-'+((i*37.61)%9)+'s;animation-duration:'+(1.45+i%7*.16)+'s"></i>';
   const star=space||i%4===0,size=star?8+i%6:season==='winter'?6+i%10:5+i%8;
   return '<i class="'+(star?'glint':'flake')+'" style="left:'+((i*73+11)%100)+'%;top:'+(star?(i*41+8)%100+'%':'-25px')+';--s:'+size+'px;--wind:'+(i*19%126-63)+'px;--time:'+(star?4+i%5:14+i%13)+'s;animation-delay:-'+((i*37.61)%29)+'s">'+(!star&&season==='winter'&&i%3?'❄':'')+'</i>';
  }).join(''):'';
@@ -307,7 +311,7 @@ function updateSky(){
 function seasonHero(key,name,line,actions){
  const season=seasonNow();
  const particles=motion?seq(9).map(i=>'<i class="starbit" style="left:'+(i*53+7)%99+'%;top:'+(i*37+12)%96+'%;--size:'+(5+i*13%8)+'px;--delay:-'+i*1.41+'s"></i>').join(''):'';
- return `<section class="season"><div class="seasonArt" aria-hidden="true"></div><div class="weather" aria-hidden="true">${particles}</div><div class="sText"><small>${T(nav[key]).toUpperCase()} &nbsp; · &nbsp; ${space?T('ОРБИТАЛЬНАЯ СТАНЦИЯ|ORBITAL STATION'):T(seasonLabels[season]).toUpperCase()}</small><h1>${T(name)}</h1><p>${esc(line)}</p><div class="actions">${actions}${select('seasonMode','Сезон|Season',seasonChoice,seasonLabels)}${btn('motion',motion?'✦':'✧','','glass','','Включить или выключить мерцание|Toggle sparkles')}</div></div></section>`;
+ return `<section class="season"><div class="seasonArt" aria-hidden="true"></div><div class="weather" aria-hidden="true">${particles}</div><div class="sText"><small>${T(nav[key]).toUpperCase()} &nbsp; · &nbsp; ${london?T('ЛОНДОН|LONDON'):space?T('ОРБИТАЛЬНАЯ СТАНЦИЯ|ORBITAL STATION'):T(seasonLabels[season]).toUpperCase()}</small><h1>${T(name)}</h1><p>${esc(line)}</p><div class="actions">${actions}${select('seasonMode','Сезон|Season',seasonChoice,seasonLabels)}${btn('motion',motion?'✦':'✧','','glass','','Включить или выключить мерцание|Toggle sparkles')}</div></div></section>`;
 }
 const colorWheel=['#193a60','#26846f','#d89a39','#9467a7','#c4576d','#4f91b6','#9a6b45','#638b48','#7368c8','#2b9c9b'];
 function sleepLast(a,b){return Number(a.id==='sleep')-Number(b.id==='sleep')}
@@ -488,8 +492,8 @@ function timePage(){
   const meta=['work','science'].includes(c.id)?T('Авто и вручную|Auto and manual'):c.id==='sleep'?T('Вручную · вне баланса|Manual · excluded from balance'):T(areaChoices[categoryArea(c)]);
   const activeTimer=timers.find(l=>l.cat===c.id);
   const actions=c.archived?btn('archive','Вернуть|Restore',c.id):c.id==='sleep'?btn('sleepEntry','Записать сон|Log sleep','','small','add'):(activeTimer?stopButton(activeTimer):btn('run','',c.id,'circle','play','Запустить|Start'))+btn('manualTime','Время|Time',c.id,'small logAdd','add',T('Внести время · |Log time · ')+label(c))+edit(c);
-  const mount=c.id==='road'&&!classic?space?flightLabel(activeTimer):(activeTimer?findMount(activeTimer.ride):get('gear')?.mountSince?activeMount(heroData()):null):null;
-  return row(item(label(c),mount?meta+' · '+T(activeTimer?.flight?ships[flightIds.indexOf(activeTimer.ride)]:mount.name):meta),actions);
+  const mount=c.id==='road'&&!classic?london?(activeTimer?findMount(activeTimer.ride):activeMount(heroData())):space?flightLabel(activeTimer):(activeTimer?findMount(activeTimer.ride):get('gear')?.mountSince?activeMount(heroData()):null):null;
+  return row(item(label(c),mount?meta+' · '+T(activeTimer?.londonTrip?London.catalog.names[mount.key]:activeTimer?.flight?ships[flightIds.indexOf(activeTimer.ride)]:!activeTimer&&london?London.catalog.names[mount.key]:mount.name):meta),actions);
  }).join(''))),
  card(title('Итого за период|Period total')+`<h1>${dur(total)}</h1>`+
  (work?[['calendar','По календарю|Calendar'],['task','Задачи|Tasks'],['other','Вручную|Manual']]:categories.map(c=>[c.id,label(c)])).map(([k,v])=>{
@@ -848,7 +852,7 @@ function configPage(){
  row(item(preferences.name||'Dayline',(preferences.from||'09:00')+' – '+(preferences.to||'18:00')))+
  row(T('Анимация|Animations'),btn('motion',motion?'Выключить|Disable':'Включить|Enable'))+
  row(T('Язык и тема|Language and theme'),toggles())+
- row(item(T('Игровой мир|Game world'),space?T('Космос|Space'):T('Фэнтези|Fantasy')),worldToggle())+
+ row(item(T('Игровой мир|Game world'),T(worlds[worldId()])),worldToggle())+
  row(item(T('Квесты на этом устройстве|Quests on this device'),classic?T('Классический режим 5.2. Новые квесты и покупки сохранены.|Classic 5.2 mode. New quests and purchases are retained.'):T('Новые квесты, таланты и золото. Можно временно вернуться к прежнему расчёту опыта.|New quests, talents and gold. You can switch back to the original XP rules.')),btn('classic',classic?'Вернуть 6.0|Enable 6.0':'Режим 5.2|5.2 mode','','small'))+row(T('Резервная копия|Backup'),btn('backup','Скачать JSON|Download JSON'))+
  `<p>${T('Экспорт содержит ваши личные данные. Храните его отдельно от сайта.|Exports contain private information. Keep them outside the site.')}</p>
  <label>${T('Импорт Ex Libris или копии Dayline|Import Ex Libris or Dayline backup')}<input id="import" type="file" accept=".json"></label>`),
@@ -1820,7 +1824,7 @@ function heroData(){
  const level=journeyLevel(xp,c.daysActive),max=unlockAt.filter(n=>level>=n).length-1,gear=get('gear')||{};
  const styles=classic?new Set([startingStyle]):wardrobe(),style=classic?startingStyle:equippedStyle(styles);
  const styleSpent=[...styles].reduce((n,k)=>n+styleOffer(k).cost,0);
- const bought=!classic&&Array.isArray(get('wallet')?.bought)?[...new Set(get('wallet').bought.filter(k=>itemPrice(k)>0))]:[],spaceOwned=cargo(),orbital=gearPurchases(),spent=orbital.reduce((n,k)=>n+itemPrice(k),0)+spaceOwned.reduce((total,k)=>total+spaceOffer(k).cost,0)+styleSpent+bought.reduce((n,k)=>n+itemPrice(k),0),gold=Math.max(0,Math.floor(xp/2)-spent);
+ const bought=!classic&&Array.isArray(get('wallet')?.bought)?[...new Set(get('wallet').bought.filter(k=>itemPrice(k)>0))]:[],spaceOwned=cargo(),orbital=gearPurchases(),ldOwned=londonPurchases(),spent=ldOwned.reduce((n,k)=>n+londonPrice(k),0)+orbital.reduce((n,k)=>n+itemPrice(k),0)+spaceOwned.reduce((total,k)=>total+spaceOffer(k).cost,0)+styleSpent+bought.reduce((n,k)=>n+itemPrice(k),0),gold=Math.max(0,Math.floor(xp/2)-spent);
  const stats=statDefs.map(([sid],i)=>{
   const points=c.stats.total[i],level=statLevel(points),last=c.stats.last[i]||'';
   const idle=last?Math.round((at(today)-at(last))/86400000):null;
@@ -1840,8 +1844,8 @@ function heroData(){
  if(!classic)tomes.forEach(({relic},j)=>{
   if(collection[relic].earned&&!open.includes('tome:'+j))open.push('tome:'+j);
  });
- const pin=space?gear.spacePin:gear.talisman,talisman=Number.isInteger(pin)&&collection[pin]?.earned?pin:-1;
- return {orbital,cargo:spaceOwned,quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
+ const pin=london?gear.londonPin:space?gear.spacePin:gear.talisman,talisman=Number.isInteger(pin)&&collection[pin]?.earned?pin:-1;
+ return {ldOwned,orbital,cargo:spaceOwned,quests,xp,travel,level,look,style,styles,earned,chronicle:c,personal,collection,talisman,bought,open,stats,spent,gold,talents:{...tal,points:Math.max(0,talentPoints(level)-tal.spent),streams}};
 }
 function validSheet(key){const r=get(key);return r?.kind==='portrait'&&typeof r.picture==='string'&&r.picture.startsWith('data:image/jpeg;base64,')?r:null}
 // An outfit is a full illustration. Its price and ownership are independent of its matching colourway.
@@ -1930,6 +1934,7 @@ function portrait(i,preview=''){
  return `<span class="portrait ${old?'legacy':'full'}" role="img" aria-label="${T(outfits[i])}" style="background-image:${src};background-position:${x}% ${y}%"></span>`;
 }
 function heroMini(){
+ if(london)return detective(heroData(),true);
  if(space)return astronaut(heroData(),true);
  const h=heroData();
  return card(`<div class="media compactElf">${hasPortrait()?regalia(h):''}<div class="grow">${title('Путь эльфийки|Elf journey',go('quests',hasPortrait()?'Квесты|Quests':'Загрузить образы|Load outfits','small'))}${chip(T('Уровень |Level ')+h.level)} ${h.xp} XP${classic?'':' · ✦ '+h.gold} ${levelProgress(h,true)}<small>${T(outfits[h.look])}</small></div></div>`)
@@ -1983,7 +1988,7 @@ function syncQuestFields(form){
 function questFields(r,t,due){
  return t+select('cadence','Тип квеста|Quest type',r.cadence||'',cadenceTypes)+select('project','Проект для эпика|Project for an epic',r.project||'',options(all('project'),true),false)+'<small>'+T('Ежедневный и еженедельный квесты отмечаются вручную: прогресс обнуляется каждый период, а награда начисляется за каждый выполненный период. Эпический квест выполнен, когда выбранный проект получает статус завершённого. Для него удобно поставить большую награду и артефакт.|Daily and weekly quests are marked by hand. Progress resets each period and every completed period earns the reward. An epic quest is complete when its project reaches a finished status. Give it a big reward and an artifact.')+'</small>'+pair(select('metric','Что считать|Measure',r.metric||'manual',questMetrics),num('target','Цель|Target',r.target||1,1,10000000))+
  pair(input('begin','Начало|Start',r.begin||today,'date','required'),due)+
- pair(num('reward','Награда, XP|Reward, XP',r.reward||25,1,500),select('relic','Артефакт в награду|Artifact reward',String(r.relic??''),Object.fromEntries([['','Без предмета|No item'],...relics.map((v,i)=>[String(i),space?spaceRelic(i):v])])) )+
+ pair(num('reward','Награда, XP|Reward, XP',r.reward||25,1,500),select('relic','Артефакт в награду|Artifact reward',String(r.relic??''),Object.fromEntries([['','Без предмета|No item'],...relics.map((v,i)=>[String(i),london?London.catalog.treasures[i]:space?spaceRelic(i):v])])) )+
  check('repeat','Повторять награду за каждую полную цель|Repeat the reward each time the target is met',r.repeat??!r.id)+
  area('notes','Описание|Description',r.notes)+'<small>'+T('Учитываются записи от даты начала до срока включительно. Вручную можно добавлять по единице. Укажите число уже выполненных шагов для ручного квеста.|Records count from start through the due date. For manual quests, use +1 or enter your current count.')+'</small>'+num('pos','Уже сделано · только вручную|Progress · manual only',r.cadence==='day'||r.cadence==='week'?routineValue(r):r.pos||0,0,10000000);
 }
@@ -2016,6 +2021,7 @@ function relicState(i,c,personal){
  return {skill,n,target,custom:matches[0],earned:count>0,count};
 }
 function relicIcon(i,active=true){
+ if(london)return '<span class="ldClue '+(active?'':'dimSpec')+'">'+London.sheet(i)+'</span>';
  if(space)return '<span aria-hidden="true" class="specimen '+(active?'':'dimSpec')+'" style="background-position:'+((i/5|0)*100/9)+'% '+[0,25,48,70.5,95][i%5]+'%"></span>';
  return '<span class="relicIcon gem'+i+(active?' sparkle':' locked')+'" title="'+esc(T(relics[i]))+'" aria-hidden="true"></span>';
 }
@@ -2028,11 +2034,11 @@ function customQuests(h){
   '<div class="questline">'+(q.relic!==''&&relics[q.relic]?relicIcon(+q.relic,q.won):'')+'<div class="grow">'+item(q.title,[q.notes,q.due?T('До |Due ')+dstr(q.due,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · '))+(epic&&!es.total?'':bar(progress,epic?es.total:q.target))+'<small>'+(epic&&!es.total?T('Нет задач|No tasks'):shown+' / '+next)+(epic?' · '+(es.p?esc(es.p.title):T('Проект удалён|Project removed')):'')+' · +'+q.reward+' XP'+(relics[q.relic]?' · '+(space?spaceRelic(+q.relic):T(relics[q.relic])):'')+(q.repeat?' · '+T('Всего |Total ')+q.count*q.reward+' XP':'')+'</small></div></div>'+
   (manual?'<div class="actions">'+(q.value?btn('questMinus','− 1',q.id,'small'):'')+(can&&(routine?q.value<q.target:q.repeat||!q.won)?btn('questPlus','+ 1',q.id,'small'):'')+'</div>':'')+'');
  }).join('');
- return card(title(space?'Личные миссии|Personal missions':'Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут программирования за неделю.|Choose a goal and reward. Try 120 minutes of programming in one week.')),'customQuests');
+ return card(title(london?'Личные дела|Personal cases':space?'Личные миссии|Personal missions':'Личные квесты|Personal quests',add('quest','Квест|Quest'))+(cards||empty('Создайте задание и выберите награду. Например, 120 минут программирования за неделю.|Choose a goal and reward. Try 120 minutes of programming in one week.')),'customQuests');
 }
 function treasure(h){
  const show=filter||'all';
- return card(title(space?'Находки экспедиции|Expedition finds':'Сокровищница|Treasury',chip(h.collection.filter(s=>s.earned).length+' / '+relics.length))+
+ return card(title(london?'Архив улик|Evidence archive':space?'Находки экспедиции|Expedition finds':'Сокровищница|Treasury',chip(h.collection.filter(s=>s.earned).length+' / '+relics.length))+
  tabs({all:'Все|All',earned:'Получены|Earned',locked:'Ещё закрыты|Locked'},show,'filter')+
  '<p>'+T('Предмет открывается за достижение или за личный квест с этой наградой. Выберите один талисман для портрета.|Reach a milestone or finish a personal quest with this reward. Equip one keepsake on your portrait.')+'</p>'+
  '<div class="treasury">'+(relics.map((name,i)=>{
@@ -2040,7 +2046,7 @@ function treasure(h){
  if(show==='earned'&&!earned||show==='locked'&&earned)return '';
  const source=i===48?'Недельные квесты|Weekly quests':i===49?'Месячные печати|Monthly seals':skillNames[skill];
  const unit=i>=48?'':T([4,5,7].includes(skill)?' мин| min':[2,3,6].includes(skill)?' дн.| days':' дел| tasks');
- return `<button class="relicCard ${h.talisman===i?'worn':''}" ${earned?'':'disabled'} data-a="talisman" data-id="${i}">${relicIcon(i,earned)}<strong>${space?spaceRelic(i):T(name)}</strong><small>${custom?esc(custom.title)+' · '+T('Квест|Quest'):T(source)+' · '+n+' / '+(target*(Math.floor(n/target)+1))+unit}</small>${bar(custom?target:n%target,target)}${earned?chip(awardText(count),'ok'):''}<small>${h.talisman===i?T('Снять|Remove'):earned?T('Надеть|Equip'):T('Закрыто|Locked')}</small></button>`
+ return `<button class="relicCard ${h.talisman===i?'worn':''}" ${earned?'':'disabled'} data-a="talisman" data-id="${i}">${relicIcon(i,earned)}<strong>${london?T(London.catalog.treasures[i]):space?spaceRelic(i):T(name)}</strong><small>${custom?esc(custom.title)+' · '+T('Квест|Quest'):T(source)+' · '+n+' / '+(target*(Math.floor(n/target)+1))+unit}</small>${bar(custom?target:n%target,target)}${earned?chip(awardText(count),'ok'):''}<small>${h.talisman===i?T('Снять|Remove'):earned?T('Надеть|Equip'):T('Закрыто|Locked')}</small></button>`
  }).join('')||empty('Здесь пока нет предметов|No items yet'))+'</div>');
 }
 function statsPage(h){
@@ -2056,6 +2062,7 @@ function statsPage(h){
   card(title('Равновесие|Balance')+(tired.length?tired.map(x=>row('<strong>'+statName(x.id)+'</strong><small>'+T('Последний рост | Last growth ')+x.last+'</small>',btn('restore',h.personal.some(q=>q.recovery===x.id&&(!q.due||q.due>=today))?'Открыть квест|View quest':'Квест восстановления|Recovery quest',x.id,'small'))).join('')+'<small>'+T('Это не штраф, а подсказка. Квест на две отметки в неделю поможет вернуть интерес.|This is a hint, not a penalty. A quest with two marks per week can bring the habit back.')+'</small>':'<p>'+T('Все характеристики в тонусе.|All attributes are in good shape.')+'</p>'),'statBalance');
 }
 function questPage(){
+ if(london)return londonPage(heroData(),sub||"journey");
  if(space)return spacePage(heroData(),sub||'journey');
  const h=heroData(),hasPic=hasPortrait(),tab=sub||'journey';
  const top=(['character','talents','gear','mounts'].includes(tab)&&!classic?'':seasonHero('quests','Путь эльфийки|Elf journey',T('Уровень |Level ')+h.level+'  ·  '+h.xp+' XP'+(classic?'':'  ·  ✦ '+h.gold+T(' золота| gold')),btn('new','Создать квест|New quest','quest','gold','add')))+
@@ -2462,10 +2469,14 @@ function travelCalendar(trips){
 
 const findMount=j=>Number.isInteger(j)&&mounts.includes(j)?catalog.get('friend:'+j):null;
 function activeMount(h){
- const o=findMount(get('gear')?.mount);
+ const o=findMount(london?get('gear')?.londonRide:get('gear')?.mount);
  return !classic&&o&&owns(h,o.key)?o:null;
 }
 function rideStamp(cat,start){
+ if(london&&cat==='road'){
+  const since=get('gear')?.londonSince,o=activeMount(heroData());
+  return o&&since&&start>=since?{ride:o.j,rideSince:since,londonTrip:true}:{};
+ }
  if(space&&cat==='road'){
   const since=get('gear')?.flightSince;
   if(!since||start<since)return {};
@@ -2477,7 +2488,7 @@ function rideStamp(cat,start){
  return o?{ride:o.j,rideSince:get('gear').mountSince}:{};
 }
 function tagTrip(o,r){
- if(o.cat!=='road'){delete o.flight;delete o.ride;delete o.rideSince;return}
+ if(o.cat!=='road'){delete o.londonTrip;delete o.flight;delete o.ride;delete o.rideSince;return}
  // An old trip stays unmounted even when its notes are edited.
  if(!r.id||r.cat!=='road')Object.assign(o,rideStamp(o.cat,o.start));
 }
@@ -2514,17 +2525,17 @@ function stablePage(h){
    .map(([name,value,goal])=>'<div class="rideGoal"><span>'+name+'</span>'+bar(value,goal)+'<span>'+Math.min(value,goal)+' / '+goal+'</span></div>').join('');
   return `<article class="steedCard ${own?'acquired':'unowned'} ${selected?'saddled':''}">
    <div class="meadow">${jewel(o)}</div><h2>${gearName(o)}</h2>
-   ${own?`<small>${selected?T('В пути с вами|Your travel companion'):(space?h.cargo.includes('ship-'+flightIds.indexOf(o.j)):h.bought.includes(o.key))?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
-   ${btn('ride',space?(selected?'В ангар|Dock':'Выбрать корабль|Select ship'):selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
+   ${own?`<small>${selected?T('В пути с вами|Your travel companion'):(space?h.cargo.includes('ship-'+flightIds.indexOf(o.j)):(london?h.ldOwned:h.bought).includes(o.key))?T('Куплено|Purchased'):T('Заработано|Earned')}</small>
+   ${btn('ride',london?(selected?'Идти пешком|Walk':'Выбрать|Select'):space?(selected?'В ангар|Dock':'Выбрать корабль|Select ship'):selected?'Оставить в конюшне|Return to stable':'Взять в путь|Select mount',o.key,selected?'':'gold')}`:
    `<div class="rideGoals">${requirements}</div>
    <button data-a="buy" data-id="${o.key}" ${!progress.eligible||h.gold<cost?'disabled':''}>${T('Купить|Buy')} · ✦ ${cost}</button>`}
   </article>`;
  }).join('');
- return `<section class="parchment bazaar stable"><div class="line"><h2>${T(space?'Ангар|Hangar':'Эльфийская конюшня|Elven stables')} · ${have}/${list.length}</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
+ return `<section class="parchment bazaar stable"><div class="line"><h2>${T(london?'Транспорт|Transport':space?'Ангар|Hangar':'Эльфийская конюшня|Elven stables')} · ${have}/${list.length}</h2><b>✦ ${h.gold} ${T('золота|gold')}</b></div>
  <div class="trail"><strong>${current?gearName(current):T(space?'Без корабля|No ship':'Пешком|On foot')}</strong>
  <span>${T('В дороге|Travel')} · ${dur(travel.minutes*min)}</span><span>${T('Дней |Days ')+travel.days} · ${T('Недель |Weeks ')+travel.weeks}</span><span>+${travel.xp} XP</span></div>
- <p>${T(space?'День засчитывается от 20 минут в дороге. Наберите дни и недели для покупки. Выполните также норму часов, чтобы получить корабль бесплатно.|Travel for at least 20 minutes in a day. Meet day and week targets to buy a ship or meet all three targets to earn it.':'Каждый день с 20 минутами в «Дороге» засчитывается один раз. В зачёт идёт каждая неделя с таким днём. Дни и недели обязательны даже для покупки. Наберите ещё и нужное число часов, чтобы получить маунта бесплатно.|Each day with at least 20 minutes in Travel counts once. Each week with such a day counts once. Both targets apply to purchases too. Meet the hours target as well to earn the mount for free.')}</p>
- <small>${T(space?'Выберите корабль до поездки. За каждые 30 минут начисляется 2 XP, до 12 XP в день на оба мира.|Select a ship before travel. Earn 2 XP per 30 minutes, up to 12 XP per day across both worlds.':'Выберите маунта до поездки. Каждые 30 минут с ним дают 2 XP, до 12 XP в день. Учитываются завершённые таймеры и ручные записи.|Choose a mount before the trip. Every 30 minutes riding earns 2 XP, up to 12 XP a day. Completed timers and manual entries count.')}</small>
+ <p>${T(london?'День в пути засчитывается за 20 минут. Наберите дни и недели для покупки или выполните все три условия для бесплатного открытия.|Travel for 20 minutes to count a day. Meet the day and week targets to buy, or all three to unlock for free.':space?'День засчитывается от 20 минут в дороге. Наберите дни и недели для покупки. Выполните также норму часов, чтобы получить корабль бесплатно.|Travel for at least 20 minutes in a day. Meet day and week targets to buy a ship or meet all three targets to earn it.':'Каждый день с 20 минутами в «Дороге» засчитывается один раз. В зачёт идёт каждая неделя с таким днём. Дни и недели обязательны даже для покупки. Наберите ещё и нужное число часов, чтобы получить маунта бесплатно.|Each day with at least 20 minutes in Travel counts once. Each week with such a day counts once. Both targets apply to purchases too. Meet the hours target as well to earn the mount for free.')}</p>
+ <small>${T(london?'Выберите транспорт до поездки. Каждые 30 минут дают 2 XP, до 12 XP в день на все миры.|Select transport before travelling. Earn 2 XP per 30 minutes, up to 12 XP daily across all worlds.':space?'Выберите корабль до поездки. За каждые 30 минут начисляется 2 XP, до 12 XP в день на все миры.|Select a ship before travel. Earn 2 XP per 30 minutes, up to 12 XP per day across all worlds.':'Выберите маунта до поездки. Каждые 30 минут с ним дают 2 XP, до 12 XP в день. Учитываются завершённые таймеры и ручные записи.|Choose a mount before the trip. Every 30 minutes riding earns 2 XP, up to 12 XP a day. Completed timers and manual entries count.')}</small>
  <div class="mountGrid">${cards}</div><div class="bagFoot">${btn('sub','Персонаж|Character','character')}${go('time',nav.time)}</div></section>`;
 }
 
@@ -2555,7 +2566,7 @@ for(const [i,[k,[label,gold,silver,stat]]] of Object.entries(armor).entries()){
 tomes.forEach(({relic,level,stat},j)=>register('tome',j,relics[relic],level,relic,stat));
 newSteeds.forEach((name,i)=>register('friend',12+i,name,[85,62,100,72,115,130][i],null,-1));
 const catalog=new Map(inventoryList.map(o=>[o.key,o]));
-const owns=(h,key)=>space?orbitalOwns(h,key):catalog.has(key)&&(h.open.includes(key)||(!isMount(catalog.get(key))&&catalog.get(key).level<=h.level));
+const owns=(h,key)=>london?londonOwns(h,key):space?orbitalOwns(h,key):catalog.has(key)&&(h.open.includes(key)||(!isMount(catalog.get(key))&&catalog.get(key).level<=h.level));
 const itemPrice=key=>{const l=catalog.get(key)?.level;return l>1?l*30:0};
 const rigSlots=Object.keys(gearSlots);
 function loadout(h,saved=flightGear()){
@@ -2627,13 +2638,14 @@ const cropBoxes=[
  [21,118,74,111],[132,117,79,112],[247,116,81,113],[363,116,78,112]
 ];
 function sprite(n,deg=0){
+ if(london)return London.sheet((n+50)%50);
  if(space)return orbitalIcon('tools',26+((n-24)%10+10)%10);
  const [x,y,w,h]=n>=48?[n%4*115+2,Math.floor((n-48)/4)*460/3+1,111,150]:cropBoxes[n]||[n%4*115+1,Math.floor(n%16/4)*115+1,113,113];
  const file=['items','magic','more','pendants'][Math.floor(n/16)];
  return `<i class="piece" aria-hidden="true" style="--aspect:${w/h};background-image:url(assets/${file}.webp);background-size:${46000/w}% ${46000/h}%;background-position:${x*100/(460-w)}% ${y*100/(460-h)}%;filter:hue-rotate(${deg}deg)"></i>`;
 }
-const sceneStyle=o=>space?portStyle(o.j):`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
-const jewel=o=>space?orbitalJewel(o):o.slot==='tome'?`<i class="piece bookCover gem${o.art}" aria-hidden="true"></i>`:o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
+const sceneStyle=o=>london?London.scene(o.j):space?portStyle(o.j):`background-image:url(assets/${places[o.j]}.webp);filter:hue-rotate(${o.shift}deg)`;
+const jewel=o=>london?London.icon(o):space?orbitalJewel(o):o.slot==='tome'?`<i class="piece bookCover gem${o.art}" aria-hidden="true"></i>`:o.slot==='friend'?creatureArt(o):o.slot==='scene'?`<i class="piece place" style="${sceneStyle(o)}"></i>`:sprite(o.art,o.shift);
 const tier=o=>T(['Обычный|Common','Редкий|Rare','Эпический|Epic','Легендарный|Legendary'][o.rank]);
 const effects=o=>o.bonus.map((v,i)=>v?'+'+v+' '+T(statDefs[i][1]):'').filter(Boolean).join(' · ');
 function slotButton(o,worn=false){
@@ -2718,10 +2730,10 @@ function roomScene(h,v){
  return `<div class="parchment stage">
  <div class="gallery"><div class="landscape" style="${sceneStyle(selectedGear(v,'scene'))}"></div>
  <div class="embers">${seq(15).map(i=>`<i style="left:${(i*41+8)%91+4}%;top:${(i*17+10)%80+8}%;animation-delay:-${i*.39}s"></i>`).join('')}</div>
- <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T(space?'Космонавт-исследователь|Space Scientist':'Эльфийка-учёная|Elven Scholar')}</div>
- ${space?spaceDoll(h,v):drawElf(v)}
+ <div class="characterName"><h1>${esc(preferences.name||'Olto')}</h1>${T('Уровень |Level ')}${h.level} · ${T(london?'Частный детектив|Private detective':space?'Космонавт-исследователь|Space Scientist':'Эльфийка-учёная|Elven Scholar')}</div>
+ ${london?londonDoll(h,v,zoom):space?spaceDoll(h,v):drawElf(v)}
  <div class="rack leftRack">${column(0,5)}</div><div class="rack rightRack">${column(5,10)}</div>
- <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip',selectedGear(v,'tome')?(space?'Планшет|Tablet':'Книга|Book'):'Кольцо|Ring','Сапоги|Boots'][i],k)).join('')}</div>
+ <div class="zoomKeys">${zoom?btn('zoomFit','Во весь рост|Full view'):['head','grip','ring','boots'].map((k,i)=>btn('zoomFit',['Портрет|Portrait','В руке|Grip',selectedGear(v,'tome')?(london?'Блокнот|Notebook':space?'Планшет|Tablet':'Книга|Book'):'Кольцо|Ring',london?'Ботинки|Boots':'Сапоги|Boots'][i],k)).join('')}</div>
  </div>
  <div class="bag"><div class="bagHead"><b>${T('Инвентарь|Inventory')} · ${count}</b><span>✦ ${h.gold}${money}</span></div>
  <small>${T('Нажмите на надетую вещь, чтобы снять её. Примерьте несколько вещей и сохраните выбор.|Tap equipped gear to remove it. Try several changes and save them together.')}</small>
@@ -2771,7 +2783,7 @@ function armory(h){
  return `<section class="parchment bazaar"><div class="line"><h2>${T('Лавка снаряжения|Equipment shop')}</h2><b>✦ ${h.gold}</b></div>
  <p>${T('Предмет можно заработать или купить заранее. Уровень героини и уровни характеристик учитываются отдельно.|Earn gear or buy it early. Hero levels and attribute levels are counted separately.')}</p>
  ${tabs(slotNames(),shopSlot,'shopSlot')}
- ${shopSlot==='tome'?'<p>'+T(space?'Планшет в одной руке, инструмент в другой. Находки открывают планшеты бесплатно.|Carry a tablet opposite your tool. Expedition finds also unlock tablets.':'Героиня держит закрытую книгу в руке с кольцом. Оружие остаётся в другой руке. Книги, полученные в сокровищнице, уже доступны бесплатно. Покупка открывает только предмет экипировки.|Your character carries a closed book in her ring hand and keeps her weapon in the other. Books earned in the treasury are already available for free. Buying a book unlocks the equipment only.')+'</p>':''}
+ ${shopSlot==='tome'?'<p>'+T(london?'Блокнот можно получить за чтение или ведение дневника. Во второй руке можно держать лупу, зонт или фотоаппарат.|Earn a notebook by reading or journaling. Carry a magnifier, umbrella or camera in the other hand.':space?'Планшет в одной руке, инструмент в другой. Находки открывают планшеты бесплатно.|Carry a tablet opposite your tool. Expedition finds also unlock tablets.':'Героиня держит закрытую книгу в руке с кольцом. Оружие остаётся в другой руке. Книги, полученные в сокровищнице, уже доступны бесплатно. Покупка открывает только предмет экипировки.|Your character carries a closed book in her ring hand and keeps her weapon in the other. Books earned in the treasury are already available for free. Buying a book unlocks the equipment only.')+'</p>':''}
  <div class="market">${inventoryList.filter(o=>o.slot===shopSlot&&!isMount(o)).map(o=>{
  const own=owns(h,o.key),gate=statGates[o.key],cost=itemPrice(o.key);
  const reward=o.slot==='tome'&&h.collection[o.art];
@@ -2834,6 +2846,88 @@ function journeyExtras(h,tab){
 }
 
 
+// London shares XP, skills and coins. The ledger, outfits, evidence pin and transport are world-specific.
+const londonPrice=k=>itemPrice(k)||London.catalog.looks.find(o=>o.key===k)?.cost||0;
+function londonPurchases(){
+ const ids=get('wallet')?.london;
+ return [...new Set(Array.isArray(ids)?ids:[])].filter(k=>typeof k==='string'&&londonPrice(k)>0);
+}
+function londonOwns(h,k){
+ const o=catalog.get(k);
+ if(!o)return false;
+ if(h.ldOwned.includes(k))return true;
+ if(isMount(o))return rideProgress(h.travel,o.j).earned;
+ const gate=statGates[k];
+ return o.level<=h.level||!!(gate&&h.stats.find(s=>s.id===gate[0])?.level>=gate[1])||
+  (o.slot==='tome'&&!!h.collection[o.art]?.earned);
+}
+function londonPay(h,k){
+ return change({...get('wallet'),kind:'wallet',id:'wallet',london:[...h.ldOwned,k]});
+}
+function londonLookAction(k){
+ const o=London.catalog.looks.find(v=>v.key===k);
+ if(!london||!o)return;
+ const h=heroData();
+ if(!o.cost||h.ldOwned.includes(k))return wear({londonLook:o.i});
+ if(h.level>=o.level&&h.gold>=o.cost&&confirm(T('Купить за |Buy for ')+o.cost+T(' золота? | gold? ')+T(o.name)))return londonPay(h,k);
+}
+function londonLook(h){
+ const i=get('gear')?.londonLook;
+ return Number.isInteger(i)&&h.ldOwned.includes('look-'+i)?i:0;
+}
+function londonDoll(h,v,z=''){
+ const companion=selectedGear(v,'friend');
+ return '<div class="doll detective zoom-'+z+'">'+London.doll(londonLook(h),v)+
+  (isPet(companion)&&!z?'<div class="ldPet" title="'+esc(gearName(companion))+'">'+London.icon(companion)+'</div>':'')+'</div>';
+}
+function detective(h,mini=false){
+ const v=loadout(h),ride=activeMount(h);
+ const photo='<div class="orbPortrait" style="'+London.scene(v.scene)+'">'+londonDoll(h,v)+'</div>';
+ if(mini)return card('<div class="media">'+photo+'<div class="grow">'+title(London.catalog.title)+levelProgress(h,true)+go('quests',nav.quests,'small')+'</div></div>','astroMini');
+ return card(photo+title(London.catalog.looks[londonLook(h)].name,chip(T('Ур. |Lv ')+h.level))+levelProgress(h)+
+ (v.friend>=0?row(T('Спутник|Companion'),gearName(selectedGear(v,'friend'))):'')+
+ (ride?row(T('Транспорт|Transport'),gearName(ride)):'')+
+ (h.talisman>=0?row(relicIcon(h.talisman),T(London.catalog.treasures[h.talisman])):'')+
+ btn('sub','Персонаж|Character','character','small'),'profile');
+}
+function londonLooks(h){
+ return card(title('Гардероб|Wardrobe',chip((1+h.ldOwned.filter(k=>k.startsWith('look-')).length)+' / 30'))+
+ '<p>'+T('Верхняя одежда и аксессуары остаются в вашем комплекте при смене образа.|Changing your look keeps your chosen outerwear and accessories.')+'</p><div class="ldLooks">'+
+ London.catalog.looks.map(o=>{
+  const own=!o.cost||h.ldOwned.includes(o.key),active=londonLook(h)===o.i;
+  const control=active?chip(T('Надето|Equipped'),'ok'):own?btn('londonLook','Надеть|Wear',o.key):h.level<o.level?chip(T('С уровня |From level ')+o.level):h.gold<o.cost?chip(T('Не хватает ✦ |Short ✦ ')+(o.cost-h.gold)):btn('londonLook',T('Купить|Buy')+' · ✦ '+o.cost,o.key);
+  return '<article class="'+(own?'acquired':'unowned')+'"><div class="ldSample">'+London.doll(o.i,{})+'</div><strong>'+T(o.name)+'</strong>'+control+'</article>';
+ }).join('')+'</div>');
+}
+const leads=[
+ ['Бейкер-стрит|Baker Street','В почтовом ящике лежит билет на вчерашний поезд. На обороте нарисована ласточка.|Yesterday’s train ticket is in the letterbox. Someone drew a swallow on the back.'],
+ ['Паддингтон|Paddington','В камере хранения под знаком ласточки остался только мокрый зонт.|Only a wet umbrella remains in the locker marked with a swallow.'],
+ ['Гайд-парк|Hyde Park','На ручке зонта выгравирован номер лодки. Лодочник помнит пассажира с футляром.|A boat number is engraved on the handle. The boatman remembers a passenger with a case.'],
+ ['Мейфэр|Mayfair','В мастерской скрипичных дел находят футляр. Под бархатом спрятана театральная программа.|A violin maker has the case. A theatre programme lies beneath its velvet lining.'],
+ ['Сохо|Soho','В программе обведены три ноты. Пианист узнаёт позывные старой радиостанции.|Three notes are circled. A pianist recognises a radio station’s call sign.'],
+ ['Стрэнд|Strand','В записи слышен бой часов. Один удар повторяется с той же помехой.|A clock chimes on the recording. One chime repeats with exactly the same crackle.'],
+ ['Вестминстер|Westminster','Запись смонтирована. Недостающие секунды меняют время встречи свидетелей.|The recording was spliced. The missing seconds change the time the witnesses met.'],
+ ['Уотерлоо|Waterloo','Камера на вокзале показывает обоих свидетелей. Они меняются одинаковыми футлярами.|Station footage shows the two witnesses exchanging identical cases.'],
+ ['Саутуарк|Southwark','Второй футляр хранится у реставратора. В нём лежит карта речных причалов.|A restorer has the second case. It holds a map of river piers.'],
+ ['Тауэрский мост|Tower Bridge','Линии на карте сходятся у старой типографии. На каждой странице её каталога стоит ласточка.|The lines meet at a print shop. A swallow marks every page of its catalogue.'],
+ ['Гринвич|Greenwich','В типографии нашли клише для поддельных билетов. Один билет ещё не предъявлен.|The print shop holds plates for forged tickets. One ticket is still unused.'],
+ ['Кингс-Кросс|King’s Cross','Кассир опознаёт покупателя. В его футляре обнаружены оригиналы билетов и вырезанная лента. Дело закрыто.|The clerk identifies the buyer. His case contains the original tickets and the missing tape. Case closed.']
+];
+function londonRoute(h){
+ const n=Math.min(leads.length-1,Math.floor((h.level-1)/5));
+ return card(title('Дело о ласточке|The Swallow Case',chip((n+1)+' / 12'))+'<ol class="leads">'+leads.map(([name,clue],i)=>
+ '<li class="'+(n===i?'current':n>i?'solved':'')+'">'+(i<=n?'<details '+(n===i?'open':'')+'><summary>'+T(name)+'</summary><p>'+T(clue)+'</p></details>':'<small>'+T(name)+' · '+T('Ур. |Lv ')+(1+5*i)+'</small>')+'</li>').join('')+'</ol>');
+}
+function londonPage(h,tab){
+ const labels={journey:'Путь|Journey',character:'Персонаж|Character',mounts:'Транспорт|Transport',skills:'Навыки и печати|Skills and seals',stats:'Характеристики|Attributes',talents:'Таланты|Talents',relics:'Улики|Evidence',looks:'Образы|Looks',gear:'Снаряжение|Equipment'};
+ const hero=tab==='character'?'':'<section class="chapter"><div class="chapterCopy"><small>DAYLINE &nbsp; / &nbsp; '+T('ЛОНДОН|LONDON')+'</small><h1>'+T(tab==='journey'?London.catalog.title:labels[tab])+'</h1><p>'+T('Уровень |Level ')+h.level+' · '+h.xp+' XP · ✦ '+h.gold+'</p></div><div class="actions">'+btn('new','Новое дело|New case','quest','gold','add')+'</div></section>';
+ const top=hero+tabs(labels,tab,'sub');
+ const panels={skills:()=>journeyExtras(h,tab),stats:statsPage,talents:talentPage,relics:treasure,character:characterPage,gear:armory,mounts:stablePage,looks:londonLooks};
+ if(Object.hasOwn(panels,tab))return top+panels[tab](h);
+ const badges=card(title('Повторяемые достижения|Recurring milestones')+h.quests.map(([mark,s,v,n])=>row('<strong>'+T(s)+'</strong>'+bar(v%n,n)+'<small>'+v+' / '+(Math.floor(v/n)+1)*n+' · +25 XP</small>',chip(awardText(rewardCount(v,n,true))))).join(''));
+ return top+pair(detective(h),'<div class="questColumn">'+customQuests(h)+londonRoute(h)+badges+streakCard(h)+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача приносит 10 XP, подзадача 5 XP, книга 30 XP. Для уровня нужны опыт и семь дней активности. За каждые три повышения вы получаете очко таланта. Общий запас золота равен половине опыта за вычетом покупок во всех мирах.|Earn 10 XP per task, 5 per subtask and 30 per book. Each level requires XP and seven active days. Three levels grant one talent point. Gold equals half your XP minus purchases in all worlds.')+'</p></details>');
+}
+
 // Space shares activity and XP. Cosmetics and flight selection have their own keys.
 const suitNames=['Исследовательница|Explorer','Пилот|Pilot','Марсианский десант|Mars lander','Капитан|Captain','Лунная экспедиция|Lunar expedition','Туманность|Nebula','Адмирал|Admiral','Техник|Technician','Спасатель|Rescuer','Навигатор|Navigator','Биолог|Biologist','Орбитальный пилот|Orbital pilot','Полярник|Polar explorer','Инженер|Engineer','Дипломат|Diplomat',
  'Кадет|Cadet','Радист|Radio officer','Геолог|Geologist','Командир|Commander','Лунный патруль|Lunar patrol','Аврора|Aurora','Маршал|Marshal','Разведчица|Scout','Медик|Medic','Штурман|Flight officer','Арктика|Arctic','Рейнджер|Ranger','Селена|Selene','Механик|Mechanic','Императрица|Empress'];
@@ -2887,14 +2981,16 @@ const orbitalNames={
 };
 const orbitalSets=['Полярная звезда|Polaris','Орион|Orion','Андромеда|Andromeda','Антарес|Antares'];
 function gearName(o){
+ if(london)return T(London.catalog.names[o.key]);
  if(!space)return T(o.name);
  if(isMount(o))return T(ships[flightIds.indexOf(o.j)]);
  if(isPet(o))return T(bots[pets.indexOf(o.j)]);
  return orbitalNames[o.slot]?T(orbitalNames[o.slot][o.j]):T(spaceSlots[o.slot])+' · '+T(orbitalSets[o.j]);
 }
-const slotNames=()=>space?spaceSlots:gearSlots;
+const slotNames=()=>london?London.catalog.slots:space?spaceSlots:gearSlots;
 function flightGear(){
  const g=get('gear')||{};
+ if(london)return g.london||{};
  if(!space)return g;
  return {friend:pets[g.space_bot??0]??-1,...g.orbital};
 }
@@ -2912,6 +3008,7 @@ function orbitalOwns(h,key){
   (o.slot==='tome'&&!!h.collection[o.art]?.earned);
 }
 function fitWear(values){
+ if(london)return wear({london:{...flightGear(),...values}});
  if(!space)return wear(values);
  const orbital={...flightGear(),...values};
  return wear({orbital,space_bot:pets.indexOf(orbital.friend)});
@@ -3121,7 +3218,7 @@ function spacePage(h,tab){
 
 
  const badges=card(title('Миссии экспедиции|Expedition missions')+h.quests.map(([mark,s,v,n])=>row('<strong>'+T(s)+'</strong>'+bar(v%n,n)+'<small>'+v+' / '+(Math.floor(v/n)+1)*n+' · +25 XP</small>',chip(awardText(rewardCount(v,n,true))))).join(''));
- return top+pair(astronaut(h),'<div class="questColumn">'+routeMap(h)+customQuests(h)+badges+streakCard(h)+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача приносит 10 XP, подзадача 5 XP, книга 30 XP. Для повышения уровня нужны опыт и семь дней активности. За каждые три повышения даётся очко таланта. Общий запас золота равен половине опыта за вычетом покупок в обоих мирах.|Earn 10 XP per task, 5 per subtask and 30 per book. Each level requires XP and seven active days. Three levels grant one talent point. Gold equals half your XP minus purchases in both worlds.')+'</p></details>');
+ return top+pair(astronaut(h),'<div class="questColumn">'+routeMap(h)+customQuests(h)+badges+streakCard(h)+'</div>','questLayout')+card('<details><summary>'+T('Как начисляется опыт|How XP works')+'</summary><p>'+T('Задача приносит 10 XP, подзадача 5 XP, книга 30 XP. Для повышения уровня нужны опыт и семь дней активности. За каждые три повышения даётся очко таланта. Общий запас золота равен половине опыта за вычетом покупок во всех мирах.|Earn 10 XP per task, 5 per subtask and 30 per book. Each level requires XP and seven active days. Three levels grant one talent point. Gold equals half your XP minus purchases in all worlds.')+'</p></details>');
 }
 function flightLabel(timer){
  if(timer)return findMount(timer.ride);
@@ -3189,13 +3286,15 @@ function action(a,k,el){
  case 'previewHair':if(!classic&&['dark','silver'].includes(k))previewHair=k;break;
  case 'buyStyle':case 'wearStyle':styleAction(a,k);return;
  case 'world':
-  resetFit();previewHair="";space=!space;
-  if(space&&classic){classic=false;prefsStore.setItem('dl.quests','full')}
-  prefsStore.setItem('dl.world',space?'space':'fantasy');
+  resetFit();previewHair="";shopSlot='head';
+  {const next=Object.hasOwn(worlds,k)?k:(space?'fantasy':'space');space=next==='space';london=next==='london'}
+  if((space||london)&&classic){classic=false;prefsStore.setItem('dl.quests','full')}
+  prefsStore.setItem('dl.world',worldId());
   if(page==='quests'){sub='';filter=''}
   break;
+ case 'londonLook':return londonLookAction(k);
  case 'purchaseSpace':case 'wearSpace':return spaceAction(a,k);
- case 'classic':space=false;prefsStore.setItem('dl.world','fantasy');previewHair='';classic=!classic;prefsStore.setItem('dl.quests',classic?'classic':'full');sub='';break;
+ case 'classic':london=false;space=false;prefsStore.setItem('dl.world','fantasy');previewHair='';classic=!classic;prefsStore.setItem('dl.quests',classic?'classic':'full');sub='';break;
  case 'restore':{
   const x=statDefs.find(d=>d[0]===k);if(!x)return;
   if(all('quest').some(q=>q.recovery===k&&(!q.due||q.due>=today))){sub='journey';break}
@@ -3228,6 +3327,7 @@ function action(a,k,el){
   if(space&&isMount(o))return spaceAction('wearSpace','ship-'+flightIds.indexOf(o.j));
   if(classic||!isMount(o)||!owns(h,k))return;
   const off=activeMount(h)===o;
+  if(london)return wear({londonRide:off?-1:o.j,londonSince:off?0:Date.now()});
   return wear({mount:off?-1:o.j,mountSince:off?0:Date.now()})}
  case 'buy':{
   const h=heroData(),cost=itemPrice(k);
@@ -3237,10 +3337,11 @@ function action(a,k,el){
   if(isMount(offer)&&!rideProgress(h.travel,offer.j).eligible)return toast('Сначала наберите нужное число дней и недель в дороге.|Meet the travel day and week targets first.');
   if(h.gold<cost){toast('Не хватает золота|Not enough gold');return}
   if(!confirm(T('Купить за |Buy for ')+cost+T(' золота? | gold? ')+gearName(offer)))return;
+  if(london)return londonPay(h,k);
   if(space)return change({...get('wallet'),id:'wallet',kind:'wallet',orbital:[...h.orbital,k]});
   change({...get('wallet'),id:'wallet',kind:'wallet',bought:[...h.bought,k]});
   toast(T('Куплено за |Bought for ')+cost+T(' золота| gold'));return}
- case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',[space?'spacePin':'talisman']:h.talisman===+k?-1:+k});return}
+ case 'talisman':{const h=heroData();if(h.collection[+k]?.earned)change({...get('gear'),kind:'gear',id:'gear',[london?'londonPin':space?'spacePin':'talisman']:h.talisman===+k?-1:+k});return}
  case 'equip':if(classic&&heroData().level>=unlockAt[+k])change({...get('gear'),kind:'gear',id:'gear',look15:+k,lookTier:Math.min(14,Math.floor((heroData().level-1)/5))});return;
  case 'artifact':{
   const j=+el.dataset.index,key=k+':'+j,o=catalog.get(key),h=heroData();
@@ -3386,6 +3487,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const x=e.target;
+ if(x.name==='gameWorld')return action('world',x.value);
  if(x.dataset.record){if(x.checked)portfolioSelection.add(x.dataset.record);else portfolioSelection.delete(x.dataset.record);render();return}
  if(x.name==='filmGenre'||x.name==='filmOrder'){action(x.name,x.value);return}
  if(x.name==='portfolioYear'){portfolioYear=x.value;render();return}
@@ -3443,7 +3545,18 @@ function receive(data,state,ids=[]){
  if(first){
   const key=location.hash.slice(1);
   const folder=key.match(/^journal-folder=([\w-]{5,200})$/);
-  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';const viewKey=new URLSearchParams(location.search).get('view');sub=page==='quests'&&!classic&&['character','talents','mounts','gear'].includes(viewKey)?viewKey:'';cal=date();render();
+  page=folder?'journal':Object.hasOwn(nav,key)?key:'today';
+  const params=new URLSearchParams(location.search),viewKey=params.get('view');
+  // A direct case link opens the requested world without replacing the device's default.
+  if(page==='quests'&&params.get('world')==='london'){
+   london=true;space=classic=false;
+   if(window.history?.replaceState){
+    params.delete('world');params.delete('view');
+    window.history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);
+   }
+  }
+  sub=page==='quests'&&!classic&&['character','talents','mounts','gear'].includes(viewKey)?viewKey:'';
+  cal=date();render();
   if(folder){
    location.hash='journal';
    openForm({id:'drivePrefs',kind:'drivePrefs',...get('drivePrefs'),folder:'https://drive.google.com/drive/folders/'+folder[1]});
