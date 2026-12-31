@@ -1,4 +1,67 @@
 'use strict';
+const Atelier=(()=>{
+ const slots={head:'Венец',shoulders:'Наплечники',chest:'Доспех',arms:'Наручи',boots:'Сапоги',charm:'Амулет',cape:'Плащ',belt:'Пояс',ring:'Кольцо',weapon:'Оружие',pet:'Питомец',scene:'Место',tome:'Книга',look:'Образ',ride:'Скакун'};
+ const stats=['Выносливость','Сила','Гибкость','Ловкость','Воля'],schools=['Движение','Равновесие','Постоянство'];
+ const talents=['Лёгкий шаг','Крылья ветра','Стремительность','Каменная опора','Стальной щит','Мастерство','Ловкость','Ритм','Час пути','Тишина','Дыхание','Источник','Точность','Гармония','Плавность','Живой огонь','Сияние','Рассвет','Хроника','Верность пути','Мудрость','Порядок','Верный выбор','Печать воли','Наблюдение','Открытие','Хранительница'].map((name,i)=>({name,cell:[24,9,23,2,25,14,16,19,29,26,27,11,0,13,28,1,7,5,17,15,8,21,4,22,6,12,10][i],stat:[0,1,3,2,2,3,4,4,0][Math.floor(i/3)]}));
+ const goods=[],by=new Map(),add=(slot,j,name,level,art,stat=-1,hue=0,task=null)=>{
+  const o={key:slot+'-'+j,slot,j,name,level,art,stat,hue,task,bonus:stat<0?0:1+Math.floor(level/10),price:level*30};
+  goods.push(o);by.set(o.key,o)
+ };
+ const feats={s:'дней с целью по шагам',p:'дней с целью по планке',t:'дней растяжки',a:'дней с прессом',all:'полных комплексов',run:'дней движения подряд',days:'активных дней',weeks:'недельных целей'};
+ const sets=['Изумрудный лес','Лунный свет','Аметист','Пламя'];
+ for(const [i,[slot,a,b,level,stat,k,n]] of [['head',0,9,4,4,'run',7],['shoulders',1,10,6,1,'p',12],['chest',5,14,7,1,'all',7],['arms',2,11,5,3,'a',7],['boots',6,15,3,0,'s',5],['cape',4,13,8,2,'t',14],['belt',3,12,4,3,'p',5],['ring',7,7,9,4,'weeks',4]].entries())
+  sets.forEach((s,j)=>add(slot,j,slots[slot]+' · '+s,[level,6+2*i,24+3*i,50+3*i][j],j===1||j===2?b:a,(stat+(j===2?2:0))%5,(slot==='ring'?[0,120,190,-72]:[0,0,55,-38])[j],[k,n*[1,3,9,18][j]]));
+ const levels=[2,3,4,6,9,12,16,21,27,35,46,60];
+ ['Перо','Кинжал','Лук','Меч','Посох света','Клинок сумерек','Копьё зари','Серп луны','Арбалет','Молот рун','Звёздный жезл','Клинок дракона','Посох леса','Лунный посох'].forEach((n,j)=>add('weapon',j,n,levels[j]||[7,24][j-12],[40,41,23,42,22,42,43,44,45,46,21,47,20,21][j],1,j===5?95:0,j<4?['a',[3,8,15,22][j]]:null));
+ ['Луна','Звезда','Кристалл','Ключ','Комета','Корона','Золотой лист','Кольцо прилива','Лотос','Око небес','Янтарное солнце','Вечное пламя'].forEach((n,j)=>add('charm',j,n,levels[j]+1,j+48,2,0,['t',[3,7,14,21,30,45,60,90,120,160,230,365][j]]));
+ ['Звёздный сад','Лесная тропа','Долина','Архив','Рассвет','Лунная библиотека','Север','Сумерки','Золото','Водопад','Поляна','Аврора','Вечный рассвет'].forEach((n,j)=>add('scene',j,n,[1,2,3,4,5,7,10,14,20,28,39,55,72][j],['stars','glade','vale','study','glade','gallery','stars','vale','study','vale','glade','stars','gallery'][j],-1,[0,0,0,0,302,0,60,50,30,330,170,295,325][j],j===1?['days',3]:null));
+ ['Совёнок','Лисёнок','Воронёнок','Рысёнок','Орлёнок','Феникс'].forEach((n,j)=>add('pet',j,n,[4,9,18,28,45,65][j],'pets',4,0,['run',[7,14,30,60,90,180][j]]));
+ ['Книга троп','Летопись звёзд'].forEach((n,j)=>add('tome',j,n,[12,18][j],28+j,4));
+ ['Волк','Олень','Снежный барс','Единорог','Бурый страж','Пантера','Грифон','Пегас','Цилинь','Дракон','Виверна','Жар-птица'].forEach((n,j)=>{
+  add('ride',j,n,0,j<12?'mounts':'',-1);
+  Object.assign(goods.at(-1),{idx:[1,3,7,2,9,4,6,5,8,0,10,11][j],days:[8,18,28,42,60,80,100,125,155,185,215,250][j],weeks:[3,6,10,14,19,25,32,40,49,58,68,80][j]})
+ });
+ ['Роса','Вереск','Ирис','Янтарь','Опал','Мята','Рубин','Лазурь','Сирень','Яшма','Шалфей','Агат','Жемчуг','Гранат','Затмение'].forEach((name,i)=>{
+  for(let j=0;j<2;j++)add('look',2*i+j,name+(j?' · ночь':' · день'),1+5*i,j?14:5,-1,[0,285,70,315,120,25,205,50,90,165,350,240,15,190,255][i])
+ });
+ const points=g=>Math.min(81,Math.floor((g.level-1)/3));
+ const best=g=>Math.max(0,...g.awards.map((a,i)=>a?[3,7,14,30,60,100][i]:0),g.bestMovement||0);
+ function task(o,g){
+  if(o.slot==='ride')return [[g.walkDays,o.days,'дней с целью по шагам'],[g.walkWeeks,o.weeks,'разных недель с выполненной целью']];
+  if(!o.task)return [];
+  const [k,n]=o.task;
+  return [[k==='run'?best(g):k==='days'?g.days:k==='weeks'?g.wins:g.stats[k].count,n,feats[k]]]
+ }
+ const earned=(o,g)=>o.slot==='ride'?task(o,g).every(([v,n])=>v>=n):o.slot==='look'?false:g.level>=o.level||task(o,g).some(([v,n])=>v>=n);
+ const owned=(o,g,d)=>earned(o,g)||d.bought.includes(o.key);
+ function read(raw,g){
+  let r;try{r=JSON.parse(raw)}catch{}
+  const d={bought:[...new Set(Array.isArray(r?.bought)?r.bought:[])].filter(k=>by.get(k)?.price>0&&k!=='scene-0'),kit:{},ranks:talents.map(()=>0)};
+  for(const [slot,key] of Object.entries(r?.kit||{})){
+   const o=by.get(key);if(o&&o.slot===slot&&owned(o,g,d))d.kit[slot]=key
+  }
+  if(d.kit.tome)delete d.kit.weapon;
+  for(let i=0;i<talents.length;i++)if(Number.isInteger(r?.ranks?.[i])&&canLearn(d,g,i))d.ranks[i]=Math.max(0,Math.min(r.ranks[i],3,free(d,g)));
+  return d
+ }
+ const free=(d,g)=>points(g)-d.ranks.reduce((a,b)=>a+b,0);
+ const canLearn=(d,g,i)=>!!talents[i]&&free(d,g)>0&&d.ranks[i]<3&&(i%3===0||d.ranks[i-1]>0);
+ const spent=d=>d.bought.reduce((s,k)=>s+by.get(k).price,0);
+ const balance=(d,g)=>Math.max(0,Math.floor(g.xp/2)-spent(d));
+ const canBuy=(o,g,d)=>o.price>0&&!owned(o,g,d)&&balance(d,g)>=o.price&&(o.slot!=='look'||g.level>=o.level);
+ function toggle(o,d,g){
+  if(!owned(o,g,d))return false;
+  if(d.kit[o.slot]===o.key)delete d.kit[o.slot];
+  else{if(o.slot==='tome')delete d.kit.weapon;if(o.slot==='weapon')delete d.kit.tome;d.kit[o.slot]=o.key}
+  return true
+ }
+ function buy(o,d,g){if(!canBuy(o,g,d))return false;d.bought.push(o.key);return toggle(o,d,g)}
+ const threshold=n=>n*400+5*n*(n-1);
+ return {goods,by,slots,stats,schools,talents,points,task,earned,owned,read,free,canLearn,spent,balance,canBuy,toggle,buy,threshold}
+})();
+if(typeof module!=='undefined')module.exports=Atelier;
+
+'use strict';
 (()=>{
 const M=Trail,$=s=>document.querySelector(s),root=$('#app'),modal=$('#modal');
 const names={o:'Олеся',r:'Роза'},labels={w:'Вес',s:'Шаги',p:'Планка',t:'Растяжка',a:'Пресс',log:'Дневник',all:'Полный комплекс'},units={w:'кг',s:'шагов',p:'с',t:'мин',a:'раз'};
@@ -19,7 +82,7 @@ const input=(k,t,v,attributes='')=>'<label>'+t+'<input name="'+k+'" value="'+esc
 const pick=(k,t,items,val)=>'<label>'+t+'<select name="'+k+'">'+Object.entries(items).map(([v,n])=>'<option value="'+v+'" '+(String(val)===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label>';
 let state=M.empty(),art={},me=null,at=now(),page=0,focus='o',metric='w',period=30,mode='raw',shiftView=null,loading=false,stamp=0,plan=null,errorTimer,edit,renderSeq=0;
 const demo=false;
-try{document.documentElement.classList.toggle('dark',localStorage.getItem('trailTheme')==='dark')}catch{}
+try{document.documentElement.classList.toggle('dark',localStorage.getItem('trailTheme')!=='light')}catch{}
 function info(s){clearTimeout(errorTimer);$('#msg').textContent=s;errorTimer=setTimeout(()=>$('#msg').textContent='',6000)}
 function err(e){
  const msg=({'auth/invalid-credential':'Проверьте адрес и пароль.','auth/invalid-login-credentials':'Проверьте адрес и пароль.','auth/email-already-in-use':'Этот адрес уже зарегистрирован. Выберите вход или восстановите пароль.','auth/weak-password':'Пароль должен содержать не менее шести символов.','permission-denied':'Нет доступа к дневнику. Проверьте адрес и подтвердите почту.','auth/too-many-requests':'Слишком много попыток. Попробуйте позже.','auth/network-request-failed':'Нет связи с Firebase.','unavailable':'Сеть недоступна. Повторите позже.'})[e.code]||(/^[А-ЯЁ]/.test(e.message)?e.message:'Не удалось завершить действие. Проверьте соединение и повторите.');
@@ -29,7 +92,7 @@ function download(name,data,type='application/json'){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([data],{type}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function login(view='entry'){
- me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
+ resetCloset();me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
  const verify=view==='verify',reg=view==='new';
  root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<div>'+kick('Дневник активности')+'<h1>Две тропы</h1><p>Наш путь к лучшей версии себя</p></div></div><div class="stack"><h2>'+(verify?'Подтвердите почту':reg?'Первый вход Розы':'Войти в дневник')+'</h2>'+
  (verify?'<p>Перейдите по ссылке из письма и войдите повторно. До подтверждения статистика закрыта.</p>'+btn('out','Вернуться ко входу','primary')+btn('resend','Запросить письмо ещё раз'):
@@ -39,7 +102,7 @@ function login(view='entry'){
 }
 function boot(id,ready){
  if(!id||id==='verify')return login(id);
- modal.close();modal.innerHTML="";edit=null;imageCache.clear();shiftView=null;me=focus=id;at=now();page=0;state=M.empty();art={};plan=null;
+ resetCloset();modal.close();modal.innerHTML="";edit=null;imageCache.clear();shiftView=null;me=focus=id;at=now();page=0;state=M.empty();art={};plan=null;
  if(!ready){
   root.innerHTML='<main class="fit stack">'+card('Подключение дневника',id==='o'?'<p>Выберите закрытый пакет с архивом и образами. Сначала покажем сверку.</p><input aria-label="Архив и образы" type="file" id="pack" accept=".json"><div id="report"></div>':'<p>Олеся ещё не завершила перенос истории.</p>')+'<p id="notice" class="warn"></p>'+btn('out','Выйти')+'</main>';return
  }
@@ -48,23 +111,111 @@ function boot(id,ready){
 }
 function avatar(id){return '<span class="avatar '+id+'" style="background-image:url('+ (art.faces||'') +')"></span>'}
 const imageCache=new Map();
+const A=Atelier,asset=n=>'../assets/'+n+'.webp';
+const cropBoxes=[
+ [3,30,110,58],[121,5,106,106],[261,2,54,109],[347,26,109,76],
+ [1,117,112,109],[136,116,72,111],[250,117,68,109],[351,128,100,84],
+ [11,234,96,109],[117,254,112,61],[234,234,108,106],[374,231,57,110],
+ [3,375,111,69],[116,346,114,110],[253,345,71,110],[369,346,64,110],
+ [12,7,103,106],[128,6,86,106],[242,3,95,111],[346,1,113,113],
+ [21,118,74,111],[132,117,79,112],[247,116,81,113],[363,116,78,112]
+];
+
+function spriteBox(o){
+ const n=o.art;
+ if(typeof n==='number'){
+  const [x,y,w,h]=n>=48?[n%4*115+2,Math.floor((n-48)/4)*460/3+1,111,150]:cropBoxes[n]||[n%4*115+1,Math.floor(n%16/4)*115+1,113,113];
+  return [['items','magic','more','pendants'][Math.floor(n/16)],x/460,y/460,w/460,h/460]
+ }
+ if(o.slot==='pet'||o.slot==='ride'){
+  const i=o.idx??o.j,pet=o.slot==='pet',cut=(pet?472:i>5?493:489)/1024;
+  return [pet?'pets':i>5?'mounts2':'mounts',i%3/3,i%6>2?cut:0,1/3,i%6>2?1-cut:cut]
+ }
+ return [n,0,0,1,1]
+}
+function jewel(o){
+ const [n,x,y,w,h]=spriteBox(o),ratio=o.slot==='scene'||o.slot==='pet'||o.slot==='ride'?1:w/h;
+ return '<i class="artPiece" aria-hidden="true" style="width:'+Math.min(100,ratio*100)+'%;height:'+Math.min(100,100/ratio)+'%;background-image:url('+asset(n)+');background-size:'+(w===1?'cover':100/w+'% '+100/h+'%')+';background-position:'+(w===1?'center':100*x/(1-w)+'% '+100*y/(1-h)+'%')+';filter:hue-rotate('+o.hue+'deg)"></i>'
+}
+const contours={
+ o:'M333 108 C369 92 428 135 427 218 L421 293 444 306 Q493 313 500 338 L515 399 510 401 Q509 476 521 533 L527 663 Q537 665 529 720 L529 764 Q522 801 480 809 Q479 836 460 925 L464 1000 Q471 1030 449 1188 L453 1221 Q458 1260 498 1289 Q511 1299 505 1314 L449 1320 394 1300 400 1192 Q398 1120 389 1095 Q381 1078 392 993 Q380 960 380 896 L364 731 Q350 769 289 958 Q266 1008 252 1060 L208 1199 Q203 1268 222 1325 L223 1336 Q191 1351 155 1337 Q150 1267 164 1198 Q174 1030 199 984 Q232 937 222 737 Q222 700 254 603 Q211 598 189 569 Q171 564 102 473 Q97 466 111 446 Q155 391 178 379 L210 341 Q237 315 264 304 Q285 281 277 211 Q272 132 333 108Z M240 397 Q253 407 256 425 Q266 508 290 511 L282 546 250 565 215 541 194 522 158 463Z M461 466 L456 515 Q457 553 495 671 L494 702 Q499 663 470 551Z',
+ r:'M725 64 Q802 49 819 188 L835 264 Q880 270 888 297 L900 360 897 365 Q894 452 905 484 Q914 562 909 627 L912 683 Q915 730 899 762 L877 781 Q851 926 877 967 Q903 1027 919 1200 Q938 1284 981 1312 L988 1336 Q931 1356 909 1334 L877 1322 877 1209 Q858 1133 832 1092 Q815 1052 810 989 Q778 908 776 850 L750 708 Q734 809 747 890 Q750 907 742 956 Q756 1008 753 1051 L751 1177 758 1177 766 1247 762 1312 Q723 1321 698 1312 Q696 1297 709 1274 L718 1242 Q709 1180 707 1180 L674 1042 Q664 999 677 941 Q647 803 630 754 L631 770 616 752 631 791 Q595 784 591 765 L581 741 584 696 Q576 682 585 631 Q585 533 602 475 L609 365 604 361 612 311 Q616 278 661 275 Q635 232 664 124 Q675 75 725 64Z M655 367 L661 435 650 506 622 601 619 644 Q630 596 667 507 L669 455Z M846 365 L832 479 Q834 494 860 558 L875 639 Q878 592 854 510Z'
+};
+const hair={o:'M272 108H428L419 303 340 299 Q340 346 329 397 Q317 481 334 509 Q247 534 259 328Z',r:'M631 42H849L837 253 Q831 309 752 322 L790 283 711 273 722 318 Q640 310 631 242Z'};
+function loadSprite(src){
+ if(!imageCache.has(src))imageCache.set(src,new Promise((ok,no)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=()=>{imageCache.delete(src);no(Error('Не открылась иллюстрация'))};a.src=src}));
+ return imageCache.get(src)
+}
 async function paint(el,over){
  const version=++renderSeq;
  if(!el||!art.duo)return;
- const pictures=await Promise.all(['duo','goal','gain'].map(k=>{
-  const src=art[k]||art.duo;if(!imageCache.has(src))imageCache.set(src,new Promise((ok,no)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=no;a.src=src}));return imageCache.get(src)
- }));
+ const id=el.dataset.hero,left=id==='o',d=kitView(id),gear=Object.fromEntries(Object.entries(d.kit).map(([s,k])=>[s,A.by.get(k)]));
+ const look=gear.look;
+ const base=await loadSprite(art.duo),images={};
+ await Promise.all([...new Set(Object.values(gear).filter(o=>typeof o.art==='number').map(o=>spriteBox(o)[0]))].map(async n=>images[n]=await loadSprite(asset(n))));
  if(version!==renderSeq||!el.isConnected)return;
- const ctx=el.getContext('2d');ctx.drawImage(pictures[0],0,0,1122,1402);
- for(const id of M.people){
-  const n=over!=null&&id===focus?over:M.form(state[id],at).amount;
-  if(!n)continue;
-  const x=id==='o'?0:562;
-  ctx.save();ctx.beginPath();ctx.rect(x,349,560,780);ctx.clip();ctx.globalAlpha=Math.abs(n);
-  ctx.drawImage(pictures[n<0?1:2],0,0,1122,1402);ctx.restore()
+ const tmp=document.createElement('canvas');tmp.width=1500;tmp.height=1402;
+ const c=tmp.getContext('2d');c.translate(180,0);
+ const outline=new Path2D(contours[id]);
+ function figure(p,filter='none'){
+  c.save();c.clip(outline,'evenodd');if(boots){c.beginPath();c.rect(0,0,1122,1130);c.clip()}if(p)c.clip(new Path2D(p));c.filter=filter;c.drawImage(base,0,0,1122,1402);c.restore()
+ }
+ function layer(o,x,y,w,h,ang=0,mirror=false,top=0){
+  if(!o)return;
+  const [n,a,b,u,v]=spriteBox(o),img=images[n];c.save();c.translate(x,y);c.rotate(ang*Math.PI/180);if(mirror)c.scale(-1,1);
+  c.beginPath();c.rect(-w/2,-h/2+h*top,w,h*(1-top));c.clip();
+  if(o.hue)c.filter='hue-rotate('+o.hue+'deg)';
+  c.drawImage(img,a*img.width,b*img.height,u*img.width,v*img.height,-w/2,-h/2,w,h);c.restore()
+ }
+ const {head,shoulders,chest,arms,boots,charm,belt,ring,weapon,tome}=gear;
+ const cx=left?367:750,hy=left?765:739,hx=left?507:890;
+ layer(gear.cape||look&&{...look,art:look.j%2?13:4},cx,left?790:757,left?727:760,1010);
+ if(weapon){
+  const j=weapon.j;
+  if([4,10,12,13].includes(j)){
+   c.save();c.translate(hx,hy);c.rotate(.066);c.translate(-hx,-hy);c.fillStyle='#59412a';c.fillRect(hx-8,292,16,931);c.fillStyle='#efc579';c.fillRect(hx-4,292,4,931);
+   layer(weapon,hx,234,180,265);c.restore()
+  }else if(j===2)layer(weapon,hx+64,hy-45,315,465,30,true);
+  else if([1,3,5,11].includes(j))layer(weapon,hx+53,hy+165,150,510,-18);
+  else if(j===6)layer(weapon,hx,hy-50,145,1110);
+  else if(j===0)layer(weapon,hx+20,hy-134,121,312,8);
+  else layer(weapon,hx+40,hy-100,248,335,19)
+ }
+ figure();
+ if(look){
+  const clothing=left?'M200 341L268 286 344 304 Q395 420 450 309 L507 335 519 399 469 421 483 627 497 703 476 798 484 1152 94 1152 234 646 250 604 342 609 346 533 274 532 248 395 190 356Z':'M593 350L640 263 674 270 Q757 375 836 266 L913 353 846 378 848 490 877 640 852 814 940 1152 648 1152 608 846 618 671 660 381Z';
+  figure(clothing,'saturate(1.7) hue-rotate('+look.hue+'deg) brightness('+(look.j%2?.87:1.35)+')')
+ }
+ if(left){
+  layer(chest||look,370,467,258,348,1);layer(belt,367,552,211,114,-1,false,.22);
+  layer(shoulders,235,346,134,116,-8);layer(shoulders,475,352,118,116,7,true);
+  if(chest||look||belt||shoulders){figure(hair.o);figure('M167 531L220 536 303 536 339 549 337 562 344 577 334 594 317 604 231 606 181 585Z')}
+  layer(arms,188,532,83,151,-47);layer(arms,504,632,78,177,-6,true);
+  layer(charm,383,360,114,142,-6);layer(head,356,148,142,67,-11,false,head?.j===1||head?.j===2?.29:0);
+  layer(ring,299,581,19,21,-74);
+ }else{
+  layer(chest||look,750,424,250,338);layer(belt,751,512,203,113,0,false,.22);
+  layer(shoulders,643,309,120,116,-6);layer(shoulders,862,306,120,116,7,true);
+  if(chest||look||shoulders)figure(hair.r);
+  layer(arms,604,596,82,179,6);layer(arms,887,590,83,183,-6,true);
+  layer(charm,748,321,117,148);layer(head,733,106,144,68,-5,false,head?.j===1||head?.j===2?.29:0);
+  layer(ring,601,749,22,18,-20)
+ }
+ if(boots){
+  if(left){layer(boots,195,1185,162,331,11);layer(boots,444,1165,174,326,-4,true)}
+  else{layer(boots,707,1161,152,318,-7);layer(boots,909,1179,168,348,-11,true)}
+ }
+ if(tome)layer(tome,hx+64,hy+60,190,228,-15);
+ if(weapon||tome)figure(left?'M489 795L505 742 528 731 534 778 499 811 478 812Z':'M873 755 L888 719 913 718 912 790 861 788Z');
+ const ctx=el.getContext('2d'),n=over??M.form(state[id],at).amount;
+ ctx.clearRect(0,0,el.width,el.height);
+ const center=left?330:761;
+ for(let y=0;y<1402;y++){
+  const z=y+(left?0:44),curve=Math.max(0,Math.min(1,(z-339)/180,(1100-z)/460)),factor=1+n*curve*(left?.105:.09);
+  ctx.drawImage(tmp,0,y,1500,1,520+(cx-center)-(cx+180)*factor,y,1500*factor,1)
  }
 }
-function scene(){return '<div class="scene">'+(art.duo?'<canvas width="1122" height="1402" aria-label="Олеся слева, Роза справа"></canvas>':'<b>Загрузка портретов…</b>')+'</div>'}
+
 function dateBar(){return '<div class="flex datebar">'+btn('prev','‹')+'<input type="date" id="date" aria-label="Дата дневника" max="'+now()+'" value="'+at+'">'+(at<now()?btn('next','›')+btn('today','Сегодня','link'):'')+'</div>'}
 function pickPerson(){return '<div class="actions">'+M.people.map(id=>btn('person:'+id,names[id],id===focus?'active':'')).join('')+'</div>'}
 function level(id){
@@ -86,7 +237,7 @@ function home(){
  const x=state[me],r=x.days[at]||{},p=M.plan(x,at),g=M.progress(x,at),rest=p.rest.includes(new Date(at+'T12:00:00').getDay());
  const todayCard=card('',line('<h2>'+fmt(at,true)+'</h2>',btn('edit:'+at,M.recorded(r)?'Изменить':'Записать','primary'))+(rest?pill('День отдыха'):'')+
  '<div class="grid keep">'+['s','p','t','a'].map(k=>'<div class="metric"><small>'+labels[k]+'</small><h3>'+value(k,r[k])+'</h3>'+(k==='s'||k==='p'?bar(r[k]||0,p[k])+'<small>Цель · '+value(k,p[k])+'</small>':'')+'</div>').join('')+'</div>'+row('Вес за день','<b>'+value('w',r.w)+'</b>')+row('Комплекс',pill(g.full.includes(at)?'Выполнен':'Выполнено '+['s','p','t','a'].filter(k=>r[k]>=(p[k]||1)).length+' из 4')));
- return '<div class="dashboard"><div class="stack"><section class="cover"><div class="heroPic">'+(art.faces?'<img alt="Олеся и Роза" src="'+art.faces+'">':'')+'</div><div class="coverCopy">'+kick('Наш путь к лучшей версии себя')+line('<h2>'+pathNames[Math.min(11,Math.floor(M.team(state,at).route/200000))]+'</h2>',btn('page:5','Карта','gold'))+'</div></section>'+card('',level(me))+card('Динамика веса',stats(x)+chart('w',[me],30,'raw'))+'</div><div class="stack">'+todayCard+card('Мои серии',streaks(me)+btn('page:4','Все награды','link'))+'</div></div>'
+ return '<div class="dashboard"><div class="stack"><section class="card dress">'+arena(me)+'<div class="actions centered">'+btn('page:3','Моя героиня','gold')+btn('tab:goods','Лавка')+btn('tab:earn','Как заработать')+'</div></section>'+card('Динамика веса',stats(x)+chart('w',[me],30,'raw'))+'</div><div class="stack">'+todayCard+nextPrize(me)+levelPanel(me)+card('Мои серии',streaks(me)+btn('page:4','Все награды','link'))+'</div></div>'
 }
 function chart(k,ids,n,kind){
  const all=ids.map(id=>{
@@ -99,14 +250,25 @@ function chart(k,ids,n,kind){
  const time=d=>Date.parse(d)/86400000,values=flat.map(r=>r[1]),hi=Math.max(...values),lo=Math.min(...values),gap=Math.max(.1,(hi-lo)*.12);
  const x=d=>66+502*(time(d)-time(start))/Math.max(1,time(at)-time(start)),y=v=>180-155*(v-lo+gap)/(hi-lo+2*gap);
  let out='<svg class="graph" viewBox="0 0 600 218" role="img" aria-label="'+labels[k]+' по дням">';
- for(const v of [...new Set([lo,(hi+lo)/2,hi])])out+='<path stroke="var(--line)" d="M63 '+y(v)+'H583"/><text fill="currentColor" font-size="15" text-anchor="end" x="57" y="'+(y(v)+5)+'">'+num(v)+'</text>';
+ for(const v of [...new Set([lo,(hi+lo)/2,hi])])out+='<path stroke-dasharray="3 6" stroke="var(--line)" d="M63 '+y(v)+'H583"/><text fill="currentColor" font-size="15" text-anchor="end" x="57" y="'+(y(v)+5)+'">'+num(v)+'</text>';
  all.forEach((ls,i)=>{
-  const color='var(--'+ids[i]+')';
-  out+='<polyline stroke="'+color+'" stroke-width="3" stroke-linejoin="round" fill="none" points="'+ls.map(([d,v])=>x(d)+','+y(v)).join(' ')+'"/>';
-  ls.forEach(([d,v],j)=>{out+='<circle fill="'+color+'" cx="'+x(d)+'" cy="'+y(v)+'" r="4"><title>'+names[ids[i]]+' · '+fmt(d)+' · '+num(v)+'</title></circle>';
-   if(j===ls.length-1&&k==='w')out+='<text x="'+x(d)+'" y="'+(y(v)+6)+'" fill="#edb845" style="filter:drop-shadow(0 0 4px #edb845)" text-anchor="middle" font-size="22">★</text>'
+  if(!ls.length)return;
+  const color='var(--'+ids[i]+')',points=ls.map(([d,v])=>[x(d),y(v)]),id='wash'+ids[i]+k;
+  const slope=points.map(([a,b],j)=>j?(b-points[j-1][1])/(a-points[j-1][0]):0);
+  const tangent=points.map((p,j)=>j===0?slope[1]:j===points.length-1?slope[j]:slope[j]*slope[j+1]<=0?0:2*slope[j]*slope[j+1]/(slope[j]+slope[j+1]));
+  let path='M'+points[0];
+  points.slice(1).forEach(([a,b],j)=>{
+   const [u,v]=points[j],h=(a-u)/3;
+   path+=' C'+[u+h,v+h*tangent[j],a-h,b-h*tangent[j+1],a,b].join(' ')
+  });
+  out+='<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".24"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+
+   '<path d="'+path+' V184 H'+points[0][0]+'Z" fill="url(#'+id+')"/><path class="silk" stroke="'+color+'" stroke-width="2.3" stroke-linecap="round" fill="none" d="'+path+'"/>';
+  ls.forEach(([d,v],j)=>{
+   out+='<circle fill="var(--paper)" stroke="'+color+'" stroke-width="1.7" cx="'+x(d)+'" cy="'+y(v)+'" r="'+(ls.length>70?1.5:3)+'"><title>'+names[ids[i]]+' · '+fmt(d)+' · '+num(v)+'</title></circle>';
+   if(j===ls.length-1)out+='<g transform="translate('+x(d)+' '+y(v)+')" class="laststar"><circle r="9" fill="'+color+'" opacity=".22"/><path fill="#ffe1a0" stroke="#fff4cc" d="M0 -14Q1 -2 11 0Q1 1 0 14Q-1 1 -11 0Q-1 -2 0 -14"/><path fill="'+color+'" d="M-9 -12l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/></g>'
   })
  });
+
  return out+'<g font-size="16" fill="currentColor"><text x="65" y="211">'+fmt(start)+'</text><text text-anchor="end" x="573" y="211">'+fmt(at)+'</text></g></svg>'
 }
 function filters(){
@@ -141,19 +303,138 @@ function quest(title,n,v,unit){
 }
 function mapView(){
  const team=M.team(state,at),loc=Math.min(11,Math.floor(team.route/200000)),walk=M.people.map(id=>M.progress(state[id],at).steps);
- return '<section class="cover sky" style="background-position:center 45%;background-size:cover;padding:28px">'+kick('Остановка '+(loc+1)+' из 12')+'<h1>'+pathNames[loc]+'</h1><p>'+num(team.steps)+' шагов вместе</p></section>'+
+ const ride=A.by.get(kitView(me).kit.ride);
+ return '<div class="dashboard"><section class="card dress">'+arena(me)+'</section><div class="stack">'+(ride?card('В пути · '+ride.name,'<div class="steed">'+jewel(ride)+'</div>'+btn('tab:ride','Мои скакуны')):card('Спутник в пути','<p>Первый скакун открывается за 8 дней с нормой шагов в течение как минимум 3 разных недель.</p>'+btn('tab:ride','Посмотреть скакунов','link')))+'<section class="cover sky" style="background-position:center 45%;background-size:cover;padding:28px">'+kick('Остановка '+(loc+1)+' из 12')+'<h1>'+pathNames[loc]+'</h1><p>'+num(team.steps)+' шагов вместе</p></section></div></div>'+
  '<div class="grid">'+card('Вклад в путь',row('Олеся',num(walk[0])+' шагов')+row('Роза',num(walk[1])+' шагов')+quest(loc===11?'Завершение маршрута':'К следующей остановке',team.route,200000*(loc+1),'шагов')+'<small>На каждые 200 000 шагов пути каждая вносит не меньше четверти. Остальные шаги сохраняются в общей сумме.</small>')+
  card('Общие испытания',quest('Дорога через лес',team.route,100000,'шагов')+quest('Две звезды',team.best,7,'дней подряд с полным комплексом у обеих')+quest('Сила союза',team.both,20,'совместных комплексов'))+'</div>'+
  '<div class="route">'+pathNames.map((name,i)=>'<div class="stop '+(i<=loc?'open':'')+'">'+gem(i%9,i)+'<small>Глава '+(i+1)+'</small><h3>'+name+'</h3><small>'+num(i*200000)+' шагов</small></div>').join('')+'</div>'
 }
-function heroes(){
- const x=state[focus],g=M.progress(x,at),f=M.form(x,at),p=x.profile;
- return '<div class="dashboard"><div class="cover">'+scene()+'<div class="float">☾ Олеся　·　❀ Роза</div></div><div class="stack">'+card('',pickPerson()+'<br>'+level(focus)+
- '<div class="row">'+stats(x)+'</div><p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
- '<small>'+(p.show?'Фигура меняется в обе стороны относительно исходного образа.':'Изменения фигуры выключены.')+'</small><label class="row">Примерка · без записи в дневник<input id="try" type="range" min="-100" max="100" value="'+Math.round((shiftView??f.amount)*100)+'"></label>'+line('<small>У цели</small>','<small>Прибавка</small>')+btn('actual','Показать по замерам','link'))+
- card('Навыки',row('Выносливость',num(g.steps)+' шагов')+row('Сила',seconds(g.sec)+' в планке')+row('Гибкость',g.stats.t.count+' дн.')+row('Постоянство',g.stats.log.best+' дн. подряд')+row('Самодисциплина',g.days+' записанных дней'))+
- card('Личные испытания',quest('Лёгкая поступь',g.stats.s.count,30,'дней с нормой шагов')+quest('Стальная опора',g.sec,3600,'с в планке')+quest('Ритм',g.stats.all.count,21,'полных комплексов'))+'</div></div>'
+let draft=null,shop='bag',slot='boots',zoom='',school=0;
+function resetCloset(){draft=null;shop='bag';slot='boots';zoom='';school=0}
+const game=id=>M.progress(state[id],now()),raw=id=>state[id].profile.gear??null;
+const kitView=id=>page===3&&id===me&&draft?draft.d:A.read(raw(id),game(id));
+const sparkle=()=>'<div class="dust" aria-hidden="true">'+seq(20,i=>'<i style="left:'+(5+i*41%91)+'%;top:'+(6+i*23%88)+'%;animation-delay:-'+i*1.17+'s;width:'+(i%4?5:12)+'px"></i>')+'</div>';
+const icon=i=>'<i class="skillArt" style="background-position:'+i%6*20+'% '+Math.floor(i/6)*25+'%"></i>';
+function tile(o,action,style='',name=o.name){
+ return '<button type="button" class="tile '+style+'" data-act="'+action+'" title="'+name+'" aria-label="'+name+'">'+jewel(o)+'</button>'
 }
+function arena(id,detail=false){
+ const d=kitView(id),g=game(id),scene=A.by.get(d.kit.scene||'scene-0');
+ const block=key=>{
+  if(key==='weapon'&&d.kit.tome)key='tome';
+  const equipped=A.by.get(d.kit[key]),o=equipped||A.by.get(key+'-0');
+  return tile(o,detail&&equipped&&id===me?'wear:'+o.key:'slot:'+key,(equipped?'worn':'ghost')+(key==='pet'?' pet':''),equipped?(id===me&&detail?'Снять · ':'')+o.name:A.slots[key])
+ };
+ return '<div class="arena '+(detail?zoom:'')+'"><div class="vista" style="background-image:url('+asset(scene.art)+');filter:hue-rotate('+scene.hue+'deg)"></div>'+sparkle()+
+ '<div class="insignia"><h2>'+names[id]+'</h2>Уровень '+g.level+' · '+(id==='o'?'Хранительница звёзд':'Хранительница рощи')+'</div>'+
+ '<canvas width="1040" height="1402" data-hero="'+id+'" aria-label="Героиня '+names[id]+' в выбранной экипировке"></canvas>'+
+ '<div class="rail">'+['head','shoulders','chest','arms','boots'].map(block).join('')+'</div><div class="rail other">'+['charm','cape','belt','ring','weapon'].map(block).join('')+'</div>'+block('pet')+'</div>'
+}
+function meter(label,v,n){return '<div class="gauge">'+line('<span>'+label+'</span>','<b>'+num(v)+' / '+num(n)+'</b>')+bar(v,n)+'</div>'}
+function nextPrize(id){
+ const g=game(id),d=kitView(id),options=A.goods.filter(o=>o.task&&!A.owned(o,g,d)).map(o=>{
+  const [v,n,t]=A.task(o,g)[0],current=o.task[0]==='run'?g.streak:v;
+  return {o,n,t,current,left:n-current}
+ }).sort((a,b)=>a.left-b.left);
+ if(!options.length)return '';
+ const {o,n,t,current}=options[0];
+ return card('Ближайшее испытание','<div class="offer">'+tile(o,'slot:'+o.slot)+'<div><h3>'+o.name+'</h3>'+meter(t,current,n)+'</div>'+btn('slot:'+o.slot,'Условия')+'</div>')
+}
+function levelPanel(id){
+ const g=game(id),lo=A.threshold(g.level-1),days=g.days-(g.level-1)*7;
+ const r=state[id].days[now()]||{},p=M.plan(state[id],now()),energy=[r.s>=p.s,r.p>=p.p,r.t>0,r.a>0].filter(Boolean).length*25;
+ const vitality=Math.round(100*M.dates(now(),7).filter(k=>M.active(state[id].days[k])).length/7);
+ return card('До уровня '+(g.level+1),sparkle()+meter('Опыт',Math.min(g.next-lo,g.xp-lo),g.next-lo)+meter('Активные дни',Math.min(days,7),7)+
+ '<div class="grid keep">'+meter('Бодрость',vitality,100)+meter('Энергия',energy,100)+'</div><small>Бодрость зависит от дней движения за неделю, энергия – от четырёх целей сегодня.</small>'+btn('tab:earn','Как заработать XP и золото','link'))
+}
+function ledger(g,d){
+ const titles=['Дни движения · 10 XP за день','Каждые 3 активных дня · 25 XP','Личные цели и комплексы','Недельные цели · 20 XP','Печати месяца · 80 XP','Серии движения'];
+ const next=M.milestones.find(([n])=>n>g.streak);
+ return '<h3>Как заработать</h3>'+meter('Следующая награда · 25 XP',g.days%3,3)+meter('Движение на этой неделе · 20 XP',g.weekDays,g.weekGoal)+(next?meter('Серия движения · '+next[1]+' XP',g.streak,next[0]):'')+
+ '<p>Засчитывается день с шагами, планкой, растяжкой или прессом. Несколько тренировок за день дают один активный день. Вес на опыт не влияет.</p>'+
+ '<p>Личные цели приносят ещё 25 XP за норму шагов и по 15 XP за планку по цели, растяжку и пресс. За все четыре в один день добавляется 10 XP.</p>'+
+ '<p>Выполните каждый из четырёх видов активности хотя бы раз за календарный месяц, чтобы получить печать.</p>'+
+ '<p>Награды за серию начисляются один раз за каждую отметку в серии. Запланированный отдых сохраняет серию.</p><div class="medals">'+M.milestones.map(([n,xp],i)=>'<div class="'+(g.awards[i]?'lit':'')+'">'+n+' дн.<small>+'+xp+' XP · × '+g.awards[i]+'</small></div>').join('')+'</div>'+
+ '<h3>Кошелёк</h3>'+Object.values(g.income).map((v,i)=>row(titles[i],num(v)+' XP')).join('')+row('Всего опыта',num(g.xp)+' XP')+row('Заработано · 1 за 2 XP',num(Math.floor(g.xp/2))+' зол.')+row('Покупки',num(A.spent(d))+' зол.')+d.bought.map(k=>row(A.by.get(k).name,'−'+A.by.get(k).price)).join('')+row('Остаток',num(A.balance(d,g))+' зол.')+
+ '<small>Исправления записей пересчитывают опыт и доступ к наградам. Купленные вещи сохраняются. У каждой героини свой кошелёк, отдельный от Dayline.</small>'
+}
+function traits(id){
+ const d=kitView(id),g=game(id),base=[g.days*4,g.stats.p.count*4,g.stats.t.count*4,g.stats.a.count*4,g.full.length*2+g.wins*3];
+ const bonus=base.map(()=>0);
+ for(const key of Object.values(d.kit)){const o=A.by.get(key);if(o.stat>=0)bonus[o.stat]+=o.bonus}
+ d.ranks.forEach((v,i)=>base[A.talents[i].stat]+=v*2);
+ return card('Характеристики','<table class="traits"><thead><tr><th></th><th>База</th><th>Вещи</th><th>Итого</th></tr></thead><tbody>'+A.stats.map((s,i)=>'<tr><th>'+icon([24,25,26,29,7][i])+s+'</th><td>'+base[i]+'</td><td>+'+bonus[i]+'</td><td>'+num(base[i]+bonus[i])+'</td></tr>').join('')+'</tbody></table><small>База включает тренировки и таланты. Бонусы экипировки не влияют на опыт и доступ к наградам.</small>')+
+ card('Таланты · '+A.free(d,g)+' очк.','<div class="schools">'+A.schools.map((s,i)=>btn('school:'+i,icon([24,27,17][i])+s+'<small>'+d.ranks.slice(i*9,i*9+9).reduce((a,b)=>a+b,0)+' / 27</small>')).join('')+'</div>'+btn('tab:tree','Дерево талантов','wide'))
+}
+function tree(g,d){
+ return '<h3>Дерево талантов · '+A.free(d,g)+' очк.</h3><p>Первое очко на 4-м уровне, затем каждые три уровня. Каждый ранг добавляет 2 к характеристике. Для следующего таланта в ветви нужен один ранг предыдущего.</p><div class="actions">'+A.schools.map((s,i)=>btn('school:'+i,s,i===school?'active':'')).join('')+'</div>'+
+ seq(3,j=>'<div class="schools rank">'+seq(3,k=>{
+  const i=9*school+3*j+k,t=A.talents[i];
+  return '<button type="button" data-act="learn:'+i+'" '+(me===focus&&A.canLearn(d,g,i)?'':'disabled')+'>'+icon(t.cell)+t.name+'<small>'+A.stats[t.stat]+' · '+d.ranks[i]+'/3</small></button>'
+ })+'</div>')
+}
+const tabs={bag:'Инвентарь',goods:'Лавка',look:'Образы',pet:'Питомцы',ride:'Скакуны',tree:'Таланты',earn:'Как заработать'};
+function shopPane(id,g,d){
+ if(shop==='earn')return ledger(g,d);
+ if(shop==='tree')return tree(g,d);
+ const inv=shop==='bag',cat=shop==='goods'?slot:shop,edit=id===me;
+ const items=A.goods.filter(o=>inv?o.slot!=='ride'&&A.owned(o,g,d):o.slot===cat);
+ if(inv)return '<div class="goods">'+items.map(o=>tile(o,edit?'wear:'+o.key:'slot:'+o.slot,d.kit[o.slot]===o.key?'checked':'',o.name+(o.bonus?' · +'+o.bonus+' '+A.stats[o.stat] :''))).join('')+'</div><small>'+(edit?'Нажмите на вещь, чтобы надеть или снять её. Сохраните комплект после примерки.':'Здесь можно посмотреть, что заработала другая героиня.')+'</small>';
+ const picker=shop==='goods'?'<div class="actions choices">'+Object.keys(A.slots).filter(k=>!['look','pet','ride'].includes(k)).map(k=>btn('slot:'+k,A.slots[k],slot===k?'active':'')).join('')+'</div>':'';
+ const help=cat==='ride'?'Выполняйте цель по шагам в разные недели. Скакун появится в путешествии. Купить его нельзя.':cat==='look'?'Цвет и фасон меняются вместе с плащом. Надетые доспехи и плащ перекрывают образ. Новая пара открывается каждые 5 уровней.':'Вещь открывается бесплатно за достижение или уровень. За заработанное золото её можно получить раньше.';
+ return picker+'<small>'+help+'</small>'+items.map(o=>{
+  const own=A.owned(o,g,d),on=d.kit[o.slot]===o.key,can=A.canBuy(o,g,d),task=A.task(o,g);
+  const title='<b>'+o.name+'</b>'+(o.bonus?'<small>'+A.stats[o.stat]+' +'+o.bonus+'</small>':'');
+  let action=own?(on?'Снять':o.slot==='ride'?'В путь':'Надеть'):can?'Купить · '+o.price+' зол.':'';
+  const need=own?(d.bought.includes(o.key)?'Куплено':'Получено'):o.slot==='ride'?'Оба условия':(o.slot==='look'?'Покупка с уровня ':'Бесплатно с уровня ')+o.level+(task.length?' или за достижение':'');
+  return '<div class="offer '+(own?'':'lockedItem')+'"><div class="tile">'+jewel(o)+'</div><div>'+title+'<small>'+need+'</small>'+(!own?task.map(([v,n,t])=>meter(t,v,n)).join('')+(o.price&&!can?'<small>Цена · '+o.price+' зол.'+(o.price>A.balance(d,g)?' · осталось накопить '+num(o.price-A.balance(d,g)):'')+'</small>':''):'')+'</div>'+(edit&&action?btn((own?'wear:':'buy:')+o.key,action,on?'':'gold'):on?pill('Выбрано'):'')+'</div>'
+ }).join('')
+}
+function inventory(id){
+ const d=kitView(id),g=game(id),count=A.goods.filter(o=>o.slot!=='ride'&&A.owned(o,g,d)).length;
+ const own=id===me,pending=own&&draft?d.bought.filter(k=>!A.read(raw(id),g).bought.includes(k)):[];
+ return '<div class="closet"><div class="actions loupe">'+['В полный рост','Портрет','Руки','Сапоги'].map((s,i)=>btn('zoom:'+i,s,zoom===['','portrait','hands','feet'][i]?'active':'')).join('')+'</div>'+
+ '<h2 class="divider">Инвентарь · '+count+' <span>✦ '+num(A.balance(d,g))+' зол.</span></h2>'+
+ (own&&draft?'<div class="saveBar">'+btn('commit','Сохранить изменения','gold')+btn('undo','Отменить')+'<small>'+(pending.length?'После сохранения спишется '+num(pending.reduce((n,k)=>n+A.by.get(k).price,0))+' зол. за '+pending.map(k=>A.by.get(k).name).join(', '):'Примерка · без списания золота')+'</small></div>':'')+
+ (own?'':'<p>Гардероб доступен только для просмотра.</p>')+
+ (shop==='bag'?shopPane(id,g,d):'')+
+ '<div class="actions choices">'+Object.entries(tabs).map(([k,t])=>btn('tab:'+k,t,shop===k?'active':'')).join('')+'</div><div id="shopPane">'+(shop!=='bag'?shopPane(id,g,d):'')+'</div></div>'
+}
+function heroes(){
+ const x=state[focus],f=M.form(x,at),p=x.profile;
+ return '<div class="dashboard"><div class="stack"><section class="card dress">'+arena(focus,true)+inventory(focus)+'</section>'+
+ card('Фигура · '+fmt(at),stats(x)+'<p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
+ '<small>'+(p.show?'Фигура меняется в обе стороны относительно исходного образа.':'Изменения фигуры выключены.')+'</small><label class="row">Примерка · без записи в дневник<input id="try" type="range" min="-100" max="100" value="'+Math.round((shiftView??f.amount)*100)+'"></label>'+line('<small>У цели</small>','<small>Прибавка</small>')+btn('actual','Показать по замерам','link'))+'</div><div class="stack">'+levelPanel(focus)+traits(focus)+'</div></div>'
+}
+async function closetAction(k,v){
+ if(k==='zoom'){zoom=['','portrait','hands','feet'][+v];return}
+ if(k==='slot'||k==='tab'||k==='school'){
+  if(page!==3){focus=me;page=3}
+  if(k==='school'){shop='tree';school=+v}
+  if(k==='tab')shop=v;
+  if(k==='slot'){if(['ride','pet','look'].includes(v))shop=v;else{slot=v;shop='goods'}}
+  requestAnimationFrame(()=>$('.closet')?.scrollIntoView({block:'start'}));return
+ }
+ if(focus!==me||page!==3)return;
+ if(k==='undo'){draft=null;return}
+ const g=game(me),d=structuredClone(kitView(me)),o=A.by.get(v);
+ if(draft&&draft.from!==raw(me))throw Error('Гардероб изменился на другом устройстве. Отмените примерку и повторите выбор.');
+ if(k==='commit'&&draft){
+  const next=JSON.stringify(d);
+  if(JSON.stringify(A.read(next,g))!==next||d.bought.slice(A.read(raw(me),g).bought.length).reduce((n,k)=>n+A.by.get(k).price,0)>A.balance(A.read(raw(me),g),g))throw Error('Доступные награды изменились. Отмените примерку и выберите заново.');
+  if(!demo)await Store.wardrobe(me,draft.from,next);
+  state[me].profile.gear=next;draft=null;info('Изменения сохранены');return
+ }
+ if(k==='learn'&&A.canLearn(d,g,+v))d.ranks[+v]++;
+ else if(k==='wear'&&o&&A.toggle(o,d,g))zoom='';
+ else if(k==='buy'&&o&&A.buy(o,d,g))zoom='';
+ else return;
+ const previous=A.read(raw(me),g);
+ d.bought=d.bought.filter(key=>previous.bought.includes(key)||Object.values(d.kit).includes(key));
+ draft={from:draft?draft.from:raw(me),d};
+ if(k!=='learn')requestAnimationFrame(()=>$('.arena')?.scrollIntoView({block:'start'}))
+}
+
 function settings(){
  const x=state[me],p=x.profile,z=M.plan(x,now());
  return '<div class="grid"><form id="plans" class="card stack"><h2>Мои цели · '+names[me]+'</h2>'+
@@ -162,7 +443,7 @@ function settings(){
  input('p','Планка, секунд',z.p,'type="number" min="1" step="1" max="86400" required')+
  '<div><b>Дни отдыха</b><div class="pick">'+['Вс','Пн','Вт','Ср','Чт','Пт','Сб'].map((l,i)=>'<label><input name="rest" type="checkbox" value="'+i+'" '+(z.rest.includes(i)?'checked':'')+'>'+l+'</label>').join('')+'</div><small>План и отдых действуют с сегодняшнего дня. Пропущенный отдых не обрывает серию и не добавляет дней.</small></div><label><input name="show" type="checkbox" '+(p.show?'checked':'')+'> Менять силуэт по динамике веса</label><button class="primary">Сохранить цели</button></form><div class="stack">'+
  card('Мой дневник','<p>Показатели и достижения видны обеим героиням. Заметки доступны только автору. Цели для серий действуют в этом трекере.</p><div class="row actions">'+btn('backup','Мой архив JSON')+btn('export','Сравнение CSV')+'</div>')+
- card('Опыт и награды','<p>День с записью приносит 10 опыта. Личная норма шагов даёт 25, планка по цели, растяжка и пресс – по 15. Ещё 10 приносит полный комплекс.</p><p>Первый уровень развития требует 400 опыта и 7 разных дней. Снижение и прибавка веса не меняют опыт.</p>')+
+ card('Опыт и награды','<p>Движение приносит опыт. За каждые 2 XP начисляется 1 золотой. Награды за тренировки и кошельки героинь независимы от Dayline.</p>'+btn('tab:earn','Посмотреть все начисления','link'))+
  card('Устройство',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+
  '</div></div>'
 }
@@ -173,11 +454,11 @@ function render(){
  '<div class="line top"><div class="logo">'+logo+'Две тропы</div><div class="actions"><small>'+names[me]+' · '+(demo?'Пример':navigator.onLine?'В сети':'Без сети')+'</small>'+(me==='o'&&!demo?'<a style="color:inherit;text-underline-offset:4px" href="../#health" target="_blank" rel="noopener">Dayline</a>':'')+btn('theme',document.documentElement.classList.contains('dark')?'Светлая':'Тёмная')+(demo?btn('switch','Сменить профиль'):btn('out','Выйти'))+'</div></div>'+
  '<nav>'+pages.map((t,i)=>btn('page:'+i,t,page===i?'on':'')).join('')+'</nav></div></header><main class="stack">'+
  (demo?'<div class="pill">Демонстрационные записи · изменения только до закрытия страницы</div>':'')+
- line('<h1>'+(page===0?(at===now()?'Сегодня':'Другой день'):pages[page])+'</h1>',page<6?dateBar():'')+
+ line(page===3?pickPerson():'<h1>'+(page===0?(at===now()?'Сегодня':'Другой день'):pages[page])+'</h1>',page<6?dateBar():'')+
  [home,()=>journal(false),()=>journal(true),heroes,badges,mapView,settings][page]()+'</main>';
  $('nav').scrollLeft=pos;
  const active=$('nav .on');if(active.offsetLeft+active.offsetWidth>innerWidth+pos||active.offsetLeft<pos)$('nav').scrollLeft=active.offsetLeft-16;
- if(page===3)paint($('canvas'),shiftView).catch(()=>info('Не удалось показать иллюстрацию'))
+ if($('canvas[data-hero]'))paint($('canvas[data-hero]'),page===3?shiftView:null).catch(()=>info('Не удалось показать иллюстрацию'))
 }
 function exercise(k,label,unit,r){
  return '<div class="grid keep">'+pick(k+'flag',label,{'':'Нет записи',yes:'Выполнено',no:'Не выполнено'},r[k]==null?'':r[k]?'yes':'no')+input(k,unit+' · по желанию',r[k]===true||!r[k]?'':r[k],'type="number" min="0.1" step="0.1" max="'+(k==='t'?1440:100000)+'" inputmode="decimal"')+'</div>'
@@ -197,7 +478,7 @@ function openDay(d){
 }
 async function submitDay(f,clear=false){
  const {d,r,oldNote,id}=edit;if(me!==id)return;
- const a=new FormData(f),newRow={};
+ const before=game(id);const a=new FormData(f),newRow={};
  if(!clear){
   for(const k of M.fields){
    const v=a.get(k),flag=a.get(k+'flag');
@@ -210,7 +491,7 @@ async function submitDay(f,clear=false){
  const text=clear?oldNote:a.get('text').trim();
  if(!M.recorded(newRow)&&!removed.length&&!text&&!oldNote)throw Error('Добавьте показатель или заметку.');
  if(demo){state[me].days[d]=newRow;state[me].notes[d]={text}}else await Store.save(d,r,newRow,text,oldNote);
- at=d;modal.close();render();info(demo?'Изменено в примере':'Сохранено в Firebase')
+ at=d;modal.close();render();const after=game(id),delta=after.xp-before.xp,prizes=A.goods.filter(o=>!A.earned(o,before)&&A.earned(o,after)&&!A.read(raw(id),after).bought.includes(o.key));info((demo?'Изменено в примере':'Сохранено в Firebase')+(delta>0?' · +'+delta+' XP':'')+(prizes.length?' · Получено · '+prizes.map(o=>o.name).join(', '):''))
 }
 async function run(fn){
  if(loading)return;loading=true;
@@ -241,14 +522,15 @@ document.addEventListener('click',e=>{
  run(async()=>{
   switch(k){
    case 'out':imageCache.clear();await Store.logout();login();return;
-   case 'switch':me=focus=me==='o'?'r':'o';break;
+   case 'switch':resetCloset();me=focus=me==='o'?'r':'o';break;
    case 'entry':login();return;
    case 'register':login('new');return;
    case 'resend':await Store.login('resend');info('Проверьте почту');return;
    case 'reset':{const mail=$('input[name=email]');if(!mail.reportValidity())return;await Store.login('reset',mail.value.trim());info('Если адрес зарегистрирован, письмо придёт на почту');return}
    case 'theme':{const dark=document.documentElement.classList.toggle('dark');try{localStorage.setItem('trailTheme',dark?'dark':'light')}catch{}break}
-   case 'page':page=+v;focus=me;shiftView=null;scrollTo(0,0);break;
-   case 'person':focus=v;shiftView=null;break;
+   case 'page':page=+v;shop='bag';zoom='';focus=me;shiftView=null;scrollTo(0,0);break;
+   case 'person':focus=v;zoom='';shiftView=null;break;
+   case 'wear':case 'slot':case 'school':case 'tab':case 'buy':case 'learn':case 'zoom':case 'commit':case 'undo':await closetAction(k,v);break;
    case 'actual':shiftView=null;break;
    case 'period':period=+v;break;
    case 'metric':metric=v;mode='raw';break;

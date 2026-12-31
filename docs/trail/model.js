@@ -72,16 +72,27 @@ const Trail=(()=>{
   return p
  }
  const recorded=r=>fields.some(k=>r?.[k]!=null);
+ const milestones=[[3,15],[7,40],[14,80],[30,200],[60,400],[100,800]];
+ const weeklyTarget=w=>3+(Math.floor(Date.parse(w+'T12:00:00')/604800000)+3)%3;
+ const active=r=>['s','p','t','a'].some(k=>r?.[k]>0);
  function progress(x,end){
   const keys=Object.keys(x.days).filter(d=>d<=end&&recorded(x.days[d])).sort();
   const stats=Object.fromEntries(skills.map(k=>[k,{now:0,best:0,count:0,repeat:marks.map(()=>0)}]));
+  const weeks={},months={},walkWeeks=new Set(),week=monday(end),awards=milestones.map(()=>0);let walkDays=0,bestMovement=0,streak=0;
   let xp=0,steps=0,sec=0,full=[],days=0,weights=[],runs=0;
   if(keys.length)for(let d=keys[0];d<=end;d=shift(d,1)){
    const r=x.days[d]||{},p=plan(x,d),rest=p.rest.includes(new Date(d+'T12:00:00').getDay());
    const hits={s:r.s>=p.s,p:r.p>=p.p,t:r.t>0,a:r.a>0,log:recorded(r)};
    hits.all=hits.s&&hits.p&&hits.t&&hits.a;
    if(hits.all)full.push(d);
-   if(hits.log){days++;xp+=10}
+   if(hits.s){walkDays++;walkWeeks.add(monday(d))}
+   if(active(r)){
+    days++;streak++;bestMovement=Math.max(bestMovement,streak);
+    milestones.forEach(([n],i)=>{if(streak===n)awards[i]++});
+    const w=monday(d);weeks[w]=(weeks[w]||0)+1;
+    const m=months[d.slice(0,7)]??=new Set();
+    for(const k of ['s','p','t','a'])if(r[k]>0)m.add(k)
+   }else if(!rest&&d!==end)streak=0
    steps+=r.s||0;sec+=r.p||0;if(r.p>0)runs++;
    if(r.w)weights.push([d,r.w]);
    for(const k of skills){
@@ -93,9 +104,13 @@ const Trail=(()=>{
     }else if(d!==end&&!rest)c.now=0
    }
   }
+  const targets=xp,wins=Object.keys(weeks).filter(w=>weeks[w]>=weeklyTarget(w)).length;
+  const seals=Object.values(months).filter(m=>m.size===4).length;
+  const income={move:days*10,three:Math.floor(days/3)*25,targets,weekly:wins*20,month:seals*80,series:awards.reduce((a,c,i)=>a+c*milestones[i][1],0)};
+  xp=Object.values(income).reduce((a,v)=>a+v,0);
   const need=n=>400*n+5*n*(n-1);let level=1;
   while(xp>=need(level)&&days>=level*7)level++;
-  return {xp,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
+  return {income,awards,bestMovement,streak,wins,seals,walkDays,walkWeeks:walkWeeks.size,weekDays:weeks[week]||0,weekGoal:weeklyTarget(week),xp,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
  }
  function form(x,end){
   const ws=Object.keys(x.days).filter(d=>d<=end&&x.days[d].w).sort();
@@ -113,6 +128,6 @@ const Trail=(()=>{
   const walks=[a.steps,b.steps],steps=walks[0]+walks[1];
   return {steps,both:both.length,best,route:Math.min(steps,Math.min(...walks)*4)}
  }
- return {fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
+ return {active,milestones,fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
 })();
 if(typeof module!=='undefined')module.exports=Trail;

@@ -81,6 +81,15 @@ const Store=(()=>{
    if(hasNote)tx.set(noteRef,{text:note},{merge:true})
   })
  }
+ async function wardrobe(id,previous,gear){
+  if(!who||id!==who)throw Error('Изменять можно только свою экипировку');
+  const doc=ref(id,'profile','main');
+  await F.runTransaction(db,async tx=>{
+   const server=(await tx.get(doc)).data()?.gear??null;
+   if(server!==previous)throw Error('Гардероб изменился на другом устройстве. Отмените примерку и повторите выбор.');
+   tx.set(doc,{gear},{merge:true})
+  })
+ }
  async function profile(p){if(!who)throw Error('Войдите снова');await F.setDoc(ref(who,'profile','main'),p,{merge:true})}
  async function prepare(pack){
   if(who!=='o'||pack.version!==1)throw Error('Проверьте файл настройки');
@@ -126,5 +135,5 @@ const Store=(()=>{
   }
   return result
  }
- return {load,login,logout,watch,save,profile,prepare,activate,stop};
+ return {load,login,wardrobe,logout,watch,save,profile,prepare,activate,stop};
 })();
