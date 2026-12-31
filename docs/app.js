@@ -1576,7 +1576,7 @@ function pctUncapped(n,m){return m?Math.round(n*100/m):0}
 function wellness(){
  const d=fitDate||today,days=seq(7).map(i=>shift(monday(d),i)),active=activities.filter(r=>!r.archived);
  const tab=filter||'exercise',list=active.filter(r=>tab==='step'?r.id==='step':r.id!=='step'),a=list.find(x=>x.id===fitKey)||list[0];
- const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add'))+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',weight:'Вес|Weight',archive:'Архив|Archive'},tab,'filter')}${dayPicker(true)}</div>`;
+ const top=seasonHero('health','Дневник активности|Activity diary',dstr(d,{weekday:'long',day:'numeric',month:'long'}),btn('new','Упражнение|Exercise','exercise','gold','add')+`<a class="glass" style="color:inherit;text-decoration:underline;text-underline-offset:4px;padding:.6em .9em" href="./trail/" target="_blank" rel="noopener">${T('Две тропы|Two Trails')}</a>`)+`<div class="well"><div class="line page">${tabs({exercise:'Упражнения|Exercises',step:'Прогулки и шаги|Walks and steps',drinks:'Напитки|Drinks',weight:'Вес|Weight',archive:'Архив|Archive'},tab,'filter')}${dayPicker(true)}</div>`;
  if(tab==='weight')return top+weightPage(d)+'</div>';
  if(tab==='archive')return top+card(title('Архив|Archive')+(activities.filter(r=>r.archived).map(r=>row(item(label(r)),btn('archive','Вернуть|Restore',r.id))).join('')||empty('Архив пуст|No archived exercises')))+ '</div>';
  if(tab==='drinks'){
