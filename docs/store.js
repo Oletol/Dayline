@@ -58,6 +58,16 @@ const Cloud=(()=>{
   if(!base)throw Error('unauthorized');
   if(rows.length>450)throw Error('limit');
   const batch=F.writeBatch(db);
+  const fields={weight:'w',h_step:'s',h_plank:'p',h_stretch:'t',h_abs:'a'};
+  const days=new Map();
+  for(const item of rows){
+   const match=/^(weight|h_step|h_plank|h_stretch|h_abs)_([0-9]{4}-[0-9]{2}-[0-9]{2})$/.exec(item.id);
+   if(!match)continue;
+   const [,prefix,date]=match, k=fields[prefix], doc=days.get(date)||{};
+   doc[k]=item.remove?F.deleteField():k==='w'?item.kg:item.markOnly&&item.value==null?true:item.value;
+   days.set(date,doc);
+  }
+  for(const [date,doc] of days)batch.set(F.doc(db,'trail','o','days',date),doc,{merge:true});
   for(const item of rows){
    const ref=F.doc(base,item.id);
    if(item.remove)batch.delete(ref);
