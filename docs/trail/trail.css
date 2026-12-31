@@ -82,3 +82,50 @@ button.active,.primary,.primary:hover,.gold,.gold:hover{color:#1e1a18;background
 @media(max-width:850px){.dashboard{grid-template-columns:1fr}.dashboard>.stack{display:contents}.dashboard>.stack>.card:nth-child(2){order:2}.dashboard>.stack>.card:nth-child(n+3){order:3}.arena{aspect-ratio:1.1}.rail{width:13.6%}.tile.pet{right:19%}.closet{padding:12px}.schools button{font-size:16px}}
 @media(max-width:560px){.arena{aspect-ratio:.96}.rail{width:15.5%;left:2%}.rail.other{right:2%}.tile.pet{width:14%;right:18%;bottom:6%}.insignia{font-size:12px}.insignia h2{font-size:24px}.offer{grid-template-columns:56px 1fr}.offer>button{grid-column:2}.tile:not(.pet){max-height:100%}.schools button{font-size:14px}.goods{grid-template-columns:repeat(auto-fill,minmax(46px,1fr))}.closet button:not(.tile),.centered button{font-size:12px;padding:6px 9px}.top a{font-size:13px}.traits{font-size:14px}.traits .skillArt{width:21px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+html[data-season=winter]{--slice:0%;--weather:#b3d9ff}
+html[data-season=spring]{--slice:33.333%;--weather:#facad7}
+html[data-season=summer]{--slice:66.667%;--weather:#f6cb72}
+html[data-season=autumn]{--slice:100%;--weather:#ed9847}
+.dark body{background:radial-gradient(ellipse at 38% 0%,color-mix(in srgb,var(--weather) 10%,#0d162a),transparent 72%),linear-gradient(130deg,#141c2b,#10121c);background-attachment:fixed}
+.seasonTitle{isolation:isolate;position:relative;overflow:hidden;padding:18px 24px;min-height:108px;border-radius:20px;border:1px solid #af915f96;background:#172746;color:white}
+.seasonTitle:before,.seasonTitle:after{content:'';position:absolute;inset:0;z-index:-1}
+.seasonTitle:before{background:url(../assets/seasons.png) center var(--slice)/100% 400% no-repeat}
+.seasonTitle:after{background:linear-gradient(95deg,#07152bea,transparent 65%,#0b152d70)}
+.seasonTitle h1{color:#fff3d4;font-size:33px}.seasonTitle small{color:#ffebbe;font:16px Georgia;margin-bottom:4px}
+.seasonTitle .datebar button,.seasonTitle .datebar input{background:#0b182cda!important;color:#ffe7b6;border-color:#ffe7b655;color-scheme:dark}
+#skyDust{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+#skyDust i{position:absolute;width:var(--size);height:var(--size);display:block;font:normal var(--size)/1 Georgia;text-align:center;color:#fff;will-change:transform,opacity}
+#skyDust .shimmer,.card>h2:not(.divider):after{content:'';display:inline-block;background:linear-gradient(120deg,#ffcc6c,#fffad7 50%,#ffc259);clip-path:polygon(50% 0,55% 40%,64% 46%,100% 50%,64% 54%,55% 60%,50% 100%,45% 60%,36% 54%,0 50%,36% 46%,45% 40%);height:calc(var(--size)*1.48);animation:glisten 4s ease-in-out infinite}
+.card>h2:not(.divider):after{--size:10px;width:10px;margin-left:10px;vertical-align:middle}
+#skyDust .mote{animation:drift linear infinite;text-shadow:0 0 5px #b4dbff}
+[data-season=winter] #skyDust .mote:empty,[data-season=summer] #skyDust .mote{width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px #b4d7ff}
+[data-season=summer] #skyDust .mote{animation-direction:reverse;box-shadow:0 0 9px 2px #ffd167b0;background:#ffdf80}
+[data-season=spring] #skyDust .mote{border-radius:8% 85% 25% 80%;background:linear-gradient(35deg,#dc869f,#ffe7f1);height:calc(var(--size)*1.45)}
+[data-season=autumn] #skyDust .mote{border-radius:1% 90% 1% 90%;background:linear-gradient(40deg,#b73a13,#ffad2e,#ffe2a0);height:calc(var(--size)*1.55)}
+@keyframes glisten{0%,100%{opacity:.08;transform:scale(.3)}40%{opacity:1;transform:scale(1.16)}64%{opacity:.24;transform:scale(.45)}77%{opacity:.7;transform:scale(.73)}}
+@keyframes drift{0%{opacity:0;transform:translate(0,0)}12%,84%{opacity:.77}54%{opacity:.38;transform:translate(var(--drift),55vh) rotate(195deg)}100%{opacity:0;transform:translate(0,110vh) rotate(360deg)}}
+.diagram{padding:21px 26px;background:radial-gradient(ellipse at 20% 5%,#ae9edd12,transparent 70%),var(--paper)}
+.switchLine{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.switchLine button{padding:6px 11px;background:none;border:1px solid transparent;color:var(--muted);font:500 14px/1.3 -apple-system,Arial,sans-serif}
+.switchLine button.picked{color:var(--title);background:#dca34e11;border-color:#c79e5c70;box-shadow:inset 0 0 10px #dca34e0b}
+.switchLine button.picked:before{content:'✦';margin-right:6px;color:var(--gold);text-shadow:0 0 6px #ffc85280}
+.legend{display:flex;gap:22px;justify-content:center;align-items:center;margin:15px 0 4px;font:18px Georgia}
+.legend i{display:inline-block;vertical-align:middle;width:26px;height:1px;margin-right:8px;background:currentColor;box-shadow:0 0 6px currentColor;position:relative}
+.legend i:after{content:'';position:absolute;width:6px;height:6px;left:10px;top:-2.5px;transform:rotate(45deg);background:currentColor}
+.graph .axis{font:12px Georgia;fill:var(--muted);font-variant-numeric:tabular-nums}
+.thread{stroke-width:1.55;vector-effect:non-scaling-stroke;animation:drawLine .7s ease-out both}
+@keyframes drawLine{from{opacity:.15}to{opacity:1}}
+.starTip{filter:drop-shadow(0 0 3px #ffd67b) drop-shadow(0 0 7px #efb657ad);animation:shine 1.8s infinite alternate}
+.lineChart output{display:block;color:var(--muted);text-align:center;min-height:23px;font:14px/1.5 Georgia}
+.plotHit path{opacity:0;pointer-events:none}.plotHit:hover path{opacity:.35;stroke-dasharray:2 4}.plotHit{cursor:crosshair}
+.goalRow{display:grid;grid-template-columns:1fr minmax(75px,26%);align-items:center;gap:8px}
+.goalRow input[type=number]{margin:0}.goalRow label,.fx{display:flex;gap:9px;align-items:center;overflow-wrap:anywhere}
+.fx{margin-top:16px}.addition{padding:16px;background:var(--pale);border-radius:18px;margin-top:8px}
+.addition .grid{margin:8px 0}.metric small{overflow-wrap:anywhere}
+.constellation{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin:12px 0;text-align:center;font-size:13px}
+.constellation svg{display:block;max-width:83px;margin:auto}.constellation>div:not(.lit){filter:grayscale(1);opacity:.52}
+.constellation .lit svg{filter:drop-shadow(0 0 7px #f7cd6e57)}
+.still #skyDust,.still .dust,.still .card>h2:after{display:none!important}.still *{animation:none!important}
+@media(max-width:780px){.seasonTitle{padding:14px;min-height:106px}.seasonTitle:before{width:800px;left:auto;right:-40px}.seasonTitle h1{font-size:26px}.constellation{grid-template-columns:repeat(4,1fr)}.diagram.card{padding:14px}.switchLine button{padding:5px 8px;font-size:13px}.graph .axis{font-size:17px}.diagram .graph{min-width:540px}.lineChart{overflow-x:auto}.lineChart output{position:sticky;left:0;font-size:13px}.seasonTitle .datebar{gap:4px}.seasonTitle .datebar button{padding:5px 10px}}
+@media(prefers-reduced-motion:reduce){#skyDust,.dust{display:none!important}*,*:before,*:after{animation:none!important}}

@@ -54,7 +54,7 @@ const Store=(()=>{
   listen(['admin','art'],(k,v)=>{if(['duo','goal','gain','faces'].includes(k)&&v?.image?.startsWith('data:image/webp;base64,'))art[k]=v.image})
  }
  const same=(a,b)=>(a??null)===(b??null);
- async function save(d,old,row,note,oldNote){
+ async function save(d,old,row,note,oldNote,extra){
   const id=who,epoch=serial;
   if(!id||!Trail.valid(d)||d>Trail.key(new Date()))throw Error('Проверьте вход и дату');
   const keys=Trail.fields.filter(k=>!same(old[k],row[k]));
@@ -65,6 +65,13 @@ const Store=(()=>{
    const check=()=>{throw Error('Данные уже изменились. Закройте форму и откройте день заново.')};
    if(keys.some(k=>!same(live[k],old[k])))check();
    if(hasNote&&((await tx.get(noteRef)).data()?.text||'')!==oldNote)check();
+   let profileRef,log;
+   if(extra&&extra.old!==extra.next){
+    profileRef=ref(id,'profile','main');
+    const before=(await tx.get(profileRef)).data()?.plans?.[d]?.log||'{}';
+    if(before!==extra.old)check();
+    log=extra.next
+   }
    const updates=[];
    for(const k of keys){
     if(id==='o'){
@@ -78,6 +85,7 @@ const Store=(()=>{
    if(epoch!==serial)check();
    if(keys.length)Object.keys(live).length?tx.set(dayRef,live):tx.delete(dayRef);
    for(const [ptr,item]of updates)item?tx.set(ptr,{body:JSON.stringify(item)}):tx.delete(ptr);
+   if(profileRef)tx.set(profileRef,{plans:{[d]:{log}}},{merge:true});
    if(hasNote)tx.set(noteRef,{text:note},{merge:true})
   })
  }

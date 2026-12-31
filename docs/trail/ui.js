@@ -32,7 +32,10 @@ const Atelier=(()=>{
   const [k,n]=o.task;
   return [[k==='run'?best(g):k==='days'?g.days:k==='weeks'?g.wins:g.stats[k].count,n,feats[k]]]
  }
- const earned=(o,g)=>o.slot==='ride'?task(o,g).every(([v,n])=>v>=n):o.slot==='look'?false:g.level>=o.level||task(o,g).some(([v,n])=>v>=n);
+ const practice=o=>o.slot==='ride'?0:Math.ceil(Math.max(0,o.level-9)*7.5);
+ const ready=(o,g)=>g.full.length>=practice(o);
+ const met=(o,g)=>o.slot==='ride'?task(o,g).every(([v,n])=>v>=n):o.slot==='look'?false:g.level>=o.level||task(o,g).some(([v,n])=>v>=n);
+ const earned=(o,g)=>!!(g.legacy&&met(o,g.legacy))||ready(o,g)&&met(o,g);
  const owned=(o,g,d)=>earned(o,g)||d.bought.includes(o.key);
  function read(raw,g){
   let r;try{r=JSON.parse(raw)}catch{}
@@ -48,7 +51,7 @@ const Atelier=(()=>{
  const canLearn=(d,g,i)=>!!talents[i]&&free(d,g)>0&&d.ranks[i]<3&&(i%3===0||d.ranks[i-1]>0);
  const spent=d=>d.bought.reduce((s,k)=>s+by.get(k).price,0);
  const balance=(d,g)=>Math.max(0,Math.floor(g.xp/2)-spent(d));
- const canBuy=(o,g,d)=>o.price>0&&!owned(o,g,d)&&balance(d,g)>=o.price&&(o.slot!=='look'||g.level>=o.level);
+ const canBuy=(o,g,d)=>ready(o,g)&&o.price>0&&!owned(o,g,d)&&balance(d,g)>=o.price&&(o.slot!=='look'||g.level>=o.level);
  function toggle(o,d,g){
   if(!owned(o,g,d))return false;
   if(d.kit[o.slot]===o.key)delete d.kit[o.slot];
@@ -57,11 +60,10 @@ const Atelier=(()=>{
  }
  function buy(o,d,g){if(!canBuy(o,g,d))return false;d.bought.push(o.key);return toggle(o,d,g)}
  const threshold=n=>n*400+5*n*(n-1);
- return {goods,by,slots,stats,schools,talents,points,task,earned,owned,read,free,canLearn,spent,balance,canBuy,toggle,buy,threshold}
+ return {practice,ready,goods,by,slots,stats,schools,talents,points,task,earned,owned,read,free,canLearn,spent,balance,canBuy,toggle,buy,threshold}
 })();
 if(typeof module!=='undefined')module.exports=Atelier;
 
-'use strict';
 (()=>{
 const M=Trail,$=s=>document.querySelector(s),root=$('#app'),modal=$('#modal');
 const names={o:'Олеся',r:'Роза'},labels={w:'Вес',s:'Шаги',p:'Планка',t:'Растяжка',a:'Пресс',log:'Дневник',all:'Полный комплекс'},units={w:'кг',s:'шагов',p:'с',t:'мин',a:'раз'};
@@ -69,7 +71,7 @@ const pages=['Сегодня','Дневник','Мы вдвоём','Героин
 const pathNames=['Долина пробуждения','Серебряный лес','Озеро отражений','Цветущие холмы','Обсерватория ветров','Солнечный берег','Изумрудные острова','Город фонтанов','Янтарная долина','Горы туманов','Хрустальные пещеры','Небесная цитадель'];
 const badgeNames=['Искра','Первая звезда','Серебряный лист','Кристалл постоянства','Лунный амулет','Сердце леса','Крылья хранительницы','Корона стихий','Легенда года'];
 const symbols=['✦','❖','❧','✧','☾','❀','✵','♕','☀'];
-const now=()=>M.key(new Date()),fmt=(d,y=false)=>new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',...(y?{year:'numeric'}:{})}),num=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const now=()=>M.key(new Date()),fmt=(d,y=false)=>new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',...(y?{year:'numeric'}:{})}),num=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
 const esc=s=>String(s??'').replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';'),seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 const seconds=v=>v<60?num(v)+' с':Math.floor(v/60)+' мин '+(v%60?num(v%60)+' с':'');
 const value=(k,v)=>v==null?'–':v===true?'Выполнено':(k==='t'||k==='a')&&v===0?'Нет':k==='p'?seconds(v):num(v)+' '+units[k];
@@ -223,7 +225,7 @@ function level(id){
  return '<div class="flex">'+avatar(id)+'<div><h3>'+names[id]+'</h3><small>Уровень '+g.level+' · '+num(g.xp)+' опыта · '+g.stars+' из 54 наград</small></div></div>'+bar(g.xp,g.next)+'<small>До уровня '+(g.level+1)+' · '+num(Math.max(0,g.next-g.xp))+' опыта и '+Math.max(0,g.level*7-g.days)+' дн.</small>'
 }
 function stats(x){
- const r=M.progress(x,at),k=r.weights.at(-1),delta=k&&x.profile.start?+(k[1]-x.profile.start).toFixed(2):null;
+ const r=M.progress(x,at),k=r.weights.at(-1),delta=k&&x.profile.start?+(k[1]-x.profile.start).toFixed(3):null;
  return '<div class="grid three keep">'+[['Вес',k?num(k[1])+' кг':'–'],['От старта',delta!=null?(delta>0?'+':'')+num(delta)+' кг':'–'],['Цель',x.profile.goal?num(x.profile.goal)+' кг':'–']].map(([a,b])=>'<div><small>'+a+'</small><h3>'+b+'</h3></div>').join('')+'</div>'+(k?'<small>Замер за '+fmt(k[0],true)+'</small>':'')
 }
 function streaks(id){
@@ -234,23 +236,58 @@ function streaks(id){
  }).join('')
 }
 function home(){
- const x=state[me],r=x.days[at]||{},p=M.plan(x,at),g=M.progress(x,at),rest=p.rest.includes(new Date(at+'T12:00:00').getDay());
- const todayCard=card('',line('<h2>'+fmt(at,true)+'</h2>',btn('edit:'+at,M.recorded(r)?'Изменить':'Записать','primary'))+(rest?pill('День отдыха'):'')+
- '<div class="grid keep">'+['s','p','t','a'].map(k=>'<div class="metric"><small>'+labels[k]+'</small><h3>'+value(k,r[k])+'</h3>'+(k==='s'||k==='p'?bar(r[k]||0,p[k])+'<small>Цель · '+value(k,p[k])+'</small>':'')+'</div>').join('')+'</div>'+row('Вес за день','<b>'+value('w',r.w)+'</b>')+row('Комплекс',pill(g.full.includes(at)?'Выполнен':'Выполнено '+['s','p','t','a'].filter(k=>r[k]>=(p[k]||1)).length+' из 4')));
+ const x=state[me],todayCard=planToday(x,at);
  return '<div class="dashboard"><div class="stack"><section class="card dress">'+arena(me)+'<div class="actions centered">'+btn('page:3','Моя героиня','gold')+btn('tab:goods','Лавка')+btn('tab:earn','Как заработать')+'</div></section>'+card('Динамика веса',stats(x)+chart('w',[me],30,'raw'))+'</div><div class="stack">'+todayCard+nextPrize(me)+levelPanel(me)+card('Мои серии',streaks(me)+btn('page:4','Все награды','link'))+'</div></div>'
 }
-function chart(k,ids,n,kind){
+function metricsFor(ids){
+ const items=['w','s','p','t','a'].map(k=>({key:k,name:labels[k],unit:units[k]})),seen=new Set();
+ for(const id of ids)for(const d of Object.keys(state[id].profile.plans).sort()){
+  if(d>at)continue;
+  for(const o of state[id].profile.plans[d].custom||[]){
+   const code=o.name.trim().toLowerCase()+'-'+o.unit;
+   if(!seen.has(code)){seen.add(code);items.push({key:o.id,name:o.name,unit:M.unitsExtra[o.unit],code})}
+  }
+ }
+ return items
+}
+function diagram(ids){
+ const items=metricsFor(ids),m=items.find(m=>m.key===metric)||items[0];
+ const modes=m.key==='w'?{raw:'кг',delta:'Изменение, кг',percent:'Изменение, %'}:{raw:m.unit,goal:'К цели, %'};
+ const selector=(a,map,v)=>'<div class="switchLine">'+Object.entries(map).map(([k,t])=>btn(a+':'+k,esc(t),k===v?'picked':'')).join('')+'</div>';
+ return '<section class="card diagram">'+line(selector('metric',Object.fromEntries(items.map(o=>[o.key,o.name])),m.key),selector('mode',modes,mode))+
+ '<div class="legend">'+ids.map(id=>'<span class="'+id+'"><i></i>'+names[id]+'</span>').join('')+'</div>'+chart(m.key,ids,period,m.key===metric?mode:'raw',m)+'</section>'
+}
+function chart(k,ids,n,kind,m={name:labels[k],unit:units[k]}){
  const all=ids.map(id=>{
-  const x=state[id],keys=Object.keys(x.days).filter(d=>d<=at&&(!n||d>=M.shift(at,1-n))&&x.days[d][k]!=null).sort();
-  return keys.map(d=>{const v=x.days[d][k],p=M.plan(x,d);
-   return [d,kind==='goal'?100*v/(p[k]||1):kind==='delta'?v-x.profile.start:kind==='percent'?(v-x.profile.start)*100/x.profile.start:+v]})
+  const x=state[id];
+  return calendarValues(x).flatMap(d=>{
+   if(d>at||n&&d<M.shift(at,1-n))return [];
+   const p=M.plan(x,d),key=m.code?p.custom.find(o=>o.name.trim().toLowerCase()+'-'+o.unit===m.code)?.id:k;
+   const val=M.entry(x,d)[key],goal=M.goal(p,key);
+   if(val==null||kind==='goal'&&goal&&val===true)return [];
+   if((kind==='delta'||kind==='percent')&&!x.profile.start)return [];
+   return [[d,kind==='goal'?100*val/(goal||1):kind==='delta'?val-x.profile.start:kind==='percent'?(val-x.profile.start)*100/x.profile.start:+val,val]]
+  })
  });
  const flat=all.flat();if(!flat.length)return empty('За этот период записей нет');
- const start=n?M.shift(at,1-n):flat.map(r=>r[0]).sort()[0];
- const time=d=>Date.parse(d)/86400000,values=flat.map(r=>r[1]),hi=Math.max(...values),lo=Math.min(...values),gap=Math.max(.1,(hi-lo)*.12);
- const x=d=>66+502*(time(d)-time(start))/Math.max(1,time(at)-time(start)),y=v=>180-155*(v-lo+gap)/(hi-lo+2*gap);
- let out='<svg class="graph" viewBox="0 0 600 218" role="img" aria-label="'+labels[k]+' по дням">';
- for(const v of [...new Set([lo,(hi+lo)/2,hi])])out+='<path stroke-dasharray="3 6" stroke="var(--line)" d="M63 '+y(v)+'H583"/><text fill="currentColor" font-size="15" text-anchor="end" x="57" y="'+(y(v)+5)+'">'+num(v)+'</text>';
+ const start=flat.map(r=>r[0]).sort()[0],end=flat.map(r=>r[0]).sort().at(-1);
+ const time=d=>Date.parse(d)/86400000,values=flat.map(r=>r[1]),hi=Math.max(...values),lo=Math.min(...values);
+ const span=hi-lo,rough=span/3,scale=Math.pow(10,Math.floor(Math.log10(rough||1))),step=([1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*scale>=rough)||10)*scale;
+ const bottom=span?Math.floor(lo/step)*step:lo-1,top=span?Math.ceil(hi/step)*step:lo+1;
+ const wide=ids.length===2||page===1,W=wide?850:565,H=wide?239:207,L=wide?65:51,R=W-40,ground=H-35;
+ const x=d=>start===end?(L+R)/2:L+(R-L)*(time(d)-time(start))/(time(end)-time(start)),y=v=>ground-(ground-23)*(v-bottom)/(top-bottom);
+ const ticks=span?Math.round((top-bottom)/step)+1:3;
+ let out='<div class="lineChart"><svg class="graph" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(m.name)+' по дням">';
+ out+=seq(ticks,i=>{
+  const v=bottom+(span?step:1)*i;
+  return '<path stroke="currentColor" opacity=".16" stroke-dasharray="1 5" d="M'+L+' '+y(v)+'H'+(R+8)+'"/><text class="axis" text-anchor="end" x="'+(L-12)+'" y="'+(y(v)+4)+'">'+num(v)+'</text>'
+ });
+ const labelsX=Math.min(wide?6:4,1+time(end)-time(start));
+ out+=seq(labelsX,i=>{
+  const d=M.shift(start,Math.round((time(end)-time(start))*i/Math.max(1,labelsX-1)));
+  return '<text class="axis" text-anchor="middle" x="'+x(d)+'" y="'+(H-9)+'">'+fmt(d)+'</text>'
+ });
+ const paths=[],dots=[],tips=new Map();
  all.forEach((ls,i)=>{
   if(!ls.length)return;
   const color='var(--'+ids[i]+')',points=ls.map(([d,v])=>[x(d),y(v)]),id='wash'+ids[i]+k;
@@ -261,31 +298,45 @@ function chart(k,ids,n,kind){
    const [u,v]=points[j],h=(a-u)/3;
    path+=' C'+[u+h,v+h*tangent[j],a-h,b-h*tangent[j+1],a,b].join(' ')
   });
-  out+='<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".24"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+
-   '<path d="'+path+' V184 H'+points[0][0]+'Z" fill="url(#'+id+')"/><path class="silk" stroke="'+color+'" stroke-width="2.3" stroke-linecap="round" fill="none" d="'+path+'"/>';
-  ls.forEach(([d,v],j)=>{
-   out+='<circle fill="var(--paper)" stroke="'+color+'" stroke-width="1.7" cx="'+x(d)+'" cy="'+y(v)+'" r="'+(ls.length>70?1.5:3)+'"><title>'+names[ids[i]]+' · '+fmt(d)+' · '+num(v)+'</title></circle>';
-   if(j===ls.length-1)out+='<g transform="translate('+x(d)+' '+y(v)+')" class="laststar"><circle r="9" fill="'+color+'" opacity=".22"/><path fill="#ffe1a0" stroke="#fff4cc" d="M0 -14Q1 -2 11 0Q1 1 0 14Q-1 1 -11 0Q-1 -2 0 -14"/><path fill="'+color+'" d="M-9 -12l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/></g>'
+  out+='<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".14"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+
+   '<path d="'+path+' V'+ground+' H'+points[0][0]+'Z" fill="url(#'+id+')"/>';
+  paths.push('<path class="thread" pathLength="1" stroke="'+color+'" stroke-linecap="round" fill="none" d="'+path+'"/>');
+  ls.forEach(([d,v,orig],j)=>{
+   const item=names[ids[i]]+' · '+(kind==='raw'&&(orig===true||m.unit==='отметка')?(orig?'Да':'Нет'):num(v)+' '+(kind==='percent'||kind==='goal'?'%':m.unit));
+   tips.set(d,[...(tips.get(d)||[]),item]);
+   if(j===ls.length-1)dots.push('<g transform="translate('+x(d)+' '+y(v)+')"><circle r="6" fill="'+color+'" opacity=".22"/><g class="starTip"><path fill="#fff1bc" d="M0 -10Q.9 -1 8 0Q.9 1 0 10Q-.9 1 -8 0Q-.9 -1 0 -10"/><path fill="'+color+'" d="M-8 -10l.6 3.4L-4 -6l-3.4.6L-8 -2l-.6-3.4L-12 -6l3.4-.6Z"/></g></g>');
+   else if(ls.length<70)dots.push('<circle fill="'+color+'" cx="'+x(d)+'" cy="'+y(v)+'" r="1.85"/>')
   })
  });
-
- return out+'<g font-size="16" fill="currentColor"><text x="65" y="211">'+fmt(start)+'</text><text text-anchor="end" x="573" y="211">'+fmt(at)+'</text></g></svg>'
+ const dates=[...tips.keys()].sort();
+ return out+paths.join('')+dots.join('')+dates.map((d,i)=>{
+  const left=i?(x(d)+x(dates[i-1]))/2:L-12,right=i+1<dates.length?(x(d)+x(dates[i+1]))/2:R+12;
+  return '<g class="plotHit" data-tip="'+esc([fmt(d,true),...tips.get(d)].join('　'))+'"><rect fill="transparent" x="'+left+'" y="6" width="'+(right-left)+'" height="'+ground+'"/><path stroke="currentColor" d="M'+x(d)+' 10V'+ground+'"/></g>'
+ }).join('')+'</svg><output>Коснитесь линии, чтобы увидеть значения за день</output></div>'
 }
+const calendarValues=x=>M.calendar(x);
+function graphTip(e){
+ const point=e.target.closest?.('[data-tip]');if(!point)return;
+ point.closest('.lineChart').querySelector('output').textContent=point.dataset.tip
+}
+document.addEventListener('pointerover',graphTip);
+document.addEventListener('pointerdown',graphTip);
+
 function filters(){
  return '<div class="actions">'+[[1,'День'],[7,'7 дней'],[30,'30 дней'],[90,'90 дней'],[0,'Всё время']].map(([k,v])=>btn('period:'+k,v,k===period?'active':'')).join('')+'</div>'
 }
-const relevant=id=>Object.keys(state[id].days).filter(d=>d<=at&&(!period||d>=M.shift(at,1-period))&&M.recorded(state[id].days[d])).sort().reverse();
+const relevant=id=>M.calendar(state[id]).filter(d=>d<=at&&(!period||d>=M.shift(at,1-period))).reverse();
 function journal(compare){
  const ids=compare?M.people:[me];
  const summary=ids.map(id=>{
-  const x=state[id],ds=relevant(id),sum=k=>ds.reduce((n,d)=>n+(x.days[d][k]||0),0),count=k=>ds.filter(d=>x.days[d][k]>0).length;
+  const x=state[id],ds=relevant(id),sum=k=>ds.reduce((n,d)=>n+(M.entry(x,d)[k]||0),0),count=k=>ds.filter(d=>M.entry(x,d)[k]>0).length;
   return card('',line('<h2 class="'+id+'">'+(id==='o'?'☾ ':'❀ ')+names[id]+'</h2>',pill(ds.length+' дн. с записями'))+stats(x)+row('Шаги за период',num(sum('s')))+row('Планка за период',seconds(sum('p')))+row('Растяжка · Пресс',count('t')+' дн. · '+count('a')+' дн.')+'<details class="fold"><summary>Серии и рекорды</summary>'+streaks(id)+'</details>')
  }).join('');
  const rows=ids.flatMap(id=>relevant(id).map(d=>[id,d])).sort((a,b)=>b[1].localeCompare(a[1]));
- let modes=metric==='w'?{raw:'Вес, кг',delta:'От старта, кг',percent:'От старта, %'}:{raw:metric==='p'?'Секунды':'Шаги',goal:'Выполнение цели, %'};
+ const extra=(id,d)=>M.plan(state[id],d).custom.filter(o=>M.entry(state[id],d)[o.id]!=null).map(o=>esc(o.name)+' · '+(o.unit==='tick'?(M.entry(state[id],d)[o.id]?'Да':'Нет'):num(M.entry(state[id],d)[o.id])+' '+M.unitsExtra[o.unit])).join('<br>');
  return line(filters(),compare?btn('export','Скачать CSV'):btn('edit:'+at,'Запись за '+fmt(at),'primary'))+
- '<div class="'+(compare?'grid':'stack')+'">'+summary+'</div>'+card('',line('<div class="actions">'+['w','s','p'].map(k=>btn('metric:'+k,labels[k],k===metric?'active':'')).join('')+'</div>','<div class="actions">'+Object.keys(modes).map(k=>btn('mode:'+k,modes[k],mode===k?'active':'')).join('')+'</div>')+ids.map(id=>'<b class="'+id+'">● '+names[id]+'</b>　').join('')+chart(metric,ids,period,mode))+
- card('История',rows.length?'<div class="table"><table><thead><tr><th>Дата</th><th>Героиня</th>'+M.fields.map(k=>'<th>'+labels[k]+'</th>').join('')+'<th></th></tr></thead><tbody>'+rows.map(([id,d])=>'<tr><td>'+fmt(d,true)+'</td><td class="'+id+'">'+names[id]+'</td>'+M.fields.map(k=>'<td>'+value(k,state[id].days[d][k])+'</td>').join('')+'<td>'+(id===me?btn('edit:'+d,'Изменить','link'):'')+'</td></tr>').join('')+'</tbody></table></div>':empty('Записей пока нет'))
+ '<div class="'+(compare?'grid':'stack')+'">'+summary+'</div>'+diagram(ids)+
+ card('История',rows.length?'<div class="table"><table><thead><tr><th>Дата</th><th>Героиня</th>'+M.fields.map(k=>'<th>'+labels[k]+'</th>').join('')+'<th>Другие занятия</th><th></th></tr></thead><tbody>'+rows.map(([id,d])=>'<tr><td>'+fmt(d,true)+'</td><td class="'+id+'">'+names[id]+'</td>'+M.fields.map(k=>'<td>'+value(k,M.entry(state[id],d)[k])+'</td>').join('')+'<td>'+extra(id,d)+'</td><td>'+(id===me?btn('edit:'+d,'Изменить','link'):'')+'</td></tr>').join('')+'</tbody></table></div>':empty('Записей пока нет'))
 }
 function gem(i,j){
  const c=['#335680','#775294','#377e61','#a24e59','#467681','#836438'][j%6],n=5+i;
@@ -293,9 +344,9 @@ function gem(i,j){
 }
 function badges(){
  const g=M.progress(state[focus],at);
- return line(pickPerson(),pill(g.stars+' из 54'))+'<small>Награды остаются после перерыва. Множитель показывает число полных серий. Исправление старых записей пересчитывает результат.</small>'+M.skills.map((k,j)=>{
-  const c=g.stats[k];
-  return card('',line('<h2>'+labels[k]+'</h2>','<small>Сейчас '+c.now+' дн. · Рекорд '+c.best+' дн.</small>')+'<div class="badges">'+seq(9,i=>'<div class="gem '+(c.repeat[i]?'':'locked')+'">'+gem(i,j)+'<b>'+badgeNames[i]+'</b><small>'+M.marks[i]+' дн.'+(c.repeat[i]?' · × '+c.repeat[i]:'')+'</small></div>')+'</div>')
+ const more=Object.values(g.customStats);return line(pickPerson(),pill((g.stars+more.reduce((a,t)=>a+t.repeat.filter(Boolean).length,0))+' из '+(54+9*more.length)))+trophies(g)+'<small>Награды остаются после перерыва. Множитель показывает число полных серий. Исправление старых записей пересчитывает результат.</small>'+[...M.skills,...Object.keys(g.customStats)].map((k,j)=>{
+  const c=g.stats[k]||g.customStats[k];
+  return card('',line('<h2>'+esc(labels[k]||c.name)+'</h2>','<small>Сейчас '+c.now+' дн. · Рекорд '+c.best+' дн.</small>')+'<div class="badges">'+seq(9,i=>'<div class="gem '+(c.repeat[i]?'':'locked')+'">'+gem(i,j)+'<b>'+badgeNames[i]+'</b><small>'+M.marks[i]+' дн.'+(c.repeat[i]?' · × '+c.repeat[i]:'')+'</small></div>')+'</div>')
  }).join('')
 }
 function quest(title,n,v,unit){
@@ -332,7 +383,7 @@ function arena(id,detail=false){
 }
 function meter(label,v,n){return '<div class="gauge">'+line('<span>'+label+'</span>','<b>'+num(v)+' / '+num(n)+'</b>')+bar(v,n)+'</div>'}
 function nextPrize(id){
- const g=game(id),d=kitView(id),options=A.goods.filter(o=>o.task&&!A.owned(o,g,d)).map(o=>{
+ const g=game(id),d=kitView(id),options=A.goods.filter(o=>o.task&&A.ready(o,g)&&!A.owned(o,g,d)).map(o=>{
   const [v,n,t]=A.task(o,g)[0],current=o.task[0]==='run'?g.streak:v;
   return {o,n,t,current,left:n-current}
  }).sort((a,b)=>a.left-b.left);
@@ -342,20 +393,20 @@ function nextPrize(id){
 }
 function levelPanel(id){
  const g=game(id),lo=A.threshold(g.level-1),days=g.days-(g.level-1)*7;
- const r=state[id].days[now()]||{},p=M.plan(state[id],now()),energy=[r.s>=p.s,r.p>=p.p,r.t>0,r.a>0].filter(Boolean).length*25;
- const vitality=Math.round(100*M.dates(now(),7).filter(k=>M.active(state[id].days[k])).length/7);
- return card('До уровня '+(g.level+1),sparkle()+meter('Опыт',Math.min(g.next-lo,g.xp-lo),g.next-lo)+meter('Активные дни',Math.min(days,7),7)+
- '<div class="grid keep">'+meter('Бодрость',vitality,100)+meter('Энергия',energy,100)+'</div><small>Бодрость зависит от дней движения за неделю, энергия – от четырёх целей сегодня.</small>'+btn('tab:earn','Как заработать XP и золото','link'))
+ const r=M.entry(state[id],now()),p=M.plan(state[id],now()),check=M.check(r,p),energy=Math.round(100*check.done/check.total);
+ const vitality=Math.round(100*M.dates(now(),7).filter(k=>M.active(M.entry(state[id],k))).length/7);
+ return card('До уровня '+(g.level+1),sparkle()+meter('Опыт',Math.max(0,Math.min(g.next-lo,g.xp-lo)),g.next-lo)+meter('Активные дни',Math.min(days,7),7)+
+ '<div class="grid keep">'+meter('Бодрость',vitality,100)+meter('Энергия',energy,100)+'</div><small>Бодрость зависит от дней движения за неделю, энергия – от доли выполненных целей плана сегодня.</small>'+btn('tab:earn','Как заработать XP и золото','link'))
 }
 function ledger(g,d){
  const titles=['Дни движения · 10 XP за день','Каждые 3 активных дня · 25 XP','Личные цели и комплексы','Недельные цели · 20 XP','Печати месяца · 80 XP','Серии движения'];
  const next=M.milestones.find(([n])=>n>g.streak);
  return '<h3>Как заработать</h3>'+meter('Следующая награда · 25 XP',g.days%3,3)+meter('Движение на этой неделе · 20 XP',g.weekDays,g.weekGoal)+(next?meter('Серия движения · '+next[1]+' XP',g.streak,next[0]):'')+
- '<p>Засчитывается день с шагами, планкой, растяжкой или прессом. Несколько тренировок за день дают один активный день. Вес на опыт не влияет.</p>'+
- '<p>Личные цели приносят ещё 25 XP за норму шагов и по 15 XP за планку по цели, растяжку и пресс. За все четыре в один день добавляется 10 XP.</p>'+
- '<p>Выполните каждый из четырёх видов активности хотя бы раз за календарный месяц, чтобы получить печать.</p>'+
+ '<p>Любое записанное движение даёт активный день. Для зачёта плана выполните цели выбранного режима. Несколько тренировок за день дают один активный день. Вес на опыт не влияет.</p>'+
+ '<p>За норму шагов добавляется 25 XP, за каждую другую выполненную цель – 15 XP. Всего за занятия до 70 XP в день, ещё 10 XP за выполнение плана.</p>'+
+ '<p>Запишите четыре разных вида активности хотя бы раз за календарный месяц, чтобы получить печать.</p>'+
  '<p>Награды за серию начисляются один раз за каждую отметку в серии. Запланированный отдых сохраняет серию.</p><div class="medals">'+M.milestones.map(([n,xp],i)=>'<div class="'+(g.awards[i]?'lit':'')+'">'+n+' дн.<small>+'+xp+' XP · × '+g.awards[i]+'</small></div>').join('')+'</div>'+
- '<h3>Кошелёк</h3>'+Object.values(g.income).map((v,i)=>row(titles[i],num(v)+' XP')).join('')+row('Всего опыта',num(g.xp)+' XP')+row('Заработано · 1 за 2 XP',num(Math.floor(g.xp/2))+' зол.')+row('Покупки',num(A.spent(d))+' зол.')+d.bought.map(k=>row(A.by.get(k).name,'−'+A.by.get(k).price)).join('')+row('Остаток',num(A.balance(d,g))+' зол.')+
+ penaltyInfo(g)+'<h3>Кошелёк</h3>'+Object.values(g.income).map((v,i)=>row(titles[i],num(v)+' XP')).join('')+row('Пропуски','−'+g.penalty+' XP')+row('Всего опыта',num(g.xp)+' XP')+row('Заработано · 1 за 2 XP',num(Math.floor(g.xp/2))+' зол.')+row('Покупки',num(A.spent(d))+' зол.')+d.bought.map(k=>row(A.by.get(k).name,'−'+A.by.get(k).price)).join('')+row('Остаток',num(A.balance(d,g))+' зол.')+
  '<small>Исправления записей пересчитывают опыт и доступ к наградам. Купленные вещи сохраняются. У каждой героини свой кошелёк, отдельный от Dayline.</small>'
 }
 function traits(id){
@@ -381,13 +432,13 @@ function shopPane(id,g,d){
  const items=A.goods.filter(o=>inv?o.slot!=='ride'&&A.owned(o,g,d):o.slot===cat);
  if(inv)return '<div class="goods">'+items.map(o=>tile(o,edit?'wear:'+o.key:'slot:'+o.slot,d.kit[o.slot]===o.key?'checked':'',o.name+(o.bonus?' · +'+o.bonus+' '+A.stats[o.stat] :''))).join('')+'</div><small>'+(edit?'Нажмите на вещь, чтобы надеть или снять её. Сохраните комплект после примерки.':'Здесь можно посмотреть, что заработала другая героиня.')+'</small>';
  const picker=shop==='goods'?'<div class="actions choices">'+Object.keys(A.slots).filter(k=>!['look','pet','ride'].includes(k)).map(k=>btn('slot:'+k,A.slots[k],slot===k?'active':'')).join('')+'</div>':'';
- const help=cat==='ride'?'Выполняйте цель по шагам в разные недели. Скакун появится в путешествии. Купить его нельзя.':cat==='look'?'Цвет и фасон меняются вместе с плащом. Надетые доспехи и плащ перекрывают образ. Новая пара открывается каждые 5 уровней.':'Вещь открывается бесплатно за достижение или уровень. За заработанное золото её можно получить раньше.';
+ const help=cat==='ride'?'Выполняйте цель по шагам в разные недели. Скакун появится в путешествии. Купить его нельзя.':cat==='look'?'Цвет и фасон меняются вместе с плащом. Надетые доспехи и плащ перекрывают образ. Новая пара каждые 5 уровней. Для поздних образов нужны и выполненные планы.':'Вещь открывается бесплатно за достижение или уровень. Редкие вещи требуют ещё и выполненных планов. До этого порога купить их за золото нельзя.';
  return picker+'<small>'+help+'</small>'+items.map(o=>{
   const own=A.owned(o,g,d),on=d.kit[o.slot]===o.key,can=A.canBuy(o,g,d),task=A.task(o,g);
   const title='<b>'+o.name+'</b>'+(o.bonus?'<small>'+A.stats[o.stat]+' +'+o.bonus+'</small>':'');
   let action=own?(on?'Снять':o.slot==='ride'?'В путь':'Надеть'):can?'Купить · '+o.price+' зол.':'';
   const need=own?(d.bought.includes(o.key)?'Куплено':'Получено'):o.slot==='ride'?'Оба условия':(o.slot==='look'?'Покупка с уровня ':'Бесплатно с уровня ')+o.level+(task.length?' или за достижение':'');
-  return '<div class="offer '+(own?'':'lockedItem')+'"><div class="tile">'+jewel(o)+'</div><div>'+title+'<small>'+need+'</small>'+(!own?task.map(([v,n,t])=>meter(t,v,n)).join('')+(o.price&&!can?'<small>Цена · '+o.price+' зол.'+(o.price>A.balance(d,g)?' · осталось накопить '+num(o.price-A.balance(d,g)):'')+'</small>':''):'')+'</div>'+(edit&&action?btn((own?'wear:':'buy:')+o.key,action,on?'':'gold'):on?pill('Выбрано'):'')+'</div>'
+  return '<div class="offer '+(own?'':'lockedItem')+'"><div class="tile">'+jewel(o)+'</div><div>'+title+'<small>'+need+'</small>'+(!own&&A.practice(o)?meter('Обязательно · выполненные планы',g.full.length,A.practice(o)):'')+(!own?task.map(([v,n,t])=>meter(t,v,n)).join('')+(o.price&&!can?'<small>Цена · '+o.price+' зол.'+(o.price>A.balance(d,g)?' · осталось накопить '+num(o.price-A.balance(d,g)):'')+'</small>':''):'')+'</div>'+(edit&&action?btn((own?'wear:':'buy:')+o.key,action,on?'':'gold'):on?pill('Выбрано'):'')+'</div>'
  }).join('')
 }
 function inventory(id){
@@ -435,42 +486,121 @@ async function closetAction(k,v){
  if(k!=='learn')requestAnimationFrame(()=>$('.arena')?.scrollIntoView({block:'start'}))
 }
 
-function settings(){
- const x=state[me],p=x.profile,z=M.plan(x,now());
- return '<div class="grid"><form id="plans" class="card stack"><h2>Мои цели · '+names[me]+'</h2>'+
- input('goal','Желаемый вес, кг',p.goal,'type="number" step=".01" min="1" max="1000" required')+
- input('s','Шагов в день',z.s,'type="number" min="1" max="1000000" step="1" required')+
- input('p','Планка, секунд',z.p,'type="number" min="1" step="1" max="86400" required')+
- '<div><b>Дни отдыха</b><div class="pick">'+['Вс','Пн','Вт','Ср','Чт','Пт','Сб'].map((l,i)=>'<label><input name="rest" type="checkbox" value="'+i+'" '+(z.rest.includes(i)?'checked':'')+'>'+l+'</label>').join('')+'</div><small>План и отдых действуют с сегодняшнего дня. Пропущенный отдых не обрывает серию и не добавляет дней.</small></div><label><input name="show" type="checkbox" '+(p.show?'checked':'')+'> Менять силуэт по динамике веса</label><button class="primary">Сохранить цели</button></form><div class="stack">'+
- card('Мой дневник','<p>Показатели и достижения видны обеим героиням. Заметки доступны только автору. Цели для серий действуют в этом трекере.</p><div class="row actions">'+btn('backup','Мой архив JSON')+btn('export','Сравнение CSV')+'</div>')+
- card('Опыт и награды','<p>Движение приносит опыт. За каждые 2 XP начисляется 1 золотой. Награды за тренировки и кошельки героинь независимы от Dayline.</p>'+btn('tab:earn','Посмотреть все начисления','link'))+
- card('Устройство',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+
- '</div></div>'
+const modesPlan={one:'Лёгкий · одна цель',half:'Обычный · не меньше половины',all:'Полный · все цели'};
+const seasons={auto:'По календарю',winter:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень'};
+let climate='auto',moving=true;
+try{climate=localStorage.getItem('trailsWeather')||'auto';moving=localStorage.getItem('trailsFX')!=='off'}catch{}
+function weather(){
+ const s=climate!=='auto'&&Object.hasOwn(seasons,climate)?climate:Object.keys(seasons)[1+Math.floor((new Date().getMonth()+1)%12/3)];
+ document.documentElement.dataset.season=s;document.documentElement.classList.toggle('still',!moving);
+ let layer=$('#skyDust');
+ if(!layer){
+  layer=document.createElement('div');layer.id='skyDust';layer.setAttribute('aria-hidden','true');document.body.appendChild(layer)
+ }
+ if(layer.dataset.season!==s){
+  layer.dataset.season=s;
+  layer.innerHTML=seq(76,i=>{
+   const star=i%3===0;
+   return '<i class="'+(star?'shimmer':'mote')+'" style="left:'+(i*61.73%100)+'%;top:'+(star?i*37.1%100+'%':'-25px')+';--drift:'+(i*19%160-80)+'px;--size:'+(star?9+i%8:6+i%10)+'px;animation-duration:'+(star?3+i%5:11+i%14)+'s;animation-delay:-'+i*1.77+'s">'+(!star&&s==='winter'&&i%2?'❄':'')+'</i>'
+  })
+ }
+ return seasons[s]
 }
+const modeDay=()=>now()<M.launch?M.launch:now();
+const activityName=o=>esc(o.name)+' · '+M.unitsExtra[o.unit];
+function scheduleForm(d){
+ const p=M.plan(state[me],d);
+ return '<div class="stack" id="scheduleForm">'+pick('routineMode','Когда засчитывать день',modesPlan,p.mode)+
+ '<small>Отметьте обязательные занятия. Остальные можно записывать дополнительно. В день отдыха пропуск не учитывается.</small>'+
+ ['s','p','t','a',...p.custom.map(o=>o.id)].map(k=>{
+  const o=p.custom.find(o=>o.id===k),tag=o?activityName(o):labels[k]+', '+units[k],target=M.goal(p,k);
+  return '<div class="goalRow"><label><input type="checkbox" name="required" value="'+k+'" '+(p.routine.includes(k)?'checked':'')+'> '+tag+'</label>'+
+   (o?.unit==='tick'?'<small>По отметке</small>':'<input aria-label="Цель · '+tag+'" name="goal_'+k+'" type="number" step="'+(o?.unit==='km'?'.01':'1')+'" min="'+(['a','t'].includes(k)?0:o?.unit==='km'?'.01':1)+'" max="'+({p:86400,t:1440,a:100000}[k]||1000000)+'" value="'+target+'" required>')+'</div>'
+ }).join('')+'<small>Для растяжки и пресса цель 0 означает «по отметке».</small>'+
+ '<div id="additions"></div>'+btn('newActivity','＋ Добавить занятие')+
+ '<div><b>Дни отдыха</b><div class="pick">'+['Вс','Пн','Вт','Ср','Чт','Пт','Сб'].map((l,i)=>'<label><input name="rest" type="checkbox" value="'+i+'" '+(p.rest.includes(i)?'checked':'')+'>'+l+'</label>').join('')+'</div></div></div>'
+}
+function addActivity(){
+ const k='x'+crypto.randomUUID().replaceAll('-','').slice(0,12);
+ $('#additions').insertAdjacentHTML('beforeend','<section class="addition" id="'+k+'"><input type="hidden" name="newKeys" value="'+k+'">'+input('name_'+k,'Название занятия','','required maxlength="40" placeholder="Например, приседания"')+'<div class="grid keep">'+pick('unit_'+k,'Измерение',{tick:'Отметка',sec:'Секунды',min:'Минуты',rep:'Повторы',km:'Километры'},'tick')+input('goal_'+k,'Цель',1,'type="number" min=".01" max="1000000" step=".01" disabled required')+'</div>'+line('<label><input type="checkbox" name="required" value="'+k+'" checked> В плане</label>',btn('removeNew:'+k,'Убрать','link'))+'</section>')
+}
+function settings(){
+ const x=state[me],p=x.profile,d=modeDay(),changes=Object.keys(p.plans).filter(k=>k>=now()&&p.plans[k].routine).sort();
+ return '<div class="grid"><form id="plans" class="card stack"><h2>План занятий · '+names[me]+'</h2>'+
+ input('since','Действует с',d,'id="since" type="date" min="'+now()+'" required')+(changes.length?'<small>Сохранённые планы · '+changes.map(k=>fmt(k,true)).join(' · ')+'</small>':'')+
+ scheduleForm(d)+'<button class="primary">Сохранить план</button><small>План действует до следующего изменения. При смене даты откроются сохранённые цели выбранного дня.</small></form><div class="stack">'+
+ card('Времена года',pick('climate','Оформление на этом устройстве',seasons,climate)+'<label class="fx"><input type="checkbox" id="motion" '+(moving?'checked':'')+'> Снег, лепестки, светлячки и искры</label>')+
+ '<form class="card stack" id="bodyGoals"><h2>Моя героиня</h2>'+input('goal','Желаемый вес, кг',p.goal,'type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" required')+'<label><input name="show" type="checkbox" '+(p.show?'checked':'')+'> Менять силуэт по динамике веса</label><button>Сохранить цель</button></form>'+
+ card('Мой дневник','<p>Показатели и новые занятия видны обеим героиням. Заметки доступны только автору. С Dayline синхронизируются пять основных показателей Олеси.</p><div class="row actions">'+btn('backup','Мой архив JSON')+btn('export','Сравнение CSV')+'</div>')+
+ card('Опыт и награды',penaltyInfo(game(me))+btn('tab:earn','Посмотреть все начисления','link'))+
+ card('Устройство',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+'</div></div>'
+}
+async function setRoutine(a){
+ const d=a.get('since'),rest=a.getAll('rest').map(Number),routine=a.getAll('required');
+ if(!M.valid(d)||d<now())throw Error('Выберите сегодня или будущую дату');
+ if(rest.length===7||!routine.length)throw Error('Выберите хотя бы одно занятие и один тренировочный день');
+ const x=state[me],plan=M.plan(x,d);
+ const custom=plan.custom.map(o=>({...o,goal:o.unit==='tick'?0:+a.get('goal_'+o.id)}));
+ for(const id of a.getAll('newKeys')){
+  const name=a.get('name_'+id).trim(),unit=a.get('unit_'+id),goal=unit==='tick'?0:+a.get('goal_'+id);
+  if(!name||[...Object.values(labels),...custom.map(o=>o.name)].some(t=>t.toLocaleLowerCase()===name.toLocaleLowerCase()))throw Error('Укажите уникальное название занятия');
+  if(['rep','sec','min'].includes(unit)&&!Number.isInteger(goal))throw Error('Укажите цель целым числом');
+  custom.push({id,name,unit,goal})
+ }
+ const next={custom,routine,mode:a.get('routineMode'),rest};
+ for(const k of ['s','p','a','t'])next[k]=+a.get('goal_'+k);
+ if(!demo)await Store.profile({plans:{[d]:next}});
+ x.profile.plans[d]={...x.profile.plans[d],...next};
+ render();info('План сохранён с '+fmt(d,true))
+}
+function extraFields(p,r){
+ return p.custom.map(o=>o.unit==='tick'?pick(o.id,esc(o.name),{'':'Нет записи',1:'Выполнено',0:'Нет'},r[o.id]??''):
+ input(o.id,activityName(o)+' · цель '+num(o.goal),r[o.id]??'','type="number" step="'+(o.unit==='km'?'.01':'1')+'" min="0" max="1000000"')).join('')
+}
+function penaltyInfo(g){
+ return '<p>С 1 января 2027 г. за каждую пару подряд пропущенных тренировочных дней снимается 10 XP. День закрывается в полночь. Отдых не прерывает и не удлиняет серию. Исправление записи возвращает баллы.</p>'+
+ row('Пропуски подряд',g.missed)+row('Потеряно опыта','−'+g.penalty+' XP')+
+ (g.penaltyDates.length?'<details><summary>Когда снимались баллы</summary>'+g.penaltyDates.map(([d,n])=>row(fmt(d,true),'−'+n+' XP')).join('')+'</details>':'')
+}
+function planToday(x,d){
+ const p=M.plan(x,d),r=M.entry(x,d),test=M.check(r,p),rest=p.rest.includes(new Date(d+'T12:00:00').getDay()),g=game(me);
+ const metrics=[...p.routine,...['s','p','t','a',...p.custom.map(o=>o.id)].filter(k=>!p.routine.includes(k)&&(k==='s'||r[k]!=null))];
+ return card('',line('<h2>'+fmt(d,true)+'</h2>',btn('edit:'+d,M.recorded(r)?'Изменить':'Записать','primary'))+
+ line(kick(rest?'День отдыха':test.pass?'План выполнен':modesPlan[p.mode]),btn('page:6','Мой план','link'))+
+ '<div class="grid keep">'+metrics.map(k=>{
+  const o=p.custom.find(o=>o.id===k),goal=M.goal(p,k),amount=o?(r[k]==null?'–':o.unit==='tick'?(r[k]?'Да':'Нет'):num(r[k])+' '+M.unitsExtra[o.unit]):value(k,r[k]);
+  return '<div class="metric"><small>'+(o?esc(o.name):labels[k])+(M.reached(r,p,k)?' ✦':'')+'</small><h3>'+amount+'</h3>'+bar(r[k]===true&&goal?0:+r[k]||0,goal||1)+'<small>'+(p.routine.includes(k)?'Цель':'Дополнительно')+' · '+(goal?o?num(goal)+' '+M.unitsExtra[o.unit]:value(k,goal):'отметка')+'</small></div>'
+ }).join('')+'</div>'+row('Вес за день','<b>'+value('w',r.w)+'</b>')+row('Цели плана',pill(test.done+' из '+test.total+' · нужно '+test.need))+
+ (d===now()&&!rest&&!test.pass&&g.missed%2?'<small class="warn">За предыдущий тренировочный день цель не выполнена. Если пропустить и сегодня, спишется до 10 XP.</small>':''))
+}
+function trophies(g){
+ return card('Созвездие постоянства',meter('Дни с выполненным планом с 2027 года',g.completed,M.trophyDays.find(n=>n>g.completed)||620)+'<div class="constellation">'+M.trophyDays.map((n,i)=>'<div class="'+(g.completed>=n?'lit':'')+'">'+gem(i%9,i%6)+'<b>'+n+' дн.</b></div>').join('')+'</div><small>Каждая звезда открывается за суммарное число выполненных планов. Пропуски не отнимают уже зажжённые звёзды.</small>')
+}
+
 function render(){
  if(!me)return;
- const pos=$('nav')?.scrollLeft||0;
+ const pos=$('nav')?.scrollLeft||0,season=weather();
  root.innerHTML='<header><div class="wrap">'+
  '<div class="line top"><div class="logo">'+logo+'Две тропы</div><div class="actions"><small>'+names[me]+' · '+(demo?'Пример':navigator.onLine?'В сети':'Без сети')+'</small>'+(me==='o'&&!demo?'<a style="color:inherit;text-underline-offset:4px" href="../#health" target="_blank" rel="noopener">Dayline</a>':'')+btn('theme',document.documentElement.classList.contains('dark')?'Светлая':'Тёмная')+(demo?btn('switch','Сменить профиль'):btn('out','Выйти'))+'</div></div>'+
  '<nav>'+pages.map((t,i)=>btn('page:'+i,t,page===i?'on':'')).join('')+'</nav></div></header><main class="stack">'+
  (demo?'<div class="pill">Демонстрационные записи · изменения только до закрытия страницы</div>':'')+
- line(page===3?pickPerson():'<h1>'+(page===0?(at===now()?'Сегодня':'Другой день'):pages[page])+'</h1>',page<6?dateBar():'')+
+ '<div class="seasonTitle line"><div><small>✦ '+season+' · Две тропы</small>'+(page===3?pickPerson():'<h1>'+(page===0?(at===now()?'Сегодня':'Другой день'):pages[page])+'</h1>')+'</div>'+(page<6?dateBar():'')+'</div>'+
  [home,()=>journal(false),()=>journal(true),heroes,badges,mapView,settings][page]()+'</main>';
  $('nav').scrollLeft=pos;
  const active=$('nav .on');if(active.offsetLeft+active.offsetWidth>innerWidth+pos||active.offsetLeft<pos)$('nav').scrollLeft=active.offsetLeft-16;
  if($('canvas[data-hero]'))paint($('canvas[data-hero]'),page===3?shiftView:null).catch(()=>info('Не удалось показать иллюстрацию'))
 }
 function exercise(k,label,unit,r){
- return '<div class="grid keep">'+pick(k+'flag',label,{'':'Нет записи',yes:'Выполнено',no:'Не выполнено'},r[k]==null?'':r[k]?'yes':'no')+input(k,unit+' · по желанию',r[k]===true||!r[k]?'':r[k],'type="number" min="0.1" step="0.1" max="'+(k==='t'?1440:100000)+'" inputmode="decimal"')+'</div>'
+ return '<div class="grid keep">'+pick(k+'flag',label,{'':'Нет записи',yes:'Выполнено',no:'Не выполнено'},r[k]==null?'':r[k]?'yes':'no')+input(k,unit+' · по желанию',r[k]===true||!r[k]?'':r[k],'type="number" min="0" step="any" max="'+(k==='t'?1440:100000)+'" inputmode="decimal"')+'</div>'
 }
 function openDay(d){
  if(!M.valid(d)||d>now())return;
- const x=state[me],r={...x.days[d]},oldNote=x.notes[d]?.text||'';
- edit={d,r,oldNote,id:me};
+ const x=state[me],r=M.entry(x,d),oldNote=x.notes[d]?.text||'';
+ edit={d,r,oldNote,id:me,p:M.plan(x,d),log:x.profile.plans[d]?.log||'{}'};
  modal.innerHTML='<form class="stack" id="day">'+line('<h2>'+names[me]+' · '+fmt(d,true)+'</h2>',btn('cancel','Закрыть','link'))+
- '<div class="grid keep">'+input('w','Вес, кг',r.w,'type="number" min="1" max="1000" step="0.01" inputmode="decimal"')+input('s','Шаги',r.s,'type="number" min="0" max="1000000" step="1" inputmode="numeric"')+'</div>'+
- input('p','Планка, секунд',r.p,'type="number" min="0" max="86400" step="0.1" inputmode="decimal"')+'<small id="min">'+(r.p?seconds(r.p):'Можно ввести, например, 95 секунд')+'</small>'+
- exercise('t','Растяжка','Минуты',r)+exercise('a','Пресс','Повторы',r)+
+ '<div class="grid keep">'+input('w','Вес, кг',r.w,'type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?"')+input('s','Шаги',r.s,'type="number" min="0" max="1000000" step="1" inputmode="numeric"')+'</div>'+
+ input('p','Планка, секунд',r.p,'type="number" min="0" max="86400" step="any" inputmode="decimal"')+'<small id="min">'+(r.p?seconds(r.p):'Можно ввести, например, 95 секунд')+'</small>'+
+ exercise('t','Растяжка','Минуты',r)+exercise('a','Пресс','Повторы',r)+extraFields(edit.p,r)+
  '<label>Личная заметка<textarea name="text" maxlength="4000">'+esc(oldNote)+'</textarea></label>'+
  ['w','s'].filter(k=>x.notes[d]?.[k]).map(k=>'<small>'+labels[k]+' · '+esc(x.notes[d][k])+'</small>').join('')+
  '<small>Очистите отдельное поле, чтобы удалить его значение.'+(me==='o'?' Показатели синхронизируются с Dayline.':'')+'</small><div class="warn" role="alert" id="err"></div>'+
@@ -482,15 +612,23 @@ async function submitDay(f,clear=false){
  if(!clear){
   for(const k of M.fields){
    const v=a.get(k),flag=a.get(k+'flag');
-   if(flag==='no')newRow[k]=0;else if(v!=='')newRow[k]=Number(v);else if(flag==='yes')newRow[k]=true;
+   if(flag==='no')newRow[k]=0;else if(v!=='')newRow[k]=k==='w'?M.weight(v):Number(v);else if(flag==='yes')newRow[k]=true;
    if(k in newRow&&!M.ok(k,newRow[k]))throw Error('Проверьте поле «'+labels[k]+'»')
   }
  }
- const removed=M.fields.filter(k=>r[k]!=null&&newRow[k]==null);
- if(removed.length&&!confirm('Удалить за '+fmt(d,true)+' у '+names[id]+(id==='o'?' в обоих приложениях':'')+' следующие показатели? '+removed.map(k=>labels[k]).join(', ')))return;
+ const extra={};
+ if(!clear)for(const o of edit.p.custom){
+  const v=a.get(o.id);
+  if(v!=null&&v!==''){
+   extra[o.id]=+v;
+   if(!Number.isFinite(+v)||+v<0||+v>1000000)throw Error('Проверьте дополнительное занятие')
+  }
+ }
+ const removed=[...M.fields,...edit.p.custom.map(o=>o.id)].filter(k=>extra[k]==null).filter(k=>r[k]!=null&&newRow[k]==null);
+ if(removed.length&&!confirm('Удалить за '+fmt(d,true)+' у '+names[id]+(id==='o'?' в обоих приложениях':'')+' следующие показатели? '+removed.map(k=>labels[k]||edit.p.custom.find(o=>o.id===k)?.name).join(', ')))return;
  const text=clear?oldNote:a.get('text').trim();
- if(!M.recorded(newRow)&&!removed.length&&!text&&!oldNote)throw Error('Добавьте показатель или заметку.');
- if(demo){state[me].days[d]=newRow;state[me].notes[d]={text}}else await Store.save(d,r,newRow,text,oldNote);
+ if(!M.recorded(newRow)&&!Object.keys(extra).length&&!removed.length&&!text&&!oldNote)throw Error('Добавьте показатель или заметку.');
+ const next=JSON.stringify(extra);if(demo){state[me].profile.plans[d]={...state[me].profile.plans[d],log:next};state[me].days[d]=newRow;state[me].notes[d]={text}}else await Store.save(d,r,newRow,text,oldNote,{old:edit.log,next});
  at=d;modal.close();render();const after=game(id),delta=after.xp-before.xp,prizes=A.goods.filter(o=>!A.earned(o,before)&&A.earned(o,after)&&!A.read(raw(id),after).bought.includes(o.key));info((demo?'Изменено в примере':'Сохранено в Firebase')+(delta>0?' · +'+delta+' XP':'')+(prizes.length?' · Получено · '+prizes.map(o=>o.name).join(', '):''))
 }
 async function run(fn){
@@ -503,17 +641,21 @@ document.addEventListener('submit',e=>{
  run(async()=>{
   if(f.id==='auth')await Store.login(f.dataset.mode,a.get('email').trim(),a.get('password'),a.has('remember'));
   if(f.id==='day')await submitDay(f);
-  if(f.id==='plans'){
-   const rest=a.getAll('rest').map(Number);if(rest.length===7)throw Error('Нужен хотя бы один активный день');
-   const p={goal:+a.get('goal'),show:a.has('show'),plans:{[now()]:{s:+a.get('s'),p:+a.get('p'),rest}}};
-   if(demo)state[me].profile={...state[me].profile,...p,plans:{...state[me].profile.plans,...p.plans}};else await Store.profile(p);
-   render();info('Цели сохранены')
+  if(f.id==='plans')await setRoutine(a);
+  if(f.id==='bodyGoals'){
+   const patch={show:a.has('show'),goal:M.weight(a.get('goal'))};if(!M.ok('w',patch.goal))throw Error('Проверьте желаемый вес');
+   if(!demo)await Store.profile(patch);
+   Object.assign(state[me].profile,patch);render();info('Цель сохранена')
   }
  })
 });
 function csv(){
- const lines=[['Дата','Героиня','Вес (кг)','Шаги','Планка (с)','Растяжка (мин)','Пресс (повторы)']];
- for(const id of M.people)for(const d of relevant(id))lines.push([d,names[id],...M.fields.map(k=>{const v=state[id].days[d][k];return v===true?'Да':v==null?'':String(v).replace('.',',')})]);
+ const custom=metricsFor(M.people).filter(o=>o.code),safe=t=>'"'+(/^[=+@-]/.test(t.trim())?"'":'')+t.replaceAll('"','""')+'"';
+ const lines=[['Дата','Героиня','Вес (кг)','Шаги','Планка (с)','Растяжка (мин)','Пресс (повторы)',...custom.map(o=>safe(o.name+' · '+o.unit))]];
+ for(const id of M.people)for(const d of relevant(id)){
+  const r=M.entry(state[id],d),p=M.plan(state[id],d);
+  lines.push([d,names[id],...[...M.fields,...custom.map(m=>p.custom.find(o=>o.name.trim().toLowerCase()+'-'+o.unit===m.code)?.id)].map(k=>r[k]===true?'Да':r[k]==null?'':String(r[k]).replace('.',','))])
+ }
  download('Trail-'+at+'.csv','\uFEFF'+lines.map(row=>row.join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
 document.addEventListener('click',e=>{
@@ -521,7 +663,7 @@ document.addEventListener('click',e=>{
  const [k,v]=action.split(':');
  run(async()=>{
   switch(k){
-   case 'out':imageCache.clear();await Store.logout();login();return;
+   case 'newActivity':addActivity();return;case 'removeNew':$('#'+v).remove();return;case 'out':imageCache.clear();await Store.logout();login();return;
    case 'switch':resetCloset();me=focus=me==='o'?'r':'o';break;
    case 'entry':login();return;
    case 'register':login('new');return;
@@ -563,6 +705,15 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const el=e.target;
+ if(el.id==='since'&&M.valid(el.value)&&el.value>=now())$('#scheduleForm').outerHTML=scheduleForm(el.value);
+ if(el.name==='climate'||el.id==='motion'){
+  if(el.id==='motion')moving=el.checked;else climate=el.value;
+  try{localStorage.setItem('trailsWeather',climate);localStorage.setItem('trailsFX',moving?'on':'off')}catch{}
+  const name=weather();$('.seasonTitle small').textContent='✦ '+name+' · Две тропы'
+ }
+ if(el.name?.startsWith('unit_x')){
+  const target=el.form.elements['goal_'+el.name.slice(5)];target.disabled=el.value==='tick';target.step=target.min=el.value==='km'?'.01':'1'
+ }
  if(el.id==='date'&&M.valid(el.value)&&el.value<=now()){at=el.value;shiftView=null;render()}
  if(el.id==='pack'&&el.files[0])run(async()=>{
   $('#report').textContent='Проверяем историю…';

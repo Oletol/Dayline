@@ -888,7 +888,7 @@ function fields(r){
  case 'project':return projectFields(r,t,due);
  case 'goal':return t+due+area('checklist','Подзадачи · по одной на строке. Если они есть, прогресс считается автоматически.|One subtask per line. A checklist replaces numeric progress.',(r.steps||[]).map(s=>s.title).join('\n'))+pair(num('pos','Готово|Done',r.pos),num('total','Цель|Target',r.total||10,1))+notes;
  case 'note':return t+pair(day,select('mood','Настроение|Mood',r.mood,moods))+journalFields(r)+notes;
- case 'weight':return input('day','Дата|Date',r.day||today,'date','required max="'+today+'"')+num('kg','Вес, кг|Weight, kg',r.kg??'',0.01,1000,0.01)+area('notes','Самочувствие|How I felt',r.notes);
+ case 'weight':return input('day','Дата|Date',r.day||today,'date','required max="'+today+'"')+input('kg','Вес, кг|Weight, kg',r.kg??'','text','required inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?"')+area('notes','Самочувствие|How I felt',r.notes);
  case 'memo':return t+check('pin','Закрепить|Pin',r.pin)+notes+linkField;
  case 'cups':return cupFields(r);
  case 'limits':return limitFields(r);
@@ -907,7 +907,7 @@ function fields(r){
   return t+select('talentArea','Направление для талантов|Talent focus',r.talentArea||'auto',timerFocus)+select('balanceGroup','Сфера баланса|Balance area',r.id?categoryArea(r):'',{'':'Выберите сферу…|Choose an area…',...areaChoices},true,true)+
    '<small>'+T('Сфера и направление применяются и к прошлым записям этого таймера.|The area and talent focus also apply to past entries for this timer.')+'</small>';
  case 'exercise':return t+select('unit','Единица|Unit',r.unit||'reps',units)+pair(num('target','Цель в день|Daily goal',r.target||10,0.1,100000,.1),num('step','За один раз|Per set',r.step||5,0.1,100000,.1));
- case 'healthlog':return day+num('value','Итого за день|Daily total',r.value,0,1000000,.1)+area('notes','Маршрут или самочувствие|Route or how you felt',r.notes);
+ case 'healthlog':return day+num('value','Итого за день|Daily total',r.value,0,1000000,r.exercise==='step'?1:'any')+area('notes','Маршрут или самочувствие|Route or how you felt',r.notes);
  case 'book':case 'film':{
  const b=k==='book';
  return t+pair(input('author',b?'Автор|Author':'Режиссёр|Director',r.author),input('language','Язык|Language',r.language))+pair(select('status','Статус|Status',r.status,b?bookStates:filmStates),b?select('format','Формат|Format',r.format,formats):select('type','Тип|Type',r.type,movies))+
@@ -1025,7 +1025,8 @@ function openForm(r){
   if(r.id==='work'||(catBase[r.id]&&o.title===T(catBase[r.id]))){delete o.title;o.label=catBase[r.id]}
  }
  if(k==='weight'){
- if(!o.day||o.day>today||!Number.isFinite(o.kg)||o.kg<=0)return warn('Проверьте вес и дату. Будущие даты недоступны.|Check the weight and date. Future dates are unavailable.');
+ o.kg=Number(String(o.kg).replace(',','.'));
+ if(!o.day||o.day>today||!Number.isFinite(o.kg)||o.kg<=0||o.kg>1000)return warn('Проверьте вес и дату. Будущие даты недоступны.|Check the weight and date. Future dates are unavailable.');
  fitDate=o.day;
  const key='weight_'+o.day;if(get(key)&&key!==r.id&&!confirm(T('Заменить запись за эту дату?|Replace entry for this date?')))return;
  if(r.id&&r.id!==key)more.push(remove(r));o.id=key
@@ -1089,6 +1090,7 @@ function openForm(r){
   o={...base,initial:old.initial??old.target,targets,target:targets.at(-1).value};
  }
  if(k==='healthlog'&&o.day>today)return warn('Выберите сегодня или прошедшую дату.|Choose today or a past date.');
+ if(k==='healthlog'&&r.exercise==='step'&&!Number.isInteger(o.value))return warn('Введите целое число шагов.|Enter a whole step count.');
  if(k==='healthlog'){fitDate=o.day;fitKey=o.exercise}if(k==='healthlog')o.id='h_'+o.exercise+'_'+o.day;
  if(k==='book'||k==='film'){
   if(k==='film'&&r.type&&r.type!==o.type&&all('progress').some(p=>p.book===r.id))return warn('Сначала удалите сеансы просмотра. У фильмов и сериалов разные единицы учёта.|Remove viewing sessions before changing type. Films and series use different units.');
@@ -1530,16 +1532,16 @@ function weightPage(day){
  const list=all('weight').filter(x=>x.day<=day).sort((a,b)=>a.day.localeCompare(b.day));
  const start=fitSpan==='all'?'':shift(day,1-({day:1,week:7,month:30,quarter:90}[fitSpan]));
  const selected=list.filter(v=>v.day>=start),first=(fitSpan==='day'?list.at(-2)?.kg:null)??selected[0]?.kg;
- const plot=selected.map(v=>({label:dstr(v.day),day:v.day,value:v.kg,diff:+(v.kg-first).toFixed(2),relative:+((v.kg-first)*100/first).toFixed(2)}));
+ const plot=selected.map(v=>({label:dstr(v.day),day:v.day,value:v.kg,diff:+(v.kg-first).toFixed(3),relative:+((v.kg-first)*100/first).toFixed(2)}));
  const metric={value:'Вес, кг|Weight, kg',diff:'От старта, кг|Change, kg',relative:'От старта, %|Change, %'},key=fitMetric==='goal'?'value':fitMetric;
- const kg=T(' кг| kg'),last=selected.at(-1),delta=last?+(last.kg-first).toFixed(2):0;
+ const kg=T(' кг| kg'),last=selected.at(-1),delta=last?+(last.kg-first).toFixed(3):0;
  const summary=last?'<div class="numbers">'+[
  ['Последний вес|Latest weight',last.kg+kg],['Изменение|Change',(delta>0?'+':'')+delta+kg],
- ['Среднее|Average',(sum(selected,'kg')/selected.length).toFixed(2)+kg],['Измерений|Measurements',selected.length]
+ ['Среднее|Average',(sum(selected,'kg')/selected.length).toFixed(3)+kg],['Измерений|Measurements',selected.length]
  ].map(([label,value])=>'<div><small>'+T(label)+'</small><strong>'+value+'</strong></div>').join('')+'</div>':'';
  return card(title('Динамика веса|Weight trend',btn('weight','Записать вес|Log weight',day,'primary'))+summary+
  tabs(metric,key,'fitMetric')+tabs({day:periods.day,week:periods.week,month:'30 дней|30 days',quarter:'90 дней|90 days',all:periods.all},fitSpan,'fitSpan')+(fitSpan==='day'?dayPicker(true):'')+chart(plot,[[key,metric[key],'#bf7084']],true)+(last?'<div class="slopeKey"><small>'+T('Снижение или без изменений|Down or unchanged')+'</small><small>'+T('Рост|Up')+'</small><small>★ '+T('Последнее измерение|Latest measurement')+'</small></div>':''))+
- card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(2)):'')+edit(v))).reverse().join('')+(selected.length?'':empty('Запишите первое измерение за этот период.|Log your first measurement for this period.')));
+ card(title('Летопись взвешиваний|Weight history')+selected.map((v,i)=>row(item(dstr(v.day)+' · '+v.kg+T(' кг| kg'),v.notes),(i?chip((v.kg-selected[i-1].kg).toFixed(3)):'')+edit(v))).reverse().join('')+(selected.length?'':empty('Запишите первое измерение за этот период.|Log your first measurement for this period.')));
 }
 const drinks={water:'Вода|Water',coffee:'Кофе|Coffee',tea:'Чай|Tea'};
 const cupSizes={water:250,coffee:150,tea:200};

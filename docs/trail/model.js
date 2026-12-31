@@ -66,52 +66,104 @@ const Trail=(()=>{
   }
   return {out,conflicts,creates}
  }
- function plan(x,d){
-  const p={s:6000,p:1,rest:[]};
-  for(const k of Object.keys(x.profile.plans).sort())if(k<=d)Object.assign(p,x.profile.plans[k]);
+ const weight=v=>/^[0-9]+([.,][0-9]{1,3})?$/.test(String(v).trim())?Number(String(v).trim().replace(',','.')):NaN;
+ const launch='2027-01-01',baseKeys=['s','p','t','a'],core=['p','t'];
+ const isExtra=k=>/^x[a-f0-9]{12}$/.test(k);
+ const unitsExtra={sec:'с',min:'мин',rep:'раз',km:'км',tick:'отметка'};
+ const setPlan=(p,d,patch={})=>{
+  for(const key of ['s','p','t','a','rest','routine','mode','custom'])if(patch[key]!=null)p[key]=patch[key];
   return p
+ };
+ function defaults(){return {s:6000,p:1,t:0,a:0,rest:[],routine:baseKeys,custom:[],mode:'all'}}
+ function schedule(x){
+  const events=new Map([[launch,{routine:core,p:30}]]);
+  for(const [d,patch] of Object.entries(x.profile.plans)){
+   if(!valid(d)||!patch||!Object.keys(patch).some(k=>k!=='log'))continue;
+   events.set(d,{...events.get(d),...patch});
+   if(d<launch&&patch.routine)events.delete(launch)
+  }
+  return [...events].sort((a,b)=>a[0].localeCompare(b[0]))
  }
- const recorded=r=>fields.some(k=>r?.[k]!=null);
+ function plan(x,d){
+  const p=defaults();for(const [date,patch] of schedule(x))if(date<=d)setPlan(p,date,patch);return p
+ }
+ function logAt(x,d){
+  try{const item=JSON.parse(x.profile.plans[d]?.log||'{}');
+   return Object.fromEntries(Object.entries(item).filter(([k,v])=>isExtra(k)&&Number.isFinite(v)&&v>=0&&v<=1e6))
+  }catch{return {}}
+ }
+ const entry=(x,d)=>({...x.days[d],...logAt(x,d)});
+ const recorded=r=>!!r&&Object.keys(r).some(k=>(fields.includes(k)||isExtra(k))&&r[k]!=null);
+ const calendar=x=>[...new Set([...Object.keys(x.days),...Object.keys(x.profile.plans).filter(d=>x.profile.plans[d]?.log)])].filter(d=>valid(d)&&recorded(entry(x,d))).sort();
+ const active=r=>!!r&&Object.keys(r).some(k=>(baseKeys.includes(k)||isExtra(k))&&r[k]>0);
+ const goal=(p,k)=>isExtra(k)?p.custom.find(o=>o.id===k)?.goal:p[k];
+ const reached=(r,p,k)=>r[k]>0&&(!goal(p,k)||r[k]!==true&&r[k]>=goal(p,k));
+ function check(r,p){
+  const done=p.routine.filter(k=>reached(r,p,k)).length,total=p.routine.length;
+  const need=p.mode==='one'?1:p.mode==='half'?Math.ceil(total/2):total;
+  return {done,need,total,pass:!!need&&done>=need}
+ }
  const milestones=[[3,15],[7,40],[14,80],[30,200],[60,400],[100,800]];
  const weeklyTarget=w=>3+(Math.floor(Date.parse(w+'T12:00:00')/604800000)+3)%3;
- const active=r=>['s','p','t','a'].some(k=>r?.[k]>0);
+ const trophyDays=[7,21,42,70,100,135,175,215,255,300,345,390,440,495,555,620];
  function progress(x,end){
-  const keys=Object.keys(x.days).filter(d=>d<=end&&recorded(x.days[d])).sort();
+  const keys=calendar(x).filter(d=>d<=end),events=schedule(x),p=defaults();
   const stats=Object.fromEntries(skills.map(k=>[k,{now:0,best:0,count:0,repeat:marks.map(()=>0)}]));
-  const weeks={},months={},walkWeeks=new Set(),week=monday(end),awards=milestones.map(()=>0);let walkDays=0,bestMovement=0,streak=0;
-  let xp=0,steps=0,sec=0,full=[],days=0,weights=[],runs=0;
+  const weeks={},months={},walkWeeks=new Set(),week=monday(end),awards=milestones.map(()=>0);
+  let walkDays=0,bestMovement=0,streak=0,steps=0,sec=0,full=[],days=0,weights=[],runs=0;
+  const need=n=>400*n+5*n*(n-1),customStats={};let level=1,legacy=null;
+  let missed=0,penalty=0,completed=0,missDates=[],penaltyDates=[],cursor=0,latest=0;
+  const income={move:0,three:0,targets:0,weekly:0,month:0,series:0};
+  const net=()=>Object.values(income).reduce((a,v)=>a+v,0)-penalty;
   if(keys.length)for(let d=keys[0];d<=end;d=shift(d,1)){
-   const r=x.days[d]||{},p=plan(x,d),rest=p.rest.includes(new Date(d+'T12:00:00').getDay());
-   const hits={s:r.s>=p.s,p:r.p>=p.p,t:r.t>0,a:r.a>0,log:recorded(r)};
-   hits.all=hits.s&&hits.p&&hits.t&&hits.a;
-   if(hits.all)full.push(d);
+   while(cursor<events.length&&events[cursor][0]<=d){setPlan(p,...events[cursor]);cursor++}
+   const r=entry(x,d),rest=p.rest.includes(new Date(d+'T12:00:00').getDay()),today=check(r,p);
+   const hits={log:recorded(r),all:today.pass};
+   for(const k of baseKeys)hits[k]=reached(r,p,k);
+   if(hits.all){full.push(d);if(d>=launch)completed++}
    if(hits.s){walkDays++;walkWeeks.add(monday(d))}
    if(active(r)){
     days++;streak++;bestMovement=Math.max(bestMovement,streak);
-    milestones.forEach(([n],i)=>{if(streak===n)awards[i]++});
+    income.move+=10;if(days%3===0)income.three+=25;
+    milestones.forEach(([n,bonus],i)=>{if(streak===n){awards[i]++;income.series+=bonus}});
     const w=monday(d);weeks[w]=(weeks[w]||0)+1;
-    const m=months[d.slice(0,7)]??=new Set();
-    for(const k of ['s','p','t','a'])if(r[k]>0)m.add(k)
-   }else if(!rest&&d!==end)streak=0
+    if(weeks[w]===weeklyTarget(w))income.weekly+=20;
+    const m=months[d.slice(0,7)]??=new Set(),size=m.size;
+    for(const k of Object.keys(r))if((baseKeys.includes(k)||isExtra(k))&&r[k]>0)m.add(k);
+    if(size<4&&m.size>=4)income.month+=80
+   }else if(!rest&&d!==end)streak=0;
    steps+=r.s||0;sec+=r.p||0;if(r.p>0)runs++;
    if(r.w)weights.push([d,r.w]);
    for(const k of skills){
     const c=stats[k];
     if(hits[k]){
      c.count++;c.best=Math.max(c.best,++c.now);
-     marks.forEach((v,i)=>{if(c.now%v===0)c.repeat[i]++});
-     if(k!=='log')xp+=k==='s'?25:k==='all'?10:15
+     marks.forEach((v,i)=>{if(c.now%v===0)c.repeat[i]++})
     }else if(d!==end&&!rest)c.now=0
    }
+   for(const o of p.custom){
+    if(!isExtra(o.id))continue;
+    const c=customStats[o.id]??={now:0,best:0,count:0,repeat:marks.map(()=>0),name:o.name};
+    if(reached(r,p,o.id)){
+     c.count++;c.best=Math.max(c.best,++c.now);
+     marks.forEach((v,i)=>{if(c.now%v===0)c.repeat[i]++})
+    }else if(!rest&&d!==end&&p.routine.includes(o.id))c.now=0
+   }
+   const extra=p.custom.filter(o=>p.routine.includes(o.id)&&reached(r,p,o.id)).length;
+   income.targets+=Math.min(70,(hits.s?25:0)+15*(extra+['p','t','a'].filter(k=>hits[k]).length))+(hits.all?10:0);
+   if(d>=launch&&today.pass)missed=0;
+   else if(d>=launch&&d<end&&!rest&&days){
+    missed++;missDates.push(d);
+    if(missed%2===0){const loss=Math.min(10,net());penalty+=loss;penaltyDates.push([d,loss])}
+   }
+   latest=net();while(latest>=need(level)&&days>=level*7)level++
+   if(d<launch&&(d===end||d===shift(launch,-1)))legacy={level,days,stats:JSON.parse(JSON.stringify(stats)),awards:[...awards],bestMovement,wins:income.weekly/20,walkDays,walkWeeks:walkWeeks.size};
   }
-  const targets=xp,wins=Object.keys(weeks).filter(w=>weeks[w]>=weeklyTarget(w)).length;
-  const seals=Object.values(months).filter(m=>m.size===4).length;
-  const income={move:days*10,three:Math.floor(days/3)*25,targets,weekly:wins*20,month:seals*80,series:awards.reduce((a,c,i)=>a+c*milestones[i][1],0)};
-  xp=Object.values(income).reduce((a,v)=>a+v,0);
-  const need=n=>400*n+5*n*(n-1);let level=1;
-  while(xp>=need(level)&&days>=level*7)level++;
-  return {income,awards,bestMovement,streak,wins,seals,walkDays,walkWeeks:walkWeeks.size,weekDays:weeks[week]||0,weekGoal:weeklyTarget(week),xp,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
+
+  const wins=income.weekly/20,seals=income.month/80;
+  return {legacy,customStats,completed,missed,missDates,penaltyDates,penalty,income,awards,bestMovement,streak,wins,seals,walkDays,walkWeeks:walkWeeks.size,weekDays:weeks[week]||0,weekGoal:weeklyTarget(week),xp:latest,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
  }
+
  function form(x,end){
   const ws=Object.keys(x.days).filter(d=>d<=end&&x.days[d].w).sort();
   const recent=ws.length?ws.filter(d=>d>=shift(ws.at(-1),-6)):[];
@@ -128,6 +180,6 @@ const Trail=(()=>{
   const walks=[a.steps,b.steps],steps=walks[0]+walks[1];
   return {steps,both:both.length,best,route:Math.min(steps,Math.min(...walks)*4)}
  }
- return {active,milestones,fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
+ return {weight,launch,isExtra,unitsExtra,entry,logAt,calendar,goal,reached,check,trophyDays,active,milestones,fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
 })();
 if(typeof module!=='undefined')module.exports=Trail;
