@@ -29,10 +29,7 @@ const Store=(()=>{
   if(mode==='reset')return A.sendPasswordResetEmail(auth,email);
   if(mode==='resend')return A.sendEmailVerification(auth.currentUser);
   await A.setPersistence(auth,remember?A.browserLocalPersistence:A.inMemoryPersistence);
-  if(mode==='new'){
-   const res=await A.createUserWithEmailAndPassword(auth,email,password);
-   return A.sendEmailVerification(res.user)
-  }
+  if(mode!=='login')throw Error('Неизвестный способ входа');
   return A.signInWithEmailAndPassword(auth,email,password)
  }
  function watch(state,art,render,fail){

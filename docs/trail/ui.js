@@ -27,15 +27,15 @@ const Atelier=(()=>{
  const points=g=>Math.min(81,Math.floor((g.level-1)/3));
  const best=g=>Math.max(0,...g.awards.map((a,i)=>a?[3,7,14,30,60,100][i]:0),g.bestMovement||0);
  function task(o,g){
+  g=g.season||g;
   if(o.slot==='ride')return [[g.walkDays,o.days,'дней с целью по шагам'],[g.walkWeeks,o.weeks,'разных недель с выполненной целью']];
   if(!o.task)return [];
   const [k,n]=o.task;
   return [[k==='run'?best(g):k==='days'?g.days:k==='weeks'?g.wins:g.stats[k].count,n,feats[k]]]
  }
- const practice=o=>o.slot==='ride'?0:Math.ceil(Math.max(0,o.level-9)*7.5);
- const ready=(o,g)=>g.full.length>=practice(o);
- const met=(o,g)=>o.slot==='ride'?task(o,g).every(([v,n])=>v>=n):o.slot==='look'?false:g.level>=o.level||task(o,g).some(([v,n])=>v>=n);
- const earned=(o,g)=>!!(g.legacy&&met(o,g.legacy))||ready(o,g)&&met(o,g);
+ const practice=o=>o.slot==='ride'||o.key==='scene-0'?0:Math.max(3,Math.min(18,o.level-3),Math.ceil(Math.max(0,o.level-9)*7.5));
+ const ready=(o,g)=>(g.season||g).full.length>=practice(o);
+ const earned=(o,g)=>!ready(o,g)?false:o.slot==='ride'?task(o,g).every(([v,n])=>v>=n):o.slot==='look'?false:g.level>=o.level||task(o,g).some(([v,n])=>v>=n);
  const owned=(o,g,d)=>earned(o,g)||d.bought.includes(o.key);
  function read(raw,g){
   let r;try{r=JSON.parse(raw)}catch{}
@@ -95,13 +95,13 @@ function download(name,data,type='application/json'){
 }
 function login(view='entry'){
  resetCloset();me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
- const verify=view==='verify',reg=view==='new';
- root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<div>'+kick('Дневник активности')+'<h1>Две тропы</h1><p>Наш путь к лучшей версии себя</p></div></div><div class="stack"><h2>'+(verify?'Подтвердите почту':reg?'Первый вход Розы':'Войти в дневник')+'</h2>'+
- (verify?'<p>Перейдите по ссылке из письма и войдите повторно. До подтверждения статистика закрыта.</p>'+btn('out','Вернуться ко входу','primary')+btn('resend','Запросить письмо ещё раз'):
- '<form class="stack" id="auth" data-mode="'+(reg?'new':'login')+'">'+input('email','Электронная почта','','type="email" required autocomplete="username"')+input('password','Пароль','','type="password" minlength="6" required autocomplete="'+(reg?'new-password':'current-password')+'"')+'<label><input type="checkbox" name="remember" checked> Запомнить на этом устройстве</label><button class="primary">'+(reg?'Создать аккаунт и подтвердить почту':'Войти')+'</button></form>'+
- (reg?btn('entry','У меня есть пароль','link'):line(btn('reset','Забыли пароль?','link'),btn('register','Первый вход Розы','link')))+
- '<small>Олеся входит с данными Dayline. Роза при первом входе задаёт собственный пароль.</small>')+'<p class="warn" role="status" id="notice"></p></div></section></div>'
+ const verify=view==='verify';
+ root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<h1>Две тропы</h1></div><div class="stack">'+
+ (verify?'<h2>Подтвердите почту</h2><p>Откройте ссылку из письма и войдите снова.</p>'+btn('out','Вернуться ко входу','primary')+btn('resend','Отправить письмо ещё раз','link'):
+ '<form class="stack" id="auth" data-mode="login">'+input('email','Электронная почта','','type="email" required autocomplete="username" autocapitalize="none" spellcheck="false"')+input('password','Пароль','','type="password" minlength="6" required autocomplete="current-password"')+'<label><input type="checkbox" name="remember" checked> Запомнить меня</label><button class="primary">Войти</button></form>'+btn('reset','Забыли пароль?','link'))+
+ '<p class="warn" role="status" id="notice"></p></div></section></div>'
 }
+
 function boot(id,ready){
  if(!id||id==='verify')return login(id);
  resetCloset();modal.close();modal.innerHTML="";edit=null;imageCache.clear();shiftView=null;me=focus=id;at=now();page=0;state=M.empty();art={};plan=null;
@@ -149,13 +149,13 @@ function loadSprite(src){
  return imageCache.get(src)
 }
 async function paint(el,over){
- const version=++renderSeq;
+ if(!el)return;const version=++renderSeq;el.dataset.paint=String(version);
  if(!el||!art.duo)return;
- const id=el.dataset.hero,left=id==='o',d=kitView(id),gear=Object.fromEntries(Object.entries(d.kit).map(([s,k])=>[s,A.by.get(k)]));
+ const id=el.dataset.hero,left=id==='o',d=kitView(id),gear=el.dataset.base?{}:Object.fromEntries(Object.entries(d.kit).map(([s,k])=>[s,A.by.get(k)]));
  const look=gear.look;
  const base=await loadSprite(art.duo),images={};
  await Promise.all([...new Set(Object.values(gear).filter(o=>typeof o.art==='number').map(o=>spriteBox(o)[0]))].map(async n=>images[n]=await loadSprite(asset(n))));
- if(version!==renderSeq||!el.isConnected)return;
+ if(String(version)!==el.dataset.paint||!el.isConnected)return;
  const tmp=document.createElement('canvas');tmp.width=1500;tmp.height=1402;
  const c=tmp.getContext('2d');c.translate(180,0);
  const outline=new Path2D(contours[id]);
@@ -211,11 +211,19 @@ async function paint(el,over){
  if(weapon||tome)figure(left?'M489 795L505 742 528 731 534 778 499 811 478 812Z':'M873 755 L888 719 913 718 912 790 861 788Z');
  const ctx=el.getContext('2d'),n=over??M.form(state[id],at).amount;
  ctx.clearRect(0,0,el.width,el.height);
- const center=left?330:761;
+ const center=left?330:761,rig=M.layout(id);
  for(let y=0;y<1402;y++){
-  const z=y+(left?0:44),curve=Math.max(0,Math.min(1,(z-339)/180,(1100-z)/460)),factor=1+n*curve*(left?.105:.09);
-  ctx.drawImage(tmp,0,y,1500,1,520+(cx-center)-(cx+180)*factor,y,1500*factor,1)
+  const z=y+(left?0:44),curve=Math.max(0,Math.min(1,(z-339)/180,(1100-z)/460)),factor=1+curve*(rig.bulk+n*(left?.105:.093));
+  const source=y-rig.drop*Math.max(0,Math.min(1,(1130-y)/790));
+  ctx.drawImage(tmp,0,source,1500,1,520+(cx-center)-(cx+180)*factor,y,1500*factor,1)
  }
+}
+function sideBySide(){
+ return '<details class="card paired"><summary>Героини в одном масштабе · 165 и 170 см</summary>'+
+ '<div class="together">'+M.people.map(id=>{
+  const line=M.form(state[id],at),avg=line.avg&&state[id].profile.show?' · '+num(line.avg)+' кг':'';
+  return '<figure><figcaption>'+names[id]+'<small>'+M.heights[id]+' см'+avg+'</small></figcaption><canvas width="1040" height="1402" data-hero="'+id+'" data-base="yes" aria-label="'+names[id]+' · '+M.heights[id]+' см"></canvas></figure>'
+ }).join('')+'</div><small>Без экипировки. Рост показан в одном масштабе, вес – среднее за 7 дней до последнего замера. Изменения силуэта условны.</small></details>'
 }
 
 function dateBar(){return '<div class="flex datebar">'+btn('prev','‹')+'<input type="date" id="date" aria-label="Дата дневника" max="'+now()+'" value="'+at+'">'+(at<now()?btn('next','›')+btn('today','Сегодня','link'):'')+'</div>'}
@@ -335,7 +343,7 @@ function journal(compare){
  const rows=ids.flatMap(id=>relevant(id).map(d=>[id,d])).sort((a,b)=>b[1].localeCompare(a[1]));
  const extra=(id,d)=>M.plan(state[id],d).custom.filter(o=>M.entry(state[id],d)[o.id]!=null).map(o=>esc(o.name)+' · '+(o.unit==='tick'?(M.entry(state[id],d)[o.id]?'Да':'Нет'):num(M.entry(state[id],d)[o.id])+' '+M.unitsExtra[o.unit])).join('<br>');
  return line(filters(),compare?btn('export','Скачать CSV'):btn('edit:'+at,'Запись за '+fmt(at),'primary'))+
- '<div class="'+(compare?'grid':'stack')+'">'+summary+'</div>'+diagram(ids)+
+ '<div class="'+(compare?'grid':'stack')+'">'+summary+'</div>'+diagram(ids)+(compare?sideBySide():'')+
  card('История',rows.length?'<div class="table"><table><thead><tr><th>Дата</th><th>Героиня</th>'+M.fields.map(k=>'<th>'+labels[k]+'</th>').join('')+'<th>Другие занятия</th><th></th></tr></thead><tbody>'+rows.map(([id,d])=>'<tr><td>'+fmt(d,true)+'</td><td class="'+id+'">'+names[id]+'</td>'+M.fields.map(k=>'<td>'+value(k,M.entry(state[id],d)[k])+'</td>').join('')+'<td>'+extra(id,d)+'</td><td>'+(id===me?btn('edit:'+d,'Изменить','link'):'')+'</td></tr>').join('')+'</tbody></table></div>':empty('Записей пока нет'))
 }
 function gem(i,j){
@@ -362,7 +370,7 @@ function mapView(){
 }
 let draft=null,shop='bag',slot='boots',zoom='',school=0;
 function resetCloset(){draft=null;shop='bag';slot='boots';zoom='';school=0}
-const game=id=>M.progress(state[id],now()),raw=id=>state[id].profile.gear??null;
+const game=id=>M.journey(state[id],now()),raw=id=>state[id].profile.gear??null;
 const kitView=id=>page===3&&id===me&&draft?draft.d:A.read(raw(id),game(id));
 const sparkle=()=>'<div class="dust" aria-hidden="true">'+seq(20,i=>'<i style="left:'+(5+i*41%91)+'%;top:'+(6+i*23%88)+'%;animation-delay:-'+i*1.17+'s;width:'+(i%4?5:12)+'px"></i>')+'</div>';
 const icon=i=>'<i class="skillArt" style="background-position:'+i%6*20+'% '+Math.floor(i/6)*25+'%"></i>';
@@ -384,10 +392,10 @@ function arena(id,detail=false){
 function meter(label,v,n){return '<div class="gauge">'+line('<span>'+label+'</span>','<b>'+num(v)+' / '+num(n)+'</b>')+bar(v,n)+'</div>'}
 function nextPrize(id){
  const g=game(id),d=kitView(id),options=A.goods.filter(o=>o.task&&A.ready(o,g)&&!A.owned(o,g,d)).map(o=>{
-  const [v,n,t]=A.task(o,g)[0],current=o.task[0]==='run'?g.streak:v;
+  const [v,n,t]=A.task(o,g)[0],current=o.task[0]==='run'?g.season.streak:v;
   return {o,n,t,current,left:n-current}
  }).sort((a,b)=>a.left-b.left);
- if(!options.length)return '';
+ if(g.completed<3)return card('Ближайшее испытание',meter('Первые три дня с выполненным планом',g.completed,3)+'<small>С 1 января дни с выполненным планом открывают доступ к первым вещам в лавке.</small>');if(!options.length)return '';
  const {o,n,t,current}=options[0];
  return card('Ближайшее испытание','<div class="offer">'+tile(o,'slot:'+o.slot)+'<div><h3>'+o.name+'</h3>'+meter(t,current,n)+'</div>'+btn('slot:'+o.slot,'Условия')+'</div>')
 }
@@ -429,20 +437,20 @@ function shopPane(id,g,d){
  if(shop==='earn')return ledger(g,d);
  if(shop==='tree')return tree(g,d);
  const inv=shop==='bag',cat=shop==='goods'?slot:shop,edit=id===me;
- const items=A.goods.filter(o=>inv?o.slot!=='ride'&&A.owned(o,g,d):o.slot===cat);
- if(inv)return '<div class="goods">'+items.map(o=>tile(o,edit?'wear:'+o.key:'slot:'+o.slot,d.kit[o.slot]===o.key?'checked':'',o.name+(o.bonus?' · +'+o.bonus+' '+A.stats[o.stat] :''))).join('')+'</div><small>'+(edit?'Нажмите на вещь, чтобы надеть или снять её. Сохраните комплект после примерки.':'Здесь можно посмотреть, что заработала другая героиня.')+'</small>';
+ const items=A.goods.filter(o=>inv?o.slot!=='ride'&&o.key!=='scene-0'&&A.owned(o,g,d):o.slot===cat);
+ if(inv&&!items.length)return '<p class=empty>В инвентаре пока пусто. Откройте первые вещи за выполнение плана с 1 января 2027 г.</p>';if(inv)return '<div class="goods">'+items.map(o=>tile(o,edit?'wear:'+o.key:'slot:'+o.slot,d.kit[o.slot]===o.key?'checked':'',o.name+(o.bonus?' · +'+o.bonus+' '+A.stats[o.stat] :''))).join('')+'</div><small>'+(edit?'Нажмите на вещь, чтобы надеть или снять её. Сохраните комплект после примерки.':'Здесь можно посмотреть, что заработала другая героиня.')+'</small>';
  const picker=shop==='goods'?'<div class="actions choices">'+Object.keys(A.slots).filter(k=>!['look','pet','ride'].includes(k)).map(k=>btn('slot:'+k,A.slots[k],slot===k?'active':'')).join('')+'</div>':'';
  const help=cat==='ride'?'Выполняйте цель по шагам в разные недели. Скакун появится в путешествии. Купить его нельзя.':cat==='look'?'Цвет и фасон меняются вместе с плащом. Надетые доспехи и плащ перекрывают образ. Новая пара каждые 5 уровней. Для поздних образов нужны и выполненные планы.':'Вещь открывается бесплатно за достижение или уровень. Редкие вещи требуют ещё и выполненных планов. До этого порога купить их за золото нельзя.';
- return picker+'<small>'+help+'</small>'+items.map(o=>{
+ return picker+'<small>Занятия и планы для вещей считаются с 1 января 2027 г. '+help+'</small>'+items.map(o=>{
   const own=A.owned(o,g,d),on=d.kit[o.slot]===o.key,can=A.canBuy(o,g,d),task=A.task(o,g);
   const title='<b>'+o.name+'</b>'+(o.bonus?'<small>'+A.stats[o.stat]+' +'+o.bonus+'</small>':'');
   let action=own?(on?'Снять':o.slot==='ride'?'В путь':'Надеть'):can?'Купить · '+o.price+' зол.':'';
   const need=own?(d.bought.includes(o.key)?'Куплено':'Получено'):o.slot==='ride'?'Оба условия':(o.slot==='look'?'Покупка с уровня ':'Бесплатно с уровня ')+o.level+(task.length?' или за достижение':'');
-  return '<div class="offer '+(own?'':'lockedItem')+'"><div class="tile">'+jewel(o)+'</div><div>'+title+'<small>'+need+'</small>'+(!own&&A.practice(o)?meter('Обязательно · выполненные планы',g.full.length,A.practice(o)):'')+(!own?task.map(([v,n,t])=>meter(t,v,n)).join('')+(o.price&&!can?'<small>Цена · '+o.price+' зол.'+(o.price>A.balance(d,g)?' · осталось накопить '+num(o.price-A.balance(d,g)):'')+'</small>':''):'')+'</div>'+(edit&&action?btn((own?'wear:':'buy:')+o.key,action,on?'':'gold'):on?pill('Выбрано'):'')+'</div>'
+  return '<div class="offer '+(own?'':'lockedItem')+'"><div class="tile">'+jewel(o)+'</div><div>'+title+'<small>'+need+'</small>'+(!own&&A.practice(o)?meter('Обязательно · выполненные планы',g.completed,A.practice(o)):'')+(!own?task.map(([v,n,t])=>meter(t,v,n)).join('')+(o.price&&!can?'<small>Цена · '+o.price+' зол.'+(o.price>A.balance(d,g)?' · осталось накопить '+num(o.price-A.balance(d,g)):'')+'</small>':''):'')+'</div>'+(edit&&action?btn((own?'wear:':'buy:')+o.key,action,on?'':'gold'):on?pill('Выбрано'):'')+'</div>'
  }).join('')
 }
 function inventory(id){
- const d=kitView(id),g=game(id),count=A.goods.filter(o=>o.slot!=='ride'&&A.owned(o,g,d)).length;
+ const d=kitView(id),g=game(id),count=A.goods.filter(o=>o.slot!=='ride'&&o.key!=='scene-0'&&A.owned(o,g,d)).length;
  const own=id===me,pending=own&&draft?d.bought.filter(k=>!A.read(raw(id),g).bought.includes(k)):[];
  return '<div class="closet"><div class="actions loupe">'+['В полный рост','Портрет','Руки','Сапоги'].map((s,i)=>btn('zoom:'+i,s,zoom===['','portrait','hands','feet'][i]?'active':'')).join('')+'</div>'+
  '<h2 class="divider">Инвентарь · '+count+' <span>✦ '+num(A.balance(d,g))+' зол.</span></h2>'+
@@ -454,7 +462,7 @@ function inventory(id){
 function heroes(){
  const x=state[focus],f=M.form(x,at),p=x.profile;
  return '<div class="dashboard"><div class="stack"><section class="card dress">'+arena(focus,true)+inventory(focus)+'</section>'+
- card('Фигура · '+fmt(at),stats(x)+'<p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
+ card('Фигура · '+M.heights[focus]+' см · '+fmt(at),stats(x)+'<p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
  '<small>'+(p.show?'Фигура меняется в обе стороны относительно исходного образа.':'Изменения фигуры выключены.')+'</small><label class="row">Примерка · без записи в дневник<input id="try" type="range" min="-100" max="100" value="'+Math.round((shiftView??f.amount)*100)+'"></label>'+line('<small>У цели</small>','<small>Прибавка</small>')+btn('actual','Показать по замерам','link'))+'</div><div class="stack">'+levelPanel(focus)+traits(focus)+'</div></div>'
 }
 async function closetAction(k,v){
@@ -588,7 +596,7 @@ function render(){
  [home,()=>journal(false),()=>journal(true),heroes,badges,mapView,settings][page]()+'</main>';
  $('nav').scrollLeft=pos;
  const active=$('nav .on');if(active.offsetLeft+active.offsetWidth>innerWidth+pos||active.offsetLeft<pos)$('nav').scrollLeft=active.offsetLeft-16;
- if($('canvas[data-hero]'))paint($('canvas[data-hero]'),page===3?shiftView:null).catch(()=>info('Не удалось показать иллюстрацию'))
+ for(const canvas of document.querySelectorAll('canvas[data-hero]'))paint(canvas,page===3?shiftView:null).catch(()=>info('Не удалось показать иллюстрацию'))
 }
 function exercise(k,label,unit,r){
  return '<div class="grid keep">'+pick(k+'flag',label,{'':'Нет записи',yes:'Выполнено',no:'Не выполнено'},r[k]==null?'':r[k]?'yes':'no')+input(k,unit+' · по желанию',r[k]===true||!r[k]?'':r[k],'type="number" min="0" step="any" max="'+(k==='t'?1440:100000)+'" inputmode="decimal"')+'</div>'
@@ -665,10 +673,9 @@ document.addEventListener('click',e=>{
   switch(k){
    case 'newActivity':addActivity();return;case 'removeNew':$('#'+v).remove();return;case 'out':imageCache.clear();await Store.logout();login();return;
    case 'switch':resetCloset();me=focus=me==='o'?'r':'o';break;
-   case 'entry':login();return;
-   case 'register':login('new');return;
+
    case 'resend':await Store.login('resend');info('Проверьте почту');return;
-   case 'reset':{const mail=$('input[name=email]');if(!mail.reportValidity())return;await Store.login('reset',mail.value.trim());info('Если адрес зарегистрирован, письмо придёт на почту');return}
+   case 'reset':{const mail=$('input[name=email]');if(!mail.reportValidity())return;await Store.login('reset',mail.value.trim());$('#notice').textContent='Если адрес зарегистрирован, ссылка придёт на почту. Проверьте также папку «Спам».';return}
    case 'theme':{const dark=document.documentElement.classList.toggle('dark');try{localStorage.setItem('trailTheme',dark?'dark':'light')}catch{}break}
    case 'page':page=+v;shop='bag';zoom='';focus=me;shiftView=null;scrollTo(0,0);break;
    case 'person':focus=v;zoom='';shiftView=null;break;

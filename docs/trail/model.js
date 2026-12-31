@@ -106,12 +106,12 @@ const Trail=(()=>{
  const milestones=[[3,15],[7,40],[14,80],[30,200],[60,400],[100,800]];
  const weeklyTarget=w=>3+(Math.floor(Date.parse(w+'T12:00:00')/604800000)+3)%3;
  const trophyDays=[7,21,42,70,100,135,175,215,255,300,345,390,440,495,555,620];
- function progress(x,end){
-  const keys=calendar(x).filter(d=>d<=end),events=schedule(x),p=defaults();
+ function progress(x,end,start){
+  const keys=calendar(x).filter(d=>d<=end&&(!start||d>=start)),events=schedule(x),p=defaults();
   const stats=Object.fromEntries(skills.map(k=>[k,{now:0,best:0,count:0,repeat:marks.map(()=>0)}]));
   const weeks={},months={},walkWeeks=new Set(),week=monday(end),awards=milestones.map(()=>0);
   let walkDays=0,bestMovement=0,streak=0,steps=0,sec=0,full=[],days=0,weights=[],runs=0;
-  const need=n=>400*n+5*n*(n-1),customStats={};let level=1,legacy=null;
+  const need=n=>400*n+5*n*(n-1),customStats={};let level=1;
   let missed=0,penalty=0,completed=0,missDates=[],penaltyDates=[],cursor=0,latest=0;
   const income={move:0,three:0,targets:0,weekly:0,month:0,series:0};
   const net=()=>Object.values(income).reduce((a,v)=>a+v,0)-penalty;
@@ -157,11 +157,22 @@ const Trail=(()=>{
     if(missed%2===0){const loss=Math.min(10,net());penalty+=loss;penaltyDates.push([d,loss])}
    }
    latest=net();while(latest>=need(level)&&days>=level*7)level++
-   if(d<launch&&(d===end||d===shift(launch,-1)))legacy={level,days,stats:JSON.parse(JSON.stringify(stats)),awards:[...awards],bestMovement,wins:income.weekly/20,walkDays,walkWeeks:walkWeeks.size};
   }
 
   const wins=income.weekly/20,seals=income.month/80;
-  return {legacy,customStats,completed,missed,missDates,penaltyDates,penalty,income,awards,bestMovement,streak,wins,seals,walkDays,walkWeeks:walkWeeks.size,weekDays:weeks[week]||0,weekGoal:weeklyTarget(week),xp:latest,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
+  return {customStats,completed,missed,missDates,penaltyDates,penalty,income,awards,bestMovement,streak,wins,seals,walkDays,walkWeeks:walkWeeks.size,weekDays:weeks[week]||0,weekGoal:weeklyTarget(week),xp:latest,days,steps,sec,runs,level,next:need(level),stats,weights,full,stars:Object.values(stats).reduce((a,c)=>a+c.repeat.filter(Boolean).length,0)}
+ }
+
+ const heights=Object.freeze({o:165,r:170});
+ function layout(id){
+  const floor=1346,crown=id==='o'?104:61;
+  const height=(floor-104)*heights[id]/heights.o;
+  return {floor,crown,height,drop:floor-height-crown,bulk:id==='r'?.0146:0}
+ }
+ function journey(x,end){
+  const g=progress(x,end);
+  g.season=progress(x,end,launch);
+  return g
  }
 
  function form(x,end){
@@ -180,6 +191,6 @@ const Trail=(()=>{
   const walks=[a.steps,b.steps],steps=walks[0]+walks[1];
   return {steps,both:both.length,best,route:Math.min(steps,Math.min(...walks)*4)}
  }
- return {weight,launch,isExtra,unitsExtra,entry,logAt,calendar,goal,reached,check,trophyDays,active,milestones,fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
+ return {journey,heights,layout,weight,launch,isExtra,unitsExtra,entry,logAt,calendar,goal,reached,check,trophyDays,active,milestones,fields,people,skills,marks,key,shift,valid,dates,monday,ok,empty,ids,fromDL,toDL,legacy,combine,plan,progress,recorded,form,team}
 })();
 if(typeof module!=='undefined')module.exports=Trail;

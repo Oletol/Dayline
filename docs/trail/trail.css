@@ -129,3 +129,7 @@ html[data-season=autumn]{--slice:100%;--weather:#ed9847}
 .still #skyDust,.still .dust,.still .card>h2:after{display:none!important}.still *{animation:none!important}
 @media(max-width:780px){.seasonTitle{padding:14px;min-height:106px}.seasonTitle:before{width:800px;left:auto;right:-40px}.seasonTitle h1{font-size:26px}.constellation{grid-template-columns:repeat(4,1fr)}.diagram.card{padding:14px}.switchLine button{padding:5px 8px;font-size:13px}.graph .axis{font-size:17px}.diagram .graph{min-width:540px}.lineChart{overflow-x:auto}.lineChart output{position:sticky;left:0;font-size:13px}.seasonTitle .datebar{gap:4px}.seasonTitle .datebar button{padding:5px 10px}}
 @media(prefers-reduced-motion:reduce){#skyDust,.dust{display:none!important}*,*:before,*:after{animation:none!important}}
+.paired summary{cursor:pointer;color:var(--title);font:20px Georgia,serif}
+.together{display:flex;justify-content:center;align-items:flex-end;text-align:center;border-radius:16px;background:linear-gradient(#050f23c9,#0c204c42,#050e20e8),url(../assets/stars.webp) center/cover;margin:14px 0;overflow:hidden;position:relative}
+.together figure{width:min(50%,405px);margin:0;padding:16px 0 0}.together canvas{display:block;width:100%;height:auto}.together figcaption{font:clamp(18px,2.1vw,25px) Georgia,serif;color:#ffedc5}.together small{color:#eedfbf;margin-top:3px;font-size:15px}
+.together:after{content:'';position:absolute;bottom:3.4%;left:10%;width:80%;height:1px;background:linear-gradient(90deg,transparent,#e1c88c80,transparent)}
