@@ -29,7 +29,7 @@ function download(name,data,type='application/json'){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([data],{type}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function login(view='entry'){
- me=null;modal.close();state=M.empty();art={};plan=null;stamp++;edit=null;
+ me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
  const verify=view==='verify',reg=view==='new';
  root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<div>'+kick('Дневник активности')+'<h1>Две тропы</h1><p>Наш путь к лучшей версии себя</p></div></div><div class="stack"><h2>'+(verify?'Подтвердите почту':reg?'Первый вход Розы':'Войти в дневник')+'</h2>'+
  (verify?'<p>Перейдите по ссылке из письма и войдите повторно. До подтверждения статистика закрыта.</p>'+btn('out','Вернуться ко входу','primary')+btn('resend','Запросить письмо ещё раз'):
@@ -39,7 +39,7 @@ function login(view='entry'){
 }
 function boot(id,ready){
  if(!id||id==='verify')return login(id);
- me=focus=id;at=now();page=0;state=M.empty();art={};plan=null;
+ modal.close();modal.innerHTML="";edit=null;imageCache.clear();shiftView=null;me=focus=id;at=now();page=0;state=M.empty();art={};plan=null;
  if(!ready){
   root.innerHTML='<main class="fit stack">'+card('Подключение дневника',id==='o'?'<p>Выберите закрытый пакет с архивом и образами. Сначала покажем сверку.</p><input aria-label="Архив и образы" type="file" id="pack" accept=".json"><div id="report"></div>':'<p>Олеся ещё не завершила перенос истории.</p>')+'<p id="notice" class="warn"></p>'+btn('out','Выйти')+'</main>';return
  }
@@ -142,7 +142,7 @@ function quest(title,n,v,unit){
 function mapView(){
  const team=M.team(state,at),loc=Math.min(11,Math.floor(team.route/200000)),walk=M.people.map(id=>M.progress(state[id],at).steps);
  return '<section class="cover sky" style="background-position:center 45%;background-size:cover;padding:28px">'+kick('Остановка '+(loc+1)+' из 12')+'<h1>'+pathNames[loc]+'</h1><p>'+num(team.steps)+' шагов вместе</p></section>'+
- '<div class="grid">'+card('Вклад в путь',row('Олеся',num(walk[0])+' шагов')+row('Роза',num(walk[1])+' шагов')+quest('К следующей остановке',team.route,200000*(loc+1),'шагов')+'<small>На каждые 200 000 шагов пути каждая вносит не меньше четверти. Остальные шаги сохраняются в общей сумме.</small>')+
+ '<div class="grid">'+card('Вклад в путь',row('Олеся',num(walk[0])+' шагов')+row('Роза',num(walk[1])+' шагов')+quest(loc===11?'Завершение маршрута':'К следующей остановке',team.route,200000*(loc+1),'шагов')+'<small>На каждые 200 000 шагов пути каждая вносит не меньше четверти. Остальные шаги сохраняются в общей сумме.</small>')+
  card('Общие испытания',quest('Дорога через лес',team.route,100000,'шагов')+quest('Две звезды',team.best,7,'дней подряд с полным комплексом у обеих')+quest('Сила союза',team.both,20,'совместных комплексов'))+'</div>'+
  '<div class="route">'+pathNames.map((name,i)=>'<div class="stop '+(i<=loc?'open':'')+'">'+gem(i%9,i)+'<small>Глава '+(i+1)+'</small><h3>'+name+'</h3><small>'+num(i*200000)+' шагов</small></div>').join('')+'</div>'
 }
@@ -170,7 +170,7 @@ function render(){
  if(!me)return;
  const pos=$('nav')?.scrollLeft||0;
  root.innerHTML='<header><div class="wrap">'+
- '<div class="line top"><div class="logo">'+logo+'Две тропы</div><div class="actions"><small>'+names[me]+' · '+(demo?'Пример':navigator.onLine?'В сети':'Без сети')+'</small>'+btn('theme',document.documentElement.classList.contains('dark')?'Светлая':'Тёмная')+(demo?btn('switch','Сменить профиль'):btn('out','Выйти'))+'</div></div>'+
+ '<div class="line top"><div class="logo">'+logo+'Две тропы</div><div class="actions"><small>'+names[me]+' · '+(demo?'Пример':navigator.onLine?'В сети':'Без сети')+'</small>'+(me==='o'&&!demo?'<a style="color:inherit;text-underline-offset:4px" href="../#health" target="_blank" rel="noopener">Dayline</a>':'')+btn('theme',document.documentElement.classList.contains('dark')?'Светлая':'Тёмная')+(demo?btn('switch','Сменить профиль'):btn('out','Выйти'))+'</div></div>'+
  '<nav>'+pages.map((t,i)=>btn('page:'+i,t,page===i?'on':'')).join('')+'</nav></div></header><main class="stack">'+
  (demo?'<div class="pill">Демонстрационные записи · изменения только до закрытия страницы</div>':'')+
  line('<h1>'+(page===0?(at===now()?'Сегодня':'Другой день'):pages[page])+'</h1>',page<6?dateBar():'')+
