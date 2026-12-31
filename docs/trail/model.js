@@ -71,7 +71,10 @@ const Trail=(()=>{
  const isExtra=k=>/^x[a-f0-9]{12}$/.test(k);
  const unitsExtra={sec:'с',min:'мин',rep:'раз',km:'км',tick:'отметка'};
  const setPlan=(p,d,patch={})=>{
-  for(const key of ['s','p','t','a','rest','routine','mode','custom'])if(patch[key]!=null)p[key]=patch[key];
+  for(const key of ['s','p','t','a','rest','routine','mode','custom'])if(patch[key]!=null){
+   if(key==='custom')p.custom=[...new Map([...p.custom,...patch.custom].map(o=>[o.id,o])).values()];
+   else p[key]=patch[key]
+  }
   return p
  };
  function defaults(){return {s:6000,p:1,t:0,a:0,rest:[],routine:baseKeys,custom:[],mode:'all'}}
@@ -149,7 +152,7 @@ const Trail=(()=>{
      marks.forEach((v,i)=>{if(c.now%v===0)c.repeat[i]++})
     }else if(!rest&&d!==end&&p.routine.includes(o.id))c.now=0
    }
-   const extra=p.custom.filter(o=>p.routine.includes(o.id)&&reached(r,p,o.id)).length;
+   const extra=p.custom.filter(o=>reached(r,p,o.id)).length;
    income.targets+=Math.min(70,(hits.s?25:0)+15*(extra+['p','t','a'].filter(k=>hits[k]).length))+(hits.all?10:0);
    if(d>=launch&&today.pass)missed=0;
    else if(d>=launch&&d<end&&!rest&&days){

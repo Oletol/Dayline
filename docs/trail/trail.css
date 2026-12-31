@@ -133,3 +133,58 @@ html[data-season=autumn]{--slice:100%;--weather:#ed9847}
 .together{display:flex;justify-content:center;align-items:flex-end;text-align:center;border-radius:16px;background:linear-gradient(#050f23c9,#0c204c42,#050e20e8),url(../assets/stars.webp) center/cover;margin:14px 0;overflow:hidden;position:relative}
 .together figure{width:min(50%,405px);margin:0;padding:16px 0 0}.together canvas{display:block;width:100%;height:auto}.together figcaption{font:clamp(18px,2.1vw,25px) Georgia,serif;color:#ffedc5}.together small{color:#eedfbf;margin-top:3px;font-size:15px}
 .together:after{content:'';position:absolute;bottom:3.4%;left:10%;width:80%;height:1px;background:linear-gradient(90deg,transparent,#e1c88c80,transparent)}
+
+/* Fine chart ink and screen-wide pinpoints */
+.graph .thread{stroke-width:1.04px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.diagram.card{border-color:color-mix(in srgb,var(--rim) 65%,transparent);box-shadow:inset 0 0 22px #8e9dc00c,0 6px 26px #050f1e0f}
+.diagram .switchLine button{padding:5px 9px;border-radius:4px;box-shadow:none;background:none;line-height:1.45;border-color:transparent;border-bottom:1px solid transparent}
+.diagram .switchLine .picked{border-bottom-color:var(--rim);border-radius:0;color:var(--title)}
+.diagram .switchLine button:hover{color:var(--gold)}
+.diagram .legend{font-size:16px;letter-spacing:.03em}
+.lineChart .graph{min-width:0}.lineChart .graph .axis{font-size:12px}
+#skyDust{z-index:45}
+#skyDust i.pinLight{border-radius:50%;background:#ffefb9;color:#ffca66;box-shadow:0 0 3px 1px currentColor,0 0 8px 2px #ffd78b66;animation:pinTwinkle ease-in-out infinite}
+#skyDust i.pinLight:nth-child(3n){color:#9edbff;background:#e8faff}
+#skyDust i.shimmer{background:radial-gradient(ellipse,#fffef0,#ffda85 63%,#ffc36f);clip-path:polygon(50% 0,56% 39%,67% 46%,100% 50%,66% 55%,56% 61%,50% 100%,44% 61%,33% 55%,0 50%,33% 46%,44% 39%)}
+html:not(.dark) #skyDust i.pinLight{color:#c89136;background:#d09b40}
+@keyframes pinTwinkle{0%,100%{opacity:.13;transform:scale(.6)}32%{opacity:.96;transform:scale(1.05)}58%{opacity:.23;transform:scale(.53)}78%{opacity:.63;transform:scale(.85)}}
+.addSport{border:1px solid var(--rim);background:linear-gradient(115deg,#d9a64e15,#f2d39404);padding:9px 14px}
+.sportDialog h2{margin:0}.sportPresets{display:flex;flex-wrap:wrap;gap:6px}.sportPresets button{font-size:13px;padding:6px 11px}.sportDialog .fx{margin-top:0}
+.sportDialog .warn:empty,#customFields:empty{display:none}.sportDialog .grid.keep{grid-template-columns:1.2fr 1fr}
+.sportDialog label,.sportDialog .line,.metric,.goalRow>*{min-width:0}.sportDialog select{width:100%}.metric,.sportStats>div{overflow-wrap:anywhere}
+#customFields{gap:10px}
+.rune{display:block;width:34px;height:34px;aspect-ratio:1;flex-shrink:0;margin:auto;overflow:visible}
+.schools .rune{width:54px;height:54px;border-radius:50%;padding:10px;border:1px solid var(--rim);margin-bottom:8px;color:var(--gold);background:radial-gradient(ellipse,#d8bb7130,transparent 70%)}
+.talentMap{--hue:#85e7dd;container-type:inline-size;scroll-margin-top:15px;text-align:left}
+.world1{--hue:#c4b5ff}.world2{--hue:#ffc281}
+.talentMap h3{margin:8px 0}.talentMap small{text-align:left}
+.guilds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}
+.guilds button{border:1px solid transparent;border-radius:13px;background:none;padding:7px 2px;font:clamp(12px,3.1cqw,17px) Georgia;overflow-wrap:anywhere}
+.guilds .rune{width:25px;height:25px;margin-bottom:4px}
+.guilds .picked{border-color:var(--rim);background:#d9ad5910}
+.branches{height:clamp(330px,71cqw,450px);isolation:isolate;position:relative;overflow:hidden;border-radius:19px;background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--hue) 17%,transparent),transparent 74%),linear-gradient(0deg,#060f23bf,#08163190),url(../assets/stars.webp) center/cover,#0a1a31;border:1px solid #dcb96745}
+.branches>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.branches>svg path{fill:none;stroke:#ddc99297;stroke-width:1.1;vector-effect:non-scaling-stroke}
+.branches>svg path.lit{stroke:var(--hue);filter:drop-shadow(0 0 2px var(--hue));stroke-width:1.6}
+.branches .bud,.sigil,.knot{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center}
+.branches .bud{width:16%;min-width:40px;height:60px;background:none;padding:0;border:none;box-shadow:none;color:#b7c8de;overflow:visible}
+.branches .bud .rune,.sigil,.knot{width:clamp(37px,9cqw,56px);height:clamp(37px,9cqw,56px);border:1px solid #79859a;border-radius:50%;background:radial-gradient(circle,#1e3550,#08142a);padding:8px;box-shadow:inset 0 0 0 3px #020e1f,0 0 0 3px #091528}
+.branches .bud .rune{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+.branches .bud span,.branches .bud i{position:absolute;left:50%;transform:translateX(-50%);color:inherit;font:clamp(11px,2.4cqw,14px)/1.07 Georgia;top:calc(50% + clamp(22px,5cqw,32px));width:100%;text-align:center;text-shadow:0 0 4px #000;background:#09172bec;padding:1px;border-radius:6px;hyphens:auto;overflow-wrap:anywhere}
+.branches .bud:nth-of-type(3n+1) span{width:170%}
+.branches .bud i{top:auto;bottom:calc(50% + clamp(19px,4.6cqw,30px));font-size:10px;width:auto;letter-spacing:1px}
+.branches .bud.lit,.knot.lit{color:var(--hue)}.branches .bud.ready,.branches .bud.selected,.branches .bud:hover{color:#ffe7a7}
+.branches .bud:is(.lit,.ready,.selected,:hover) .rune,.sigil{border-color:currentColor;box-shadow:inset 0 0 12px #fff3c324,0 0 13px #dca85542}
+.branches .bud.selected .rune{outline:1px solid #ffe7a7;outline-offset:3px}
+.sigil{top:9%;left:50%;color:var(--hue);padding:5px}.sigil .rune{width:82%;height:82%}
+.knot{top:91%;color:#eac67e;width:26px;height:26px;padding:0;font:16px Georgia}
+.focusNode,.bond{margin:12px 0;padding:13px;border:1px solid var(--line);border-radius:14px}
+.focusNode p{margin:6px 0 12px}.focusNode .actions{margin-top:10px}.bond small{margin-top:5px}.bond.lit{border-color:var(--rim);background:#ce984610;color:var(--title)}
+@container (max-width:530px){.branches .bud:not(:nth-of-type(3n+1)) span{display:none}.branches .bud:nth-of-type(3n+1) span{font-size:12px}.branches .bud .rune{padding:6px}}
+@media(max-width:620px){.lineChart .graph .axis{font-size:13px}.diagram.card{padding:12px}.diagram .switchLine{gap:2px}.diagram .switchLine button{padding:6px}.sportDialog{padding:16px}#skyDust i:nth-child(3n){display:none}.dashboard>.stack:nth-child(2)>.card:has(.addSport){order:-1}.closet:has(.talentMap){padding-inline:10px}.sportDialog .fx{align-items:flex-start}}
+
+.branches .bud span{width:max-content;max-width:96%;padding:2px 3px;border-radius:4px;background:radial-gradient(ellipse,#061123e6 52%,transparent);text-shadow:0 1px 3px #010817,0 1px 6px #000}
+.branches .bud:nth-of-type(3n+1) span{width:max-content;max-width:175%}
+.branches .bud.selected .rune{outline-offset:2px}
+.switchLine, .switchLine button{max-width:100%;overflow-wrap:anywhere}
+@media(min-width:621px) and (max-width:850px){.lineChart .graph .axis{font-size:15px}}

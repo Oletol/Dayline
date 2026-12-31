@@ -95,6 +95,18 @@ const Store=(()=>{
    tx.set(doc,{gear},{merge:true})
   })
  }
+ async function changePlan(owner,plans,patch){
+  if(!who||owner!==who)throw Error('Доступен только ваш план');
+  const doc=ref(owner,'profile','main'),epoch=serial;
+  const snapshot=p=>JSON.stringify(Object.entries(p||{}).filter(([d,v])=>Trail.valid(d)&&Object.keys(v).some(k=>k!=='log')).sort(([a],[b])=>a.localeCompare(b)).map(([d,v])=>[d,v.routine,v.mode,v.rest,v.s,v.p,v.t,v.a,v.custom?.map(t=>[t.id,t.name,t.unit,t.goal])]));
+  const before=snapshot(plans);
+  return F.runTransaction(db,async tx=>{
+   const live=(await tx.get(doc)).data()?.plans||{};
+   if(who!==owner||epoch!==serial||snapshot(live)!==before)throw Error('План изменён на другом устройстве. Откройте его заново.');
+   tx.set(doc,{plans:patch},{merge:true})
+  })
+ }
+
  async function profile(p){if(!who)throw Error('Войдите снова');await F.setDoc(ref(who,'profile','main'),p,{merge:true})}
  async function prepare(pack){
   if(who!=='o'||pack.version!==1)throw Error('Проверьте файл настройки');
@@ -140,5 +152,5 @@ const Store=(()=>{
   }
   return result
  }
- return {load,login,wardrobe,logout,watch,save,profile,prepare,activate,stop};
+ return {load,login,changePlan,wardrobe,logout,watch,save,profile,prepare,activate,stop};
 })();

@@ -48,7 +48,23 @@ const Atelier=(()=>{
   return d
  }
  const free=(d,g)=>points(g)-d.ranks.reduce((a,b)=>a+b,0);
- const canLearn=(d,g,i)=>!!talents[i]&&free(d,g)>0&&d.ranks[i]<3&&(i%3===0||d.ranks[i-1]>0);
+ // Saved ranks use their original indices. Both leaves now require the root of their branch.
+ const parent=i=>i%3?i-i%3:null;
+ const bridges=[
+  ['Ветер в парусах',2,4,0],['Шаг пантеры',5,7,3],['Хранительница ветра',0,8,4],
+  ['Лунная тропа',11,13,2],['Солнечный круг',14,16,1],['Хранительница света',9,17,4],
+  ['Вечный огонь',20,22,4],['Серебряная нить',23,25,0],['Хранительница времени',18,26,3]
+ ];
+ function bonds(d,g){
+  return bridges.map(([name,left,right,stat],i)=>{
+   const master=i%3===2,need=master?90:15;
+   const keys=master?Array.from({length:9},(_,j)=>left+j):[left,right],rank=master?1:2;
+   const active=keys.every(k=>d.ranks[k]>=rank)&&g.completed>=need;
+   return {name,stat,keys,rank,need,active,bonus:master?8:3}
+  })
+ }
+ const canLearn=(d,g,i)=>!!talents[i]&&Number.isInteger(i)&&free(d,g)>0&&d.ranks[i]<3&&(parent(i)===null||d.ranks[parent(i)]>0);
+
  const spent=d=>d.bought.reduce((s,k)=>s+by.get(k).price,0);
  const balance=(d,g)=>Math.max(0,Math.floor(g.xp/2)-spent(d));
  const canBuy=(o,g,d)=>ready(o,g)&&o.price>0&&!owned(o,g,d)&&balance(d,g)>=o.price&&(o.slot!=='look'||g.level>=o.level);
@@ -60,7 +76,7 @@ const Atelier=(()=>{
  }
  function buy(o,d,g){if(!canBuy(o,g,d))return false;d.bought.push(o.key);return toggle(o,d,g)}
  const threshold=n=>n*400+5*n*(n-1);
- return {practice,ready,goods,by,slots,stats,schools,talents,points,task,earned,owned,read,free,canLearn,spent,balance,canBuy,toggle,buy,threshold}
+ return {parent,bonds,practice,ready,goods,by,slots,stats,schools,talents,points,task,earned,owned,read,free,canLearn,spent,balance,canBuy,toggle,buy,threshold}
 })();
 if(typeof module!=='undefined')module.exports=Atelier;
 
@@ -94,6 +110,7 @@ function download(name,data,type='application/json'){
  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([data],{type}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function login(view='entry'){
+ document.querySelector('.sportDialog')?.remove();
  resetCloset();me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
  const verify=view==='verify';
  root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<h1>Две тропы</h1></div><div class="stack">'+
@@ -237,10 +254,10 @@ function stats(x){
  return '<div class="grid three keep">'+[['Вес',k?num(k[1])+' кг':'–'],['От старта',delta!=null?(delta>0?'+':'')+num(delta)+' кг':'–'],['Цель',x.profile.goal?num(x.profile.goal)+' кг':'–']].map(([a,b])=>'<div><small>'+a+'</small><h3>'+b+'</h3></div>').join('')+'</div>'+(k?'<small>Замер за '+fmt(k[0],true)+'</small>':'')
 }
 function streaks(id){
- const x=state[id],st=M.progress(x,at).stats;
- return M.skills.map(k=>{
-  const c=st[k],next=M.marks.find(v=>v>c.now);
-  return row('<b>'+labels[k]+'</b><small>Рекорд · '+c.best+' дн.</small>','<b>'+c.now+' дн.</b> '+(next?'<small>До значка · '+(next-c.now)+'</small>':pill('365+')))
+ const x=state[id],{stats:st,customStats}=M.progress(x,at);
+ return [...M.skills,...Object.keys(customStats)].map(k=>{
+  const c=st[k]||customStats[k],next=M.marks.find(v=>v>c.now);
+  return row('<b>'+esc(labels[k]||c.name)+'</b><small>Рекорд · '+c.best+' дн.</small>','<b>'+c.now+' дн.</b> '+(next?'<small>До значка · '+(next-c.now)+'</small>':pill('365+')))
  }).join('')
 }
 function home(){
@@ -252,8 +269,8 @@ function metricsFor(ids){
  for(const id of ids)for(const d of Object.keys(state[id].profile.plans).sort()){
   if(d>at)continue;
   for(const o of state[id].profile.plans[d].custom||[]){
-   const code=o.name.trim().toLowerCase()+'-'+o.unit;
-   if(!seen.has(code)){seen.add(code);items.push({key:o.id,name:o.name,unit:M.unitsExtra[o.unit],code})}
+   const code=sportKey(o.name)+'-'+o.unit;
+   if(!seen.has(code)){seen.add(code);items.push({key:o.id,name:o.name+' · '+M.unitsExtra[o.unit],unit:M.unitsExtra[o.unit],code})}
   }
  }
  return items
@@ -270,7 +287,7 @@ function chart(k,ids,n,kind,m={name:labels[k],unit:units[k]}){
   const x=state[id];
   return calendarValues(x).flatMap(d=>{
    if(d>at||n&&d<M.shift(at,1-n))return [];
-   const p=M.plan(x,d),key=m.code?p.custom.find(o=>o.name.trim().toLowerCase()+'-'+o.unit===m.code)?.id:k;
+   const p=M.plan(x,d),key=m.code?p.custom.find(o=>sportKey(o.name)+'-'+o.unit===m.code)?.id:k;
    const val=M.entry(x,d)[key],goal=M.goal(p,key);
    if(val==null||kind==='goal'&&goal&&val===true)return [];
    if((kind==='delta'||kind==='percent')&&!x.profile.start)return [];
@@ -282,15 +299,15 @@ function chart(k,ids,n,kind,m={name:labels[k],unit:units[k]}){
  const time=d=>Date.parse(d)/86400000,values=flat.map(r=>r[1]),hi=Math.max(...values),lo=Math.min(...values);
  const span=hi-lo,rough=span/3,scale=Math.pow(10,Math.floor(Math.log10(rough||1))),step=([1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*scale>=rough)||10)*scale;
  const bottom=span?Math.floor(lo/step)*step:lo-1,top=span?Math.ceil(hi/step)*step:lo+1;
- const wide=ids.length===2||page===1,W=wide?850:565,H=wide?239:207,L=wide?65:51,R=W-40,ground=H-35;
+ const compact=typeof innerWidth==='number'&&innerWidth<620,wide=ids.length===2||page===1,W=compact?352:wide?850:565,H=compact?209:wide?239:207,L=compact?60:wide?65:51,R=W-(compact?31:40),ground=H-35;
  const x=d=>start===end?(L+R)/2:L+(R-L)*(time(d)-time(start))/(time(end)-time(start)),y=v=>ground-(ground-23)*(v-bottom)/(top-bottom);
  const ticks=span?Math.round((top-bottom)/step)+1:3;
  let out='<div class="lineChart"><svg class="graph" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(m.name)+' по дням">';
  out+=seq(ticks,i=>{
   const v=bottom+(span?step:1)*i;
-  return '<path stroke="currentColor" opacity=".16" stroke-dasharray="1 5" d="M'+L+' '+y(v)+'H'+(R+8)+'"/><text class="axis" text-anchor="end" x="'+(L-12)+'" y="'+(y(v)+4)+'">'+num(v)+'</text>'
+  return '<path stroke="currentColor" opacity=".18" vector-effect="non-scaling-stroke" stroke-width=".65" stroke-dasharray="1 5" d="M'+L+' '+y(v)+'H'+(R+8)+'"/><text class="axis" text-anchor="end" x="'+(L-12)+'" y="'+(y(v)+4)+'">'+num(v)+'</text>'
  });
- const labelsX=Math.min(wide?6:4,1+time(end)-time(start));
+ const labelsX=Math.min(compact?2:wide?6:4,1+time(end)-time(start));
  out+=seq(labelsX,i=>{
   const d=M.shift(start,Math.round((time(end)-time(start))*i/Math.max(1,labelsX-1)));
   return '<text class="axis" text-anchor="middle" x="'+x(d)+'" y="'+(H-9)+'">'+fmt(d)+'</text>'
@@ -306,14 +323,14 @@ function chart(k,ids,n,kind,m={name:labels[k],unit:units[k]}){
    const [u,v]=points[j],h=(a-u)/3;
    path+=' C'+[u+h,v+h*tangent[j],a-h,b-h*tangent[j+1],a,b].join(' ')
   });
-  out+='<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".14"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+
+  out+='<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".065"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+
    '<path d="'+path+' V'+ground+' H'+points[0][0]+'Z" fill="url(#'+id+')"/>';
   paths.push('<path class="thread" pathLength="1" stroke="'+color+'" stroke-linecap="round" fill="none" d="'+path+'"/>');
   ls.forEach(([d,v,orig],j)=>{
    const item=names[ids[i]]+' · '+(kind==='raw'&&(orig===true||m.unit==='отметка')?(orig?'Да':'Нет'):num(v)+' '+(kind==='percent'||kind==='goal'?'%':m.unit));
    tips.set(d,[...(tips.get(d)||[]),item]);
-   if(j===ls.length-1)dots.push('<g transform="translate('+x(d)+' '+y(v)+')"><circle r="6" fill="'+color+'" opacity=".22"/><g class="starTip"><path fill="#fff1bc" d="M0 -10Q.9 -1 8 0Q.9 1 0 10Q-.9 1 -8 0Q-.9 -1 0 -10"/><path fill="'+color+'" d="M-8 -10l.6 3.4L-4 -6l-3.4.6L-8 -2l-.6-3.4L-12 -6l3.4-.6Z"/></g></g>');
-   else if(ls.length<70)dots.push('<circle fill="'+color+'" cx="'+x(d)+'" cy="'+y(v)+'" r="1.85"/>')
+   if(j===ls.length-1)dots.push('<g transform="translate('+x(d)+' '+y(v)+')"><circle r="4" fill="'+color+'" opacity=".22"/><g transform="scale(.77)"><g class="starTip"><path fill="#fff1bc" d="M0 -10Q.9 -1 8 0Q.9 1 0 10Q-.9 1 -8 0Q-.9 -1 0 -10"/><path fill="'+color+'" d="M-8 -10l.6 3.4L-4 -6l-3.4.6L-8 -2l-.6-3.4L-12 -6l3.4-.6Z"/></g></g></g>');
+   else if(ls.length<70)dots.push('<circle fill="'+color+'" cx="'+x(d)+'" cy="'+y(v)+'" r="1.15"/>')
   })
  });
  const dates=[...tips.keys()].sort();
@@ -338,11 +355,11 @@ function journal(compare){
  const ids=compare?M.people:[me];
  const summary=ids.map(id=>{
   const x=state[id],ds=relevant(id),sum=k=>ds.reduce((n,d)=>n+(M.entry(x,d)[k]||0),0),count=k=>ds.filter(d=>M.entry(x,d)[k]>0).length;
-  return card('',line('<h2 class="'+id+'">'+(id==='o'?'☾ ':'❀ ')+names[id]+'</h2>',pill(ds.length+' дн. с записями'))+stats(x)+row('Шаги за период',num(sum('s')))+row('Планка за период',seconds(sum('p')))+row('Растяжка · Пресс',count('t')+' дн. · '+count('a')+' дн.')+'<details class="fold"><summary>Серии и рекорды</summary>'+streaks(id)+'</details>')
+  return card('',line('<h2 class="'+id+'">'+(id==='o'?'☾ ':'❀ ')+names[id]+'</h2>',pill(ds.length+' дн. с записями'))+stats(x)+row('Шаги за период',num(sum('s')))+row('Планка за период',seconds(sum('p')))+row('Растяжка · Пресс',count('t')+' дн. · '+count('a')+' дн.')+'<div class="sportStats">'+sportStats(x,ds)+'</div><details class="fold"><summary>Серии и рекорды</summary>'+streaks(id)+'</details>')
  }).join('');
  const rows=ids.flatMap(id=>relevant(id).map(d=>[id,d])).sort((a,b)=>b[1].localeCompare(a[1]));
  const extra=(id,d)=>M.plan(state[id],d).custom.filter(o=>M.entry(state[id],d)[o.id]!=null).map(o=>esc(o.name)+' · '+(o.unit==='tick'?(M.entry(state[id],d)[o.id]?'Да':'Нет'):num(M.entry(state[id],d)[o.id])+' '+M.unitsExtra[o.unit])).join('<br>');
- return line(filters(),compare?btn('export','Скачать CSV'):btn('edit:'+at,'Запись за '+fmt(at),'primary'))+
+ return (!compare&&at===now()?addSportButton():'')+line(filters(),compare?btn('export','Скачать CSV'):btn('edit:'+at,'Запись за '+fmt(at),'primary'))+
  '<div class="'+(compare?'grid':'stack')+'">'+summary+'</div>'+diagram(ids)+(compare?sideBySide():'')+
  card('История',rows.length?'<div class="table"><table><thead><tr><th>Дата</th><th>Героиня</th>'+M.fields.map(k=>'<th>'+labels[k]+'</th>').join('')+'<th>Другие занятия</th><th></th></tr></thead><tbody>'+rows.map(([id,d])=>'<tr><td>'+fmt(d,true)+'</td><td class="'+id+'">'+names[id]+'</td>'+M.fields.map(k=>'<td>'+value(k,M.entry(state[id],d)[k])+'</td>').join('')+'<td>'+extra(id,d)+'</td><td>'+(id===me?btn('edit:'+d,'Изменить','link'):'')+'</td></tr>').join('')+'</tbody></table></div>':empty('Записей пока нет'))
 }
@@ -369,7 +386,7 @@ function mapView(){
  '<div class="route">'+pathNames.map((name,i)=>'<div class="stop '+(i<=loc?'open':'')+'">'+gem(i%9,i)+'<small>Глава '+(i+1)+'</small><h3>'+name+'</h3><small>'+num(i*200000)+' шагов</small></div>').join('')+'</div>'
 }
 let draft=null,shop='bag',slot='boots',zoom='',school=0;
-function resetCloset(){draft=null;shop='bag';slot='boots';zoom='';school=0}
+function resetCloset(){chosen=null;draft=null;shop='bag';slot='boots';zoom='';school=0}
 const game=id=>M.journey(state[id],now()),raw=id=>state[id].profile.gear??null;
 const kitView=id=>page===3&&id===me&&draft?draft.d:A.read(raw(id),game(id));
 const sparkle=()=>'<div class="dust" aria-hidden="true">'+seq(20,i=>'<i style="left:'+(5+i*41%91)+'%;top:'+(6+i*23%88)+'%;animation-delay:-'+i*1.17+'s;width:'+(i%4?5:12)+'px"></i>')+'</div>';
@@ -421,17 +438,83 @@ function traits(id){
  const d=kitView(id),g=game(id),base=[g.days*4,g.stats.p.count*4,g.stats.t.count*4,g.stats.a.count*4,g.full.length*2+g.wins*3];
  const bonus=base.map(()=>0);
  for(const key of Object.values(d.kit)){const o=A.by.get(key);if(o.stat>=0)bonus[o.stat]+=o.bonus}
- d.ranks.forEach((v,i)=>base[A.talents[i].stat]+=v*2);
+ d.ranks.forEach((v,i)=>base[A.talents[i].stat]+=v*2);for(const bond of A.bonds(d,g))if(bond.active)base[bond.stat]+=bond.bonus;
  return card('Характеристики','<table class="traits"><thead><tr><th></th><th>База</th><th>Вещи</th><th>Итого</th></tr></thead><tbody>'+A.stats.map((s,i)=>'<tr><th>'+icon([24,25,26,29,7][i])+s+'</th><td>'+base[i]+'</td><td>+'+bonus[i]+'</td><td>'+num(base[i]+bonus[i])+'</td></tr>').join('')+'</tbody></table><small>База включает тренировки и таланты. Бонусы экипировки не влияют на опыт и доступ к наградам.</small>')+
- card('Таланты · '+A.free(d,g)+' очк.','<div class="schools">'+A.schools.map((s,i)=>btn('school:'+i,icon([24,27,17][i])+s+'<small>'+d.ranks.slice(i*9,i*9+9).reduce((a,b)=>a+b,0)+' / 27</small>')).join('')+'</div>'+btn('tab:tree','Дерево талантов','wide'))
+ card('Таланты · '+A.free(d,g)+' очк.','<div class="schools">'+A.schools.map((s,i)=>btn('school:'+i,rune(27+i)+s+'<small>'+d.ranks.slice(i*9,i*9+9).reduce((a,b)=>a+b,0)+' / 27</small>')).join('')+'</div>'+btn('tab:tree','Дерево талантов','wide'))
 }
+// Each symbol is a separate vector path in the interactive map, with a stable rank key.
+const runes={
+ step:'M13 25Q9 20 9 14C8 5 17 3 19 10Q21 15 18 18L18 24ZM14 28L19 27Q21 34 15 33Z M24 15L23 10Q22 4 28 5Q33 7 28 16ZM24 19H28V22H24Z',
+ wing:'M5 31Q13 30 17 23Q29 23 30 17L21 18Q32 15 33 7Q19 11 15 11T7 23ZM9 26L21 16',
+ bolt:'M22 3L6 21H16L12 34L31 14H20Z',
+ stone:'M3 27L8 16L17 7L28 12L33 27Z M8 16L20 18L28 12M20 18L16 27M17 7L20 18',
+ shield:'M18 3Q23 8 31 8Q31 26 18 33Q5 26 5 8Q13 8 18 3ZM18 8V28M11 16H25',
+ mountain:'M2 28L14 9L20 17L25 6L34 28ZM9 17L14 19L17 14M20 17L25 21L29 16',
+ swirl:'M30 7Q5 2 6 22Q7 34 22 30Q33 27 28 15Q24 8 16 15Q10 22 19 23Q24 23 21 18',
+ pulse:'M2 18H9L13 7L18 29L23 12L26 18H34',
+ sand:'M8 4H28M8 32H28M10 5Q10 14 18 18Q26 22 26 31M26 5Q26 14 18 18Q10 22 10 31M12 28L18 24L24 28ZM13 10H23',
+ leaf:'M5 31L25 12M10 26Q3 9 30 5Q30 34 10 26M15 21V15M19 17H24',
+ breath:'M4 13H21C31 13 27 3 22 6M2 18H29C35 18 33 10 30 11M5 23H20C29 23 24 33 19 30',
+ spring:'M18 3C14 11 7 16 7 22A11 11 0 0 0 29 22C29 16 22 11 18 3ZM12 21Q11 26 17 28',
+ target:'M29 15A12 12 0 1 1 21 7M24 18A6 6 0 1 1 18 12M18 18L31 5M24 12V6L29 2V7H34L29 12Z',
+ arc:'M4 31Q2 8 31 5L4 31ZM6 7L29 29M25 29H29V25',
+ spark:'M18 3Q20 16 32 18Q20 20 18 33Q16 20 4 18Q16 16 18 3ZM27 4V10M24 7H30',
+ dawn:'M3 23H33M10 23A8 8 0 0 1 26 23M18 5V11M5 10L10 15M31 10L26 15M7 28H29M13 32H23',
+ moon:'M23 4A14 14 0 1 0 32 23A13 13 0 0 1 23 4ZM26 9V17M22 13H30',
+ cycle:'M28 10A13 13 0 1 0 31 18M22 10H28V4M18 10V18L24 22',
+ compass:'M18 4A14 14 0 1 0 18 32A14 14 0 0 0 18 4M26 9L15 15L10 27L21 21ZM15 15L21 21',
+ trail:'M4 32C32 20 2 17 21 11M14 32C40 20 10 17 21 11M21 11V2L31 5L21 8',
+ seal:'M18 4L30 11V25L18 32L6 25V11ZM12 17L17 22L25 12',
+ fire:'M17 3Q33 13 28 25Q23 35 12 30Q4 26 8 13L13 18Q18 14 17 3ZM18 30Q12 26 19 18Q25 27 18 30',
+ star:'M18 3L22 13L33 14L25 21L27 32L18 26L9 32L11 21L3 14L14 13Z',
+ sun:'M11 18A7 7 0 1 0 25 18A7 7 0 1 0 11 18M18 2V7M18 29V34M2 18H7M29 18H34M7 7L10 10M26 26L29 29M7 29L10 26M26 10L29 7',
+ eye:'M2 18Q18 -2 34 18Q18 38 2 18ZM12 18A6 6 0 1 0 24 18A6 6 0 1 0 12 18M18 16V20',
+ book:'M18 9Q13 4 3 6V27Q12 25 18 30Q24 25 33 27V6Q23 4 18 9V30M8 12L13 13M23 13L28 12M8 18L13 19M23 19L28 18',
+ crown:'M5 25L3 9L12 17L18 4L24 17L33 9L30 25ZM7 30H29M18 17V21',
+ wind:'M18 29L16 18L3 6L6 18L14 23M18 29L20 18L33 6L30 18L22 23M18 6V11',
+ lotus:'M18 30Q5 18 18 3Q31 18 18 30ZM18 30Q3 29 3 13Q9 13 12 18M18 30Q33 29 33 13Q27 13 24 18',
+ oak:'M18 33V14M18 22L10 15M18 22L26 15M12 25C0 26 1 12 9 12C9 -1 27 -1 27 12C35 12 36 26 24 25M12 32L18 28L24 32'
+};
+const runeKeys=['step','wing','bolt','stone','shield','mountain','swirl','pulse','sand','leaf','breath','spring','target','arc','spark','dawn','moon','cycle','compass','trail','seal','fire','star','sun','eye','book','crown','wind','lotus','oak'];
+const rune=i=>'<svg class="rune" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+runes[runeKeys[i]]+'"/></svg>';
+let chosen=null;
 function tree(g,d){
- return '<h3>Дерево талантов · '+A.free(d,g)+' очк.</h3><p>Первое очко на 4-м уровне, затем каждые три уровня. Каждый ранг добавляет 2 к характеристике. Для следующего таланта в ветви нужен один ранг предыдущего.</p><div class="actions">'+A.schools.map((s,i)=>btn('school:'+i,s,i===school?'active':'')).join('')+'</div>'+
- seq(3,j=>'<div class="schools rank">'+seq(3,k=>{
-  const i=9*school+3*j+k,t=A.talents[i];
-  return '<button type="button" data-act="learn:'+i+'" '+(me===focus&&A.canLearn(d,g,i)?'':'disabled')+'>'+icon(t.cell)+t.name+'<small>'+A.stats[t.stat]+' · '+d.ranks[i]+'/3</small></button>'
- })+'</div>')
+ const start=school*9,idx=chosen>=start&&chosen<start+9&&chosen!==null?chosen:start;
+ const t=A.talents[idx],rank=d.ranks[idx],parent=A.parent(idx),free=A.free(d,g),mine=focus===me;
+ const schoolLinks=A.bonds(d,g).slice(school*3,school*3+3);
+ const reason=!mine?'Таланты другой героини доступны для просмотра.':rank===3?'Высший ранг':parent!=null&&!d.ranks[parent]?'Сначала изучите «'+A.talents[parent].name+'».':!free?'Следующее очко на уровне '+(4+3*A.points(g))+'.':'';
+ const node=(i,x,y)=>{
+  const t=A.talents[i],v=d.ranks[i],ready=A.canLearn(d,g,i);
+  return '<button type="button" class="bud '+(v?'lit ':ready?'ready ':'')+(i===idx?'selected':'')+'" aria-pressed="'+(i===idx)+'" aria-label="'+t.name+' · ранг '+v+' из 3" data-act="inspect:'+i+'" style="left:'+x+'%;top:'+y+'%">'+rune(i)+'<span>'+t.name+'</span><i>'+'◆'.repeat(v)+'◇'.repeat(3-v)+'</i></button>'
+ };
+ const branch=(x,y,X,Y,lit)=>'<path d="M'+x+' '+y+' C'+x+' '+(y+Y)/2+' '+X+' '+(y+Y)/2+' '+X+' '+Y+'" class="'+(lit?'lit':'')+'"/>';
+ let wires='',nodes='';
+ for(let j=0;j<3;j++){
+  const i=start+3*j,x=17+33*j;
+  wires+=branch(50,9,x,33,d.ranks[i]);nodes+=node(i,x,33);
+  for(let k=1;k<=2;k++){
+   const X=x+(k===1?-8:8);
+   wires+=branch(x,33,X,66,d.ranks[i+k]);nodes+=node(i+k,X,66)
+  }
+  if(j<2){
+   const X=x+16.5;
+   wires+=branch(x+8,66,X,91,schoolLinks[j].active)+branch(x+25,66,X,91,schoolLinks[j].active);
+   nodes+='<span class="knot '+(schoolLinks[j].active?'lit':'')+'" style="left:'+X+'%">'+(j+1)+'</span>'
+  }
+ }
+ return '<div class="talentMap world'+school+'">'+line('<h3>Дерево талантов</h3>',pill('Очки · '+free))+
+ '<div class="guilds">'+A.schools.map((s,i)=>btn('school:'+i,rune(27+i)+s,i===school?'picked':'')).join('')+'</div>'+
+ '<div class="branches"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+wires+'</svg><div class="sigil">'+rune(27+school)+'</div>'+nodes+'</div>'+
+ '<div class="focusNode" aria-live="polite">'+line('<h3>'+t.name+'</h3>',pill('Ранг '+rank+' / 3'))+
+ '<p>'+A.stats[t.stat]+(rank===0?' · +2 за первый ранг':' · +'+rank*2+(rank<3?' сейчас, +'+(rank+1)*2+' на следующем ранге':' за все ранги'))+'</p>'+
+ (reason?'<small>'+reason+'</small>':btn('learn:'+idx,rank?'Повысить ранг · 1 очко':'Изучить · 1 очко','primary'))+
+ (draft&&mine?'<div class="actions">'+btn('commit','Сохранить изменения','gold')+btn('undo','Отменить','link')+'</div>':'')+'</div>'+
+ '<h3>Связи талантов</h3>'+schoolLinks.map(({name,keys,rank,active,stat,bonus,need},j)=>
+ '<div class="bond '+(active?'lit':'')+'"><b>'+(j===2?'✦':j+1)+' · '+name+' · +'+bonus+' к характеристике «'+A.stats[stat]+'»</b><small>'+
+ (j===2?'Все девять талантов школы':keys.map(k=>'«'+A.talents[k].name+'»').join(' и '))+' · ранг '+rank+' или выше · '+Math.min(g.completed,need)+' / '+need+' выполненных планов'+(active?' · Активно':'')+'</small></div>').join('')+
+ '<small>Выберите знак на дереве. После первого ранга доступны обе ветви. Первое очко на 4-м уровне, затем каждые три уровня. Связи дают бонус к характеристикам и не меняют опыт.</small></div>'
 }
+
 const tabs={bag:'Инвентарь',goods:'Лавка',look:'Образы',pet:'Питомцы',ride:'Скакуны',tree:'Таланты',earn:'Как заработать'};
 function shopPane(id,g,d){
  if(shop==='earn')return ledger(g,d);
@@ -462,17 +545,17 @@ function inventory(id){
 function heroes(){
  const x=state[focus],f=M.form(x,at),p=x.profile;
  return '<div class="dashboard"><div class="stack"><section class="card dress">'+arena(focus,true)+inventory(focus)+'</section>'+
- card('Фигура · '+M.heights[focus]+' см · '+fmt(at),stats(x)+'<p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
+ (focus===me?card('Мои занятия',line(addSportButton(),btn('page:6','Цели и режим','link'))+sportStats(x,relevant(me))):'')+card('Фигура · '+M.heights[focus]+' см · '+fmt(at),stats(x)+'<p>'+(f.avg?'Среднее за 7 дней до '+fmt(f.asOf)+' · '+num(f.avg)+' кг':'Пока нет замеров')+'</p>'+
  '<small>'+(p.show?'Фигура меняется в обе стороны относительно исходного образа.':'Изменения фигуры выключены.')+'</small><label class="row">Примерка · без записи в дневник<input id="try" type="range" min="-100" max="100" value="'+Math.round((shiftView??f.amount)*100)+'"></label>'+line('<small>У цели</small>','<small>Прибавка</small>')+btn('actual','Показать по замерам','link'))+'</div><div class="stack">'+levelPanel(focus)+traits(focus)+'</div></div>'
 }
 async function closetAction(k,v){
  if(k==='zoom'){zoom=['','portrait','hands','feet'][+v];return}
  if(k==='slot'||k==='tab'||k==='school'){
   if(page!==3){focus=me;page=3}
-  if(k==='school'){shop='tree';school=+v}
+  if(k==='school'){shop='tree';school=+v;chosen=school*9}
   if(k==='tab')shop=v;
   if(k==='slot'){if(['ride','pet','look'].includes(v))shop=v;else{slot=v;shop='goods'}}
-  requestAnimationFrame(()=>$('.closet')?.scrollIntoView({block:'start'}));return
+  requestAnimationFrame(()=>(shop==='tree'?$('.talentMap'):$('.closet'))?.scrollIntoView({block:'start'}));return
  }
  if(focus!==me||page!==3)return;
  if(k==='undo'){draft=null;return}
@@ -507,9 +590,9 @@ function weather(){
  }
  if(layer.dataset.season!==s){
   layer.dataset.season=s;
-  layer.innerHTML=seq(76,i=>{
-   const star=i%3===0;
-   return '<i class="'+(star?'shimmer':'mote')+'" style="left:'+(i*61.73%100)+'%;top:'+(star?i*37.1%100+'%':'-25px')+';--drift:'+(i*19%160-80)+'px;--size:'+(star?9+i%8:6+i%10)+'px;animation-duration:'+(star?3+i%5:11+i%14)+'s;animation-delay:-'+i*1.77+'s">'+(!star&&s==='winter'&&i%2?'❄':'')+'</i>'
+  layer.innerHTML=seq(114,i=>{
+   const star=i<85;
+   return '<i class="'+(star?(i%4?'pinLight':'shimmer'):'mote')+'" style="left:'+((i*61.803+4)%100)+'%;top:'+(star?(i*27.971+3)%100+'%':'-25px')+';--drift:'+(i*19%160-80)+'px;--size:'+(star?(i%4?1+i%2:5+i%6):4+i%6)+'px;animation-duration:'+(star?2.8+i%6*.56:11+i%14)+'s;animation-delay:-'+i*1.77+'s">'+(!star&&s==='winter'&&i%2?'❄':'')+'</i>'
   })
  }
  return seasons[s]
@@ -541,7 +624,7 @@ function settings(){
  '<form class="card stack" id="bodyGoals"><h2>Моя героиня</h2>'+input('goal','Желаемый вес, кг',p.goal,'type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" required')+'<label><input name="show" type="checkbox" '+(p.show?'checked':'')+'> Менять силуэт по динамике веса</label><button>Сохранить цель</button></form>'+
  card('Мой дневник','<p>Показатели и новые занятия видны обеим героиням. Заметки доступны только автору. С Dayline синхронизируются пять основных показателей Олеси.</p><div class="row actions">'+btn('backup','Мой архив JSON')+btn('export','Сравнение CSV')+'</div>')+
  card('Опыт и награды',penaltyInfo(game(me))+btn('tab:earn','Посмотреть все начисления','link'))+
- card('Устройство',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+'</div></div>'
+ card('Устройство · Две тропы 3.2',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+'</div></div>'
 }
 async function setRoutine(a){
  const d=a.get('since'),rest=a.getAll('rest').map(Number),routine=a.getAll('required');
@@ -550,15 +633,14 @@ async function setRoutine(a){
  const x=state[me],plan=M.plan(x,d);
  const custom=plan.custom.map(o=>({...o,goal:o.unit==='tick'?0:+a.get('goal_'+o.id)}));
  for(const id of a.getAll('newKeys')){
-  const name=a.get('name_'+id).trim(),unit=a.get('unit_'+id),goal=unit==='tick'?0:+a.get('goal_'+id);
-  if(!name||[...Object.values(labels),...custom.map(o=>o.name)].some(t=>t.toLocaleLowerCase()===name.toLocaleLowerCase()))throw Error('Укажите уникальное название занятия');
+  const name=a.get('name_'+id).trim().replace(/\s+/g,' '),unit=a.get('unit_'+id),goal=unit==='tick'?0:+a.get('goal_'+id);
+  if(!name||[...Object.values(labels),...custom.map(o=>o.name),...Object.values(x.profile.plans).flatMap(v=>(v.custom||[]).map(t=>t.name))].some(t=>sportKey(t)===sportKey(name)))throw Error('Укажите уникальное название занятия');
   if(['rep','sec','min'].includes(unit)&&!Number.isInteger(goal))throw Error('Укажите цель целым числом');
   custom.push({id,name,unit,goal})
  }
  const next={custom,routine,mode:a.get('routineMode'),rest};
  for(const k of ['s','p','a','t'])next[k]=+a.get('goal_'+k);
- if(!demo)await Store.profile({plans:{[d]:next}});
- x.profile.plans[d]={...x.profile.plans[d],...next};
+ await savePlans(me,{[d]:next});
  render();info('План сохранён с '+fmt(d,true))
 }
 function extraFields(p,r){
@@ -572,9 +654,10 @@ function penaltyInfo(g){
 }
 function planToday(x,d){
  const p=M.plan(x,d),r=M.entry(x,d),test=M.check(r,p),rest=p.rest.includes(new Date(d+'T12:00:00').getDay()),g=game(me);
- const metrics=[...p.routine,...['s','p','t','a',...p.custom.map(o=>o.id)].filter(k=>!p.routine.includes(k)&&(k==='s'||r[k]!=null))];
+ const metrics=[...p.routine,...['s','p','t','a',...p.custom.map(o=>o.id)].filter(k=>!p.routine.includes(k)&&(k==='s'||M.isExtra(k)||r[k]!=null))];
  return card('',line('<h2>'+fmt(d,true)+'</h2>',btn('edit:'+d,M.recorded(r)?'Изменить':'Записать','primary'))+
- line(kick(rest?'День отдыха':test.pass?'План выполнен':modesPlan[p.mode]),btn('page:6','Мой план','link'))+
+ line(addSportButton(),btn('page:6','Цели и режим','link'))+
+ kick(rest?'День отдыха':test.pass?'План выполнен':modesPlan[p.mode])+
  '<div class="grid keep">'+metrics.map(k=>{
   const o=p.custom.find(o=>o.id===k),goal=M.goal(p,k),amount=o?(r[k]==null?'–':o.unit==='tick'?(r[k]?'Да':'Нет'):num(r[k])+' '+M.unitsExtra[o.unit]):value(k,r[k]);
   return '<div class="metric"><small>'+(o?esc(o.name):labels[k])+(M.reached(r,p,k)?' ✦':'')+'</small><h3>'+amount+'</h3>'+bar(r[k]===true&&goal?0:+r[k]||0,goal||1)+'<small>'+(p.routine.includes(k)?'Цель':'Дополнительно')+' · '+(goal?o?num(goal)+' '+M.unitsExtra[o.unit]:value(k,goal):'отметка')+'</small></div>'
@@ -601,6 +684,69 @@ function render(){
 function exercise(k,label,unit,r){
  return '<div class="grid keep">'+pick(k+'flag',label,{'':'Нет записи',yes:'Выполнено',no:'Не выполнено'},r[k]==null?'':r[k]?'yes':'no')+input(k,unit+' · по желанию',r[k]===true||!r[k]?'':r[k],'type="number" min="0" step="any" max="'+(k==='t'?1440:100000)+'" inputmode="decimal"')+'</div>'
 }
+const presetSports=[['Йога','min',15],['Приседания','rep',10],['Плавание','min',20],['Ходьба','km',2],['Велосипед','km',3],['Отжимания','rep',10],['Пилатес','min',15],['Баланс','sec',30]];
+const sportKey=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+const addSportButton=()=>btn('sport','＋ Добавить занятие','addSport');
+function sportStats(x,ds){
+ return M.plan(x,at).custom.map(o=>{
+  const values=ds.map(d=>M.logAt(x,d)[o.id]).filter(v=>v>0);
+  const sum=values.reduce((a,b)=>a+b,0);
+  return row(esc(o.name),values.length+' дн.'+(o.unit==='tick'?'':' · '+num(sum)+' '+M.unitsExtra[o.unit]))
+ }).join('')
+}
+function showSport(){
+ const dlg=document.createElement('dialog'),owner=me,d=now(),x=state[owner],p=M.plan(x,d);
+ const fromDay=modal.open&&edit?.d===d;
+ const since=d<M.launch?M.launch:d;
+ const presets=presetSports.map(([name],i)=>p.custom.some(o=>sportKey(o.name)===sportKey(name))?'':'<button type="button" data-preset="'+i+'">'+name+'</button>').join('');
+ dlg.className='sportDialog';dlg.setAttribute('aria-label','Новое занятие');
+ dlg.innerHTML='<form class="stack" id="sportForm">'+line('<h2>Занятие · '+names[owner]+'</h2>','<button type="button" class="link" data-close>Закрыть</button>')+
+ '<div class="sportPresets">'+presets+'</div>'+input('sportName','Название','','maxlength="40" required placeholder="Выберите выше или введите своё"')+
+ '<div class="grid keep">'+pick('sportUnit','Как измерять',{tick:'Отметка',sec:'Секунды',min:'Минуты',rep:'Повторы',km:'Километры'},'tick')+input('sportGoal','Цель',1,'type="number" step="1" min="1" max="1000000" required disabled')+'</div>'+
+ '<label class="fx"><input type="checkbox" name="inPlan"> Включить в план с '+fmt(since,true)+'</label><small>Без галочки занятие можно записывать в любой день без штрафа за пропуск.</small><div class="warn" role="alert"></div><button class="primary">Добавить занятие</button></form>';
+ document.body.appendChild(dlg);
+ const form=dlg.querySelector('form'),{sportName:name,sportUnit:unit,sportGoal:goal,inPlan}=form.elements;
+ const update=()=>{goal.disabled=unit.value==='tick';goal.step=goal.min=unit.value==='km'?'.01':'1'};
+ unit.onchange=update;
+ dlg.querySelector('[data-close]').onclick=()=>dlg.close();
+ dlg.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+  const item=presetSports[+b.dataset.preset];name.value=item[0];unit.value=item[1];goal.value=item[2];update();
+  if(!goal.disabled)goal.focus()
+ });
+ dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+ dlg.showModal();
+ form.onsubmit=async e=>{
+  e.preventDefault();e.stopPropagation();
+  if(form.dataset.busy)return;
+  form.dataset.busy='1';const submit=form.querySelector('button.primary');submit.disabled=true;
+  try{
+   if(owner!==me||now()!==d)throw Error('Закройте окно и откройте текущий день заново.');
+   const title=name.value.trim().replace(/\s+/g,' '),o={name:title,id:'x'+crypto.randomUUID().replaceAll('-','').slice(0,12),unit:unit.value,goal:goal.disabled?0:+goal.value};
+   const existing=[...Object.values(labels),...Object.values(x.profile.plans).flatMap(v=>(v.custom||[]).map(t=>t.name))];
+   if(!title||existing.some(t=>sportKey(t)===sportKey(title)))throw Error('Укажите уникальное название. Проверьте также будущие планы.');
+   const current=M.plan(x,d),changes={[d]:{custom:[...current.custom,o]}};
+   if(inPlan.checked)changes[since]={...changes[since],routine:[...M.plan(x,since).routine,o.id]};
+   await savePlans(owner,changes);
+   dlg.close();
+   if(owner!==me)return;
+   if(fromDay&&modal.open){
+    edit.p.custom=[...edit.p.custom,o];
+    const box=$('#customFields');box.insertAdjacentHTML('beforeend',extraFields({custom:[o]},{}));box.querySelector('[name="'+o.id+'"]').focus()
+   }else{
+    at=d;render();
+    if(page===0||page===1){openDay(d);$('#day [name="'+o.id+'"]').focus()}
+   }
+   info('Добавлено · '+title)
+  }catch(err){dlg.querySelector('.warn').textContent=err.message;delete form.dataset.busy;submit.disabled=false}
+ }
+}
+async function savePlans(owner,patch){
+ if(!owner||me!==owner)throw Error('Войдите снова');
+ const x=state[owner];
+ if(!demo)await Store.changePlan(owner,x.profile.plans,patch);
+ for(const [d,v] of Object.entries(patch))x.profile.plans[d]={...x.profile.plans[d],...v}
+}
+
 function openDay(d){
  if(!M.valid(d)||d>now())return;
  const x=state[me],r=M.entry(x,d),oldNote=x.notes[d]?.text||'';
@@ -608,7 +754,7 @@ function openDay(d){
  modal.innerHTML='<form class="stack" id="day">'+line('<h2>'+names[me]+' · '+fmt(d,true)+'</h2>',btn('cancel','Закрыть','link'))+
  '<div class="grid keep">'+input('w','Вес, кг',r.w,'type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?"')+input('s','Шаги',r.s,'type="number" min="0" max="1000000" step="1" inputmode="numeric"')+'</div>'+
  input('p','Планка, секунд',r.p,'type="number" min="0" max="86400" step="any" inputmode="decimal"')+'<small id="min">'+(r.p?seconds(r.p):'Можно ввести, например, 95 секунд')+'</small>'+
- exercise('t','Растяжка','Минуты',r)+exercise('a','Пресс','Повторы',r)+extraFields(edit.p,r)+
+ exercise('t','Растяжка','Минуты',r)+exercise('a','Пресс','Повторы',r)+'<div class="stack" id="customFields">'+extraFields(edit.p,r)+'</div>'+(d===now()?addSportButton():'')+
  '<label>Личная заметка<textarea name="text" maxlength="4000">'+esc(oldNote)+'</textarea></label>'+
  ['w','s'].filter(k=>x.notes[d]?.[k]).map(k=>'<small>'+labels[k]+' · '+esc(x.notes[d][k])+'</small>').join('')+
  '<small>Очистите отдельное поле, чтобы удалить его значение.'+(me==='o'?' Показатели синхронизируются с Dayline.':'')+'</small><div class="warn" role="alert" id="err"></div>'+
@@ -662,7 +808,7 @@ function csv(){
  const lines=[['Дата','Героиня','Вес (кг)','Шаги','Планка (с)','Растяжка (мин)','Пресс (повторы)',...custom.map(o=>safe(o.name+' · '+o.unit))]];
  for(const id of M.people)for(const d of relevant(id)){
   const r=M.entry(state[id],d),p=M.plan(state[id],d);
-  lines.push([d,names[id],...[...M.fields,...custom.map(m=>p.custom.find(o=>o.name.trim().toLowerCase()+'-'+o.unit===m.code)?.id)].map(k=>r[k]===true?'Да':r[k]==null?'':String(r[k]).replace('.',','))])
+  lines.push([d,names[id],...[...M.fields,...custom.map(m=>p.custom.find(o=>sportKey(o.name)+'-'+o.unit===m.code)?.id)].map(k=>r[k]===true?'Да':r[k]==null?'':String(r[k]).replace('.',','))])
  }
  download('Trail-'+at+'.csv','\uFEFF'+lines.map(row=>row.join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
@@ -671,7 +817,7 @@ document.addEventListener('click',e=>{
  const [k,v]=action.split(':');
  run(async()=>{
   switch(k){
-   case 'newActivity':addActivity();return;case 'removeNew':$('#'+v).remove();return;case 'out':imageCache.clear();await Store.logout();login();return;
+   case 'sport':showSport();return;case 'inspect':chosen=+v;break;case 'newActivity':addActivity();return;case 'removeNew':$('#'+v).remove();return;case 'out':imageCache.clear();await Store.logout();login();return;
    case 'switch':resetCloset();me=focus=me==='o'?'r':'o';break;
 
    case 'resend':await Store.login('resend');info('Проверьте почту');return;
