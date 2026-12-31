@@ -57,7 +57,7 @@ test('Both languages and themes render all routes, filters, empty states and ent
  x.action('theme');x.action('language');
  }
  x.setEmpty();for(const k of Object.keys(x.nav))x.go(k);
- assert.equal(x.state().activities.length,3);
+ assert.deepEqual(Array.from(x.state().activities,a=>a.id),['step','plank','stretch','abs']);
 });
 test('Task switch, stop, automatic Work and manual tracking',()=>{
  const x=sandbox();x.action('demo');x.action('status','t0');
