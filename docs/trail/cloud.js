@@ -1,0 +1,130 @@
+'use strict';
+const Store=(()=>{
+ let F,A,db,auth,app,who,user,stops=[],serial=0;
+ const ref=(...p)=>F.doc(db,'trail',...p), dl=id=>F.doc(db,'users',window.DAYLINE.owner,'items',id);
+ function stop(){++serial;stops.splice(0).forEach(f=>f());who=null;user=null}
+ const logout=async()=>{stop();if(auth)await A.signOut(auth)};
+ async function load(start,fail){
+  const root='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
+  [app,F,A]=await Promise.all(['app','firestore','auth'].map(s=>import(root+s+'.js')));
+  const instance=app.initializeApp(window.DAYLINE.firebase);
+  db=F.getFirestore(instance);
+  auth=A.initializeAuth(instance,{persistence:[A.indexedDBLocalPersistence,A.browserLocalPersistence,A.inMemoryPersistence].filter(Boolean)});
+  await auth.authStateReady();
+  A.onAuthStateChanged(auth,async u=>{
+   stop();const n=serial;
+   if(!u)return start(null);
+   const id=u.uid===window.DAYLINE.owner?'o':'r';
+   if(id==='r'&&!u.emailVerified)return start('verify');
+   try{
+    const status=await F.getDocFromServer(ref('admin','meta','ready'));
+    if(n!==serial)return;
+    who=id;user=u;
+    start(id,status.exists())
+   }catch(e){if(n===serial)fail(e)}
+  })
+ }
+ async function login(mode,email,password,remember){
+  if(!auth)throw Error('Сервис входа загружается');
+  if(mode==='reset')return A.sendPasswordResetEmail(auth,email);
+  if(mode==='resend')return A.sendEmailVerification(auth.currentUser);
+  await A.setPersistence(auth,remember?A.browserLocalPersistence:A.inMemoryPersistence);
+  if(mode==='new'){
+   const res=await A.createUserWithEmailAndPassword(auth,email,password);
+   return A.sendEmailVerification(res.user)
+  }
+  return A.signInWithEmailAndPassword(auth,email,password)
+ }
+ function watch(state,art,render,fail){
+  const n=serial;let loaded=0;
+  function listen(path,cb){
+   let first=true;
+   stops.push(F.onSnapshot(F.collection(db,'trail',...path),snap=>{
+    if(n!==serial)return;
+    for(const c of snap.docChanges())cb(c.doc.id,c.type==='removed'?null:c.doc.data());
+    if(first){first=false;loaded++}
+    if(loaded>=6)render()
+   },e=>{if(n===serial)fail(e)}))
+  }
+  for(const id of Trail.people){
+   listen([id,'days'],(d,v)=>{if(Trail.valid(d)){if(v)state[id].days[d]=v;else delete state[id].days[d]}});
+   listen([id,'profile'],(k,v)=>{if(k==='main'&&v)Object.assign(state[id].profile,v)})
+  }
+  listen([who,'notes'],(d,v)=>{if(v)state[who].notes[d]=v;else delete state[who].notes[d]});
+  listen(['admin','art'],(k,v)=>{if(['duo','goal','gain','faces'].includes(k)&&v?.image?.startsWith('data:image/webp;base64,'))art[k]=v.image})
+ }
+ const same=(a,b)=>(a??null)===(b??null);
+ async function save(d,old,row,note,oldNote){
+  const id=who,epoch=serial;
+  if(!id||!Trail.valid(d)||d>Trail.key(new Date()))throw Error('Проверьте вход и дату');
+  const keys=Trail.fields.filter(k=>!same(old[k],row[k]));
+  if(keys.some(k=>row[k]!=null&&!Trail.ok(k,row[k])))throw Error('Проверьте значения');
+  const dayRef=ref(id,'days',d),noteRef=ref(id,'notes',d);
+  return F.runTransaction(db,async tx=>{
+   const live=(await tx.get(dayRef)).data()||{},hasNote=note!==oldNote;
+   const check=()=>{throw Error('Данные уже изменились. Закройте форму и откройте день заново.')};
+   if(keys.some(k=>!same(live[k],old[k])))check();
+   if(hasNote&&((await tx.get(noteRef)).data()?.text||'')!==oldNote)check();
+   const updates=[];
+   for(const k of keys){
+    if(id==='o'){
+     const key=Trail.ids[k]+d,ptr=dl(key),snap=await tx.get(ptr);
+     const original=snap.exists()?JSON.parse(snap.data().body):{};
+     if(!same(Trail.fromDL(key,original)?.v,old[k]))check();
+     updates.push([ptr,row[k]==null?null:Trail.toDL(k,d,row[k],original)])
+    }
+    if(row[k]==null)delete live[k];else live[k]=row[k]
+   }
+   if(epoch!==serial)check();
+   if(keys.length)Object.keys(live).length?tx.set(dayRef,live):tx.delete(dayRef);
+   for(const [ptr,item]of updates)item?tx.set(ptr,{body:JSON.stringify(item)}):tx.delete(ptr);
+   if(hasNote)tx.set(noteRef,{text:note},{merge:true})
+  })
+ }
+ async function profile(p){if(!who)throw Error('Войдите снова');await F.setDoc(ref(who,'profile','main'),p,{merge:true})}
+ async function prepare(pack){
+  if(who!=='o'||pack.version!==1)throw Error('Проверьте файл настройки');
+  const source=Trail.legacy(pack.archive,Trail.key(new Date())),items={};
+  for(const stem of Object.values(Trail.ids)){
+   const col=F.collection(db,'users',user.uid,'items');
+   const snap=await F.getDocsFromServer(F.query(col,F.orderBy(F.documentId()),F.startAt(stem),F.endAt(stem+'\uf8ff')));
+   for(const x of snap.docs)items[x.id]=JSON.parse(x.data().body)
+  }
+  const plan=Trail.combine(source,items);
+  for(const name of ['duo','goal','gain','faces'])if(!/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(pack.art[name])||pack.art[name].length>900000)throw Error('Неверные иллюстрации');
+  return {...plan,items,art:pack.art}
+ }
+ async function activate(plan){
+  if(who!=='o')throw Error('Только владелец');
+  const {out,items,creates,art}=plan,ready=ref('admin','meta','ready');
+  const write=[];
+  for(const id of Trail.people){
+   write.push([ref(id,'profile','main'),out[id].profile]);
+   for(const section of ['days','notes'])for(const [d,row] of Object.entries(out[id][section]))write.push([ref(id,section,d),row]);
+  }
+  for(const k of ['duo','goal','gain','faces'])write.push([ref('admin','art',k),{image:art[k]}]);
+  if(write.length+creates.length>=480)throw Error('Проверьте размер архива');
+  await F.runTransaction(db,async tx=>{
+   if((await tx.get(ready)).exists())throw Error('Перенос уже выполнен');
+   const keys=[...Object.keys(items),...creates.map(r=>r.id)];
+   await Promise.all(keys.map(async k=>{
+    const snap=await tx.get(dl(k));
+    if((snap.exists()?JSON.stringify(JSON.parse(snap.data().body)):null)!==(items[k]?JSON.stringify(items[k]):null))throw Error('История изменилась. Сверьте заново.')
+   }));
+   for(const [ptr,row] of write)tx.set(ptr,row,{merge:true});
+   for(const r of creates)tx.set(dl(r.id),{body:JSON.stringify(r)});
+   tx.set(ready,{version:1,at:F.serverTimestamp(),rows:write.length,added:creates.length,conflicts:plan.conflicts.length})
+  });
+  const result=[];
+  for(const id of Trail.people){
+   const docs=await F.getDocsFromServer(F.collection(db,'trail',id,'days'));
+   for(const [d,row] of Object.entries(out[id].days)){
+    const live=docs.docs.find(s=>s.id===d)?.data();
+    if(!live||Object.keys(row).some(k=>!same(live[k],row[k])))throw Error('Данные отправлены. Проверьте записи за '+d)
+   }
+   result.push(docs.size)
+  }
+  return result
+ }
+ return {load,login,logout,watch,save,profile,prepare,activate,stop};
+})();
