@@ -32,7 +32,7 @@ const Store=(()=>{
   const email=String(value||'').trim().toLowerCase();
   if(!email.endsWith('@gmail.com'))return email;
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-  const packet=bytes('xaPqoS8kbZH8ijtqXteJN8lauL3Xt13UG0id1d4EKUPoVIgq6q7ftbbkvTkHB9tEgcyF/p42VlmDJ3qHlQ==');
+  const packet=bytes('7Spd+LVX+l/1vncN6pqM5262xakd2pQG1NJARXN0LMdeRp8+c0QQsPS9e6RXQ9gl0TlRuUNT/LB9fuqaCpQ6+Lv3V+g=');
   if(!globalThis.crypto?.subtle)throw Error('Для входа откройте трекер в современном браузере по ссылке HTTPS.');
   const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(email),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:packet.slice(0,16),iterations:310000},material,{name:'AES-GCM',length:256},false,['decrypt']);
