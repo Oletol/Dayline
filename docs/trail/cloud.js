@@ -1,6 +1,6 @@
 'use strict';
 const Store=(()=>{
- let F,A,db,auth,app,who,user,stops=[],serial=0;
+ let F,A,db,auth,app,who,user,sessionChanged,stops=[],serial=0;
  const ref=(...p)=>F.doc(db,'trail',...p), dl=id=>F.doc(db,'users',window.DAYLINE.owner,'items',id);
  function stop(){++serial;stops.splice(0).forEach(f=>f());who=null;user=null}
  const logout=async()=>{stop();if(auth)await A.signOut(auth)};
@@ -10,8 +10,9 @@ const Store=(()=>{
   const instance=app.initializeApp(window.DAYLINE.firebase);
   db=F.getFirestore(instance);
   auth=A.initializeAuth(instance,{persistence:[A.indexedDBLocalPersistence,A.browserLocalPersistence,A.inMemoryPersistence].filter(Boolean)});
+  auth.languageCode="ru";
   await auth.authStateReady();
-  A.onAuthStateChanged(auth,async u=>{
+  A.onAuthStateChanged(auth,sessionChanged=async u=>{
    stop();const n=serial;
    if(!u)return start(null);
    const id=u.uid===window.DAYLINE.owner?'o':'r';
@@ -24,13 +25,39 @@ const Store=(()=>{
    }catch(e){if(n===serial)fail(e)}
   })
  }
+ // Resolve the second spelling locally. The wrapper keeps addresses out of the
+ // published source, but anyone knowing the alias can recover the primary.
+ // Firebase Auth and Firestore rules are the access boundary.
+ async function resolveLogin(value){
+  const email=String(value||'').trim().toLowerCase();
+  if(!email.endsWith('@gmail.com'))return email;
+  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const packet=bytes('xaPqoS8kbZH8ijtqXteJN8lauL3Xt13UG0id1d4EKUPoVIgq6q7ftbbkvTkHB9tEgcyF/p42VlmDJ3qHlQ==');
+  if(!globalThis.crypto?.subtle)throw Error('Для входа откройте трекер в современном браузере по ссылке HTTPS.');
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(email),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:packet.slice(0,16),iterations:310000},material,{name:'AES-GCM',length:256},false,['decrypt']);
+  try{
+   const result=await crypto.subtle.decrypt({name:'AES-GCM',iv:packet.slice(16,28)},key,packet.slice(28));
+   return new TextDecoder().decode(result)
+  }catch(e){if(e.name==='OperationError')return email;throw e}
+ }
+
  async function login(mode,email,password,remember){
   if(!auth)throw Error('Сервис входа загружается');
-  if(mode==='reset')return A.sendPasswordResetEmail(auth,email);
+  if(mode==='reset')return A.sendPasswordResetEmail(auth,await resolveLogin(email));
+  if(mode==='verified'){
+   const u=auth.currentUser;
+   if(!u)throw Error('Войдите снова.');
+   await A.reload(u);
+   if(!u.emailVerified)throw Error('Подтверждение ещё не получено. Перейдите по ссылке из письма и попробуйте снова.');
+   await A.getIdToken(u,true);
+   if(u===auth.currentUser)return sessionChanged(u);
+   throw Error('Войдите снова.')
+  }
   if(mode==='resend')return A.sendEmailVerification(auth.currentUser);
   await A.setPersistence(auth,remember?A.browserLocalPersistence:A.inMemoryPersistence);
   if(mode!=='login')throw Error('Неизвестный способ входа');
-  return A.signInWithEmailAndPassword(auth,email,password)
+  return A.signInWithEmailAndPassword(auth,await resolveLogin(email),password)
  }
  function watch(state,art,render,fail){
   const n=serial;let loaded=0;

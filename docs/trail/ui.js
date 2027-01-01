@@ -114,7 +114,7 @@ function login(view='entry'){
  resetCloset();me=null;modal.close();modal.innerHTML="";imageCache.clear();state=M.empty();art={};plan=null;stamp++;edit=null;
  const verify=view==='verify';
  root.innerHTML='<div class="center"><section class="grid login"><div class="sky">'+logo+'<h1>Две тропы</h1></div><div class="stack">'+
- (verify?'<h2>Подтвердите почту</h2><p>Откройте ссылку из письма и войдите снова.</p>'+btn('out','Вернуться ко входу','primary')+btn('resend','Отправить письмо ещё раз','link'):
+ (verify?'<h2>Подтвердите почту</h2><p>Запросите письмо на основную почту. Откройте ссылку в нём и вернитесь сюда.</p>'+btn('resend','Отправить письмо','primary')+btn('verified','Почта подтверждена')+btn('out','Другой логин','link'):
  '<form class="stack" id="auth" data-mode="login">'+input('email','Электронная почта','','type="email" required autocomplete="username" autocapitalize="none" spellcheck="false"')+input('password','Пароль','','type="password" minlength="6" required autocomplete="current-password"')+'<label><input type="checkbox" name="remember" checked> Запомнить меня</label><button class="primary">Войти</button></form>'+btn('reset','Забыли пароль?','link'))+
  '<p class="warn" role="status" id="notice"></p></div></section></div>'
 }
@@ -624,7 +624,7 @@ function settings(){
  '<form class="card stack" id="bodyGoals"><h2>Моя героиня</h2>'+input('goal','Желаемый вес, кг',p.goal,'type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,3})?" required')+'<label><input name="show" type="checkbox" '+(p.show?'checked':'')+'> Менять силуэт по динамике веса</label><button>Сохранить цель</button></form>'+
  card('Мой дневник','<p>Показатели и новые занятия видны обеим героиням. Заметки доступны только автору. С Dayline синхронизируются пять основных показателей Олеси.</p><div class="row actions">'+btn('backup','Мой архив JSON')+btn('export','Сравнение CSV')+'</div>')+
  card('Опыт и награды',penaltyInfo(game(me))+btn('tab:earn','Посмотреть все начисления','link'))+
- card('Устройство · Две тропы 3.2',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+'</div></div>'
+ card('Устройство · Две тропы 3.3',line(btn('theme','Сменить тему'),btn('out',demo?'Сбросить пример':'Выйти')))+'</div></div>'
 }
 async function setRoutine(a){
  const d=a.get('since'),rest=a.getAll('rest').map(Number),routine=a.getAll('required');
@@ -820,8 +820,9 @@ document.addEventListener('click',e=>{
    case 'sport':showSport();return;case 'inspect':chosen=+v;break;case 'newActivity':addActivity();return;case 'removeNew':$('#'+v).remove();return;case 'out':imageCache.clear();await Store.logout();login();return;
    case 'switch':resetCloset();me=focus=me==='o'?'r':'o';break;
 
+   case 'verified':await Store.login('verified');return;
    case 'resend':await Store.login('resend');info('Проверьте почту');return;
-   case 'reset':{const mail=$('input[name=email]');if(!mail.reportValidity())return;await Store.login('reset',mail.value.trim());$('#notice').textContent='Если адрес зарегистрирован, ссылка придёт на почту. Проверьте также папку «Спам».';return}
+   case 'reset':{const mail=$('input[name=email]');if(!mail.reportValidity())return;await Store.login('reset',mail.value.trim());$('#notice').textContent='Если логин зарегистрирован, ссылка придёт на основную почту. Проверьте также папку «Спам».';return}
    case 'theme':{const dark=document.documentElement.classList.toggle('dark');try{localStorage.setItem('trailTheme',dark?'dark':'light')}catch{}break}
    case 'page':page=+v;shop='bag';zoom='';focus=me;shiftView=null;scrollTo(0,0);break;
    case 'person':focus=v;zoom='';shiftView=null;break;
